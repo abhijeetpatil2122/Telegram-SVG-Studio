@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { ArrowDownToLine, Check, ChevronDown, FileImage, LoaderCircle, RefreshCw, ShieldCheck, Sparkles, Upload, X } from 'lucide-react'
 
-type Options = { preset: 'poster' | 'photo' | 'bw'; mode: 'spline' | 'polygon' | 'pixel'; colorPrecision: number; maxColors: number; filterSpeckle: number; pathPrecision: number; simplify: number }
-const defaults: Options = { preset: 'poster', mode: 'spline', colorPrecision: 6, maxColors: 32, filterSpeckle: 2, pathPrecision: 3, simplify: 1.2 }
+type Options = { preset: 'poster' | 'photo' | 'bw'; mode: 'spline' | 'polygon' | 'pixel'; colorPrecision: number; maxColors: number; filterSpeckle: number; pathPrecision: number }
+const defaults: Options = { preset: 'poster', mode: 'spline', colorPrecision: 6, maxColors: 32, filterSpeckle: 2, pathPrecision: 3 }
 const bytes = (n: number) => n < 1024 ? n + ' B' : (n / 1024).toFixed(1) + ' KB'
 
 export default function App() {
@@ -63,7 +63,7 @@ export default function App() {
       <div className="slider-row"><div><label>Colour detail</label><strong>{options.colorPrecision}/8</strong></div><input type="range" min="1" max="8" value={options.colorPrecision} onChange={e=>change('colorPrecision',Number(e.target.value))}/><p>Higher values preserve more subtle colour differences.</p></div>
       <div className="slider-row"><div><label>Maximum colours</label><strong>{options.maxColors}</strong></div><input type="range" min="4" max="64" step="4" value={options.maxColors} onChange={e=>change('maxColors',Number(e.target.value))}/><p>More colours can retain shading, but create more paths.</p></div>
       <button className="advanced-toggle" onClick={()=>setAdvanced(v=>!v)}>{advanced?'Hide':'Show'} advanced controls <ChevronDown size={15} className={advanced?'rotated':''}/></button>
-      {advanced && <div className="advanced-grid"><label className="field"><span>Speckle filter</span><input type="number" min="0" max="32" value={options.filterSpeckle} onChange={e=>change('filterSpeckle',Math.max(0,Math.min(32,Number(e.target.value))))}/></label><label className="field"><span>Path precision</span><input type="number" min="1" max="8" value={options.pathPrecision} onChange={e=>change('pathPrecision',Math.max(1,Math.min(8,Number(e.target.value))))}/></label><label className="field"><span>Curve simplification</span><input type="number" min="0" max="5" step=".1" value={options.simplify} onChange={e=>change('simplify',Math.max(0,Math.min(5,Number(e.target.value))))}/></label></div>}
+      {advanced && <div className="advanced-grid"><label className="field"><span>Speckle filter</span><input type="number" min="0" max="32" value={options.filterSpeckle} onChange={e=>change('filterSpeckle',Math.max(0,Math.min(32,Number(e.target.value))))}/></label><label className="field"><span>Path precision</span><input type="number" min="1" max="8" value={options.pathPrecision} onChange={e=>change('pathPrecision',Math.max(1,Math.min(8,Number(e.target.value))))}/></label></div>}
       <button className="primary-button" disabled={!file || busy} onClick={convert}>{busy?<><LoaderCircle className="spin" size={17}/> Tracing artwork…</>:<><Sparkles size={17}/> Convert to SVG</>}</button><p className="button-note">Creates real vector paths. No PNG is embedded in the result.</p>{error && <div className="error-message">{error}</div>}
     </section>
 
