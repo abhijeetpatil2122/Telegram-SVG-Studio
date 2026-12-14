@@ -82,7 +82,6 @@ export default function App() {
   const [notice, setNotice] = useState('')
   const tg = window.Telegram?.WebApp
   const svgUrl = useMemo(() => svg ? URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })) : '', [svg])
-  const svgBytes = useMemo(() => new Blob([svg]).size, [svg])
   const change = <K extends keyof Options>(key: K, value: Options[K]) => setOptions(old => ({ ...old, [key]: value }))
 
   useEffect(() => {
