@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import * as vtracer from '@visioncortex/vtracer'
-import { createTelegramTgs } from './lib/sticker'
+import { createTelegramTgs } from './lib/sticker.js'
 
 export const config = { api: { bodyParser: false } }
 const MAX_BYTES = 4 * 1024 * 1024
