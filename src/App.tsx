@@ -4,6 +4,8 @@ import { ArrowDownToLine, Check, ChevronDown, FileImage, LoaderCircle, RefreshCw
 type Options = {
   preset: 'poster' | 'photo' | 'bw'
   mode: 'spline' | 'polygon' | 'pixel'
+  clustering: 'watershed' | 'color-cluster'
+  watershedDetail: number
   colorPrecision: number
   maxColors: number
   filterSpeckle: number
@@ -28,7 +30,7 @@ type TelegramWebApp = {
 }
 declare global { interface Window { Telegram?: { WebApp?: TelegramWebApp } } }
 
-const defaults: Options = { preset: 'poster', mode: 'spline', colorPrecision: 6, maxColors: 24, filterSpeckle: 2, pathPrecision: 3, removeBackground: true }
+const defaults: Options = { preset: 'poster', mode: 'spline', clustering: 'watershed', watershedDetail: 176, colorPrecision: 8, maxColors: 64, filterSpeckle: 0, pathPrecision: 4, removeBackground: true }
 const bytes = (n: number) => n < 1024 ? n + ' B' : (n / 1024).toFixed(1) + ' KB'
 const themeVars: Record<string, string> = {
   bg_color: '--tg-theme-bg-color', text_color: '--tg-theme-text-color', hint_color: '--tg-theme-hint-color',
@@ -235,18 +237,20 @@ export default function App() {
       <div className="workspace-head"><div><span className="step">02</span><div><h2>Sticker settings</h2><p>Balance artwork detail with Telegram’s file limit.</p></div></div><span className="engine-tag">VTRACER</span></div>
       <div className="setting-grid">
         <label className="field"><span>Artwork type</span><select value={options.preset} onChange={e => change('preset', e.target.value as Options['preset'])}><option value="poster">Illustration / sticker</option><option value="photo">Photograph</option><option value="bw">Black & white</option></select></label>
-        <label className="field"><span>Curve style</span><select value={options.mode} onChange={e => change('mode', e.target.value as Options['mode'])}><option value="spline">Smooth curves</option><option value="polygon">Polygon edges</option><option value="pixel">Pixel accurate</option></select></label>
+        <label className="field"><span>Curve style</span><select value={options.mode} onChange={e => change('mode', e.target.value as Options['mode'])}><option value="spline">Smooth curves</option><option value="polygon">Polygon edges</option><option value="pixel">Pixel accurate</option></select><small>Controls how traced boundaries are drawn.</small></label>
+        <label className="field"><span>Tracing method</span><select value={options.clustering} onChange={e => change('clustering', e.target.value as Options['clustering'])}><option value="watershed">Boundary-aware (recommended)</option><option value="color-cluster">Group similar colours</option></select><small>Boundary-aware tracing is better at keeping small separate regions.</small></label>
       </div>
-      <div className="slider-row"><div><label>Colour detail</label><strong>{options.colorPrecision}/8</strong></div><input type="range" min="1" max="8" value={options.colorPrecision} onChange={e => change('colorPrecision', Number(e.target.value))}/><p>Lower detail can produce smaller sticker files.</p></div>
-      <div className="slider-row"><div><label>Maximum colours</label><strong>{options.maxColors}</strong></div><input type="range" min="4" max="64" step="4" value={options.maxColors} onChange={e => change('maxColors', Number(e.target.value))}/><p>Fewer colours usually mean fewer paths and a smaller TGS.</p></div>
+      <div className="slider-row"><div><label>Colour detail</label><strong>{options.colorPrecision}/8</strong></div><input type="range" min="1" max="8" value={options.colorPrecision} onChange={e => change('colorPrecision', Number(e.target.value))}/><p>Higher precision keeps subtle colour differences, including small eye details.</p></div>
+      <div className="slider-row"><div><label>Maximum colours</label><strong>{options.maxColors}</strong></div><input type="range" min="4" max="64" step="4" value={options.maxColors} onChange={e => change('maxColors', Number(e.target.value))}/><p>More colours preserve separate shades, but increase the TGS file size.</p></div>
+      {options.clustering === 'watershed' && <div className="slider-row"><div><label>Region detail</label><strong>{options.watershedDetail}/255</strong></div><input type="range" min="32" max="255" step="1" value={options.watershedDetail} onChange={e => change('watershedDetail', Number(e.target.value))}/><p>Higher values split the artwork into finer colour regions. This can recover tiny features but creates more paths.</p></div>}
       <label className="toggle-row"><input type="checkbox" checked={options.removeBackground} onChange={e => change('removeBackground', e.target.checked)}/><span><b>Remove solid background</b><small>Removes a full-canvas background shape and keeps the sticker transparent.</small></span></label>
       <button className="advanced-toggle" onClick={() => setAdvanced(v => !v)}>{advanced ? 'Hide' : 'Show'} advanced controls <ChevronDown size={16} className={advanced ? 'rotated' : ''}/></button>
       {advanced && <div className="advanced-grid">
-        <label className="field"><span>Speckle filter</span><input type="number" min="0" max="32" value={options.filterSpeckle} onChange={e => change('filterSpeckle', Math.max(0, Math.min(32, Number(e.target.value))))}/></label>
-        <label className="field"><span>Path precision</span><input type="number" min="1" max="8" value={options.pathPrecision} onChange={e => change('pathPrecision', Math.max(1, Math.min(8, Number(e.target.value))))}/></label>
+        <label className="field"><span>Speckle filter</span><input type="number" min="0" max="32" value={options.filterSpeckle} onChange={e => change('filterSpeckle', Math.max(0, Math.min(32, Number(e.target.value))))}/><small>Removes tiny isolated regions. Use 0 to protect small eyes, highlights and line details.</small></label>
+        <label className="field"><span>Path precision</span><input type="number" min="1" max="8" value={options.pathPrecision} onChange={e => change('pathPrecision', Math.max(1, Math.min(8, Number(e.target.value))))}/><small>Decimal precision used for SVG coordinates. Higher values preserve more geometry.</small></label>
       </div>}
       <button className="primary-button" disabled={!file || busy} onClick={convert}>{busy ? <><LoaderCircle className="spin" size={19}/> Building Telegram sticker…</> : <><Sparkles size={19}/> Create Telegram sticker</>}</button>
-      <p className="button-note">512 × 512 canvas · 60 FPS · 3-second loop · 64 KB TGS limit</p>
+      <p className="button-note">High-detail trace · 512 × 512 · 60 FPS · 3-second loop · 64 KB TGS limit</p>
       {error && <div className="error-message">{error}</div>}
     </section>
 
