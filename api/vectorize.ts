@@ -39,7 +39,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       maxColors: Math.max(4, Math.min(64, Number(supplied.maxColors) || 32)),
       filterSpeckle: Math.max(0, Math.min(32, Number(supplied.filterSpeckle) || 0)),
       pathPrecision: Math.max(1, Math.min(8, Number(supplied.pathPrecision) || 3)),
-      simplify: Math.max(0, Math.min(5, Number(supplied.simplify) || 0)),
       optimize: 1,
     }
     const svg = vtracer.convertBuffer(buffer, options)
