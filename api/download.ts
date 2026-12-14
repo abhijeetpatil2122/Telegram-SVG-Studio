@@ -20,7 +20,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const upstream = await fetch(blobUrl)
     if (!upstream.ok) return res.status(404).json({ error: 'The prepared export is no longer available.' })
     const body = Buffer.from(await upstream.arrayBuffer())
-    if (body.byteLength > 1024 * 1024) return res.status(413).json({ error: 'The export is too large.' })
+    if (body.byteLength > 4 * 1024 * 1024) return res.status(413).json({ error: 'The export is too large.' })
     const contentType = name.endsWith('.tgs') ? 'application/x-tgsticker' : name.endsWith('.webp') ? 'image/webp' : 'image/svg+xml; charset=utf-8'
     res.setHeader('Content-Type', contentType)
     res.setHeader('Content-Disposition', `attachment; filename="${name}"`)
