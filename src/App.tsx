@@ -54,6 +54,28 @@ function applyTelegramTheme(tg?: TelegramWebApp) {
   tg.setBottomBarColor?.('secondary_bg_color')
 }
 
+async function renderWebp(svg: string): Promise<Blob> {
+  const sourceUrl = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
+  try {
+    const image = new Image()
+    image.src = sourceUrl
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = 512
+    canvas.height = 512
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('WebP canvas is not available on this device.')
+    context.clearRect(0, 0, 512, 512)
+    context.drawImage(image, 0, 0, 512, 512)
+    const output = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('This browser could not encode a WebP sticker.')), 'image/webp', 0.92)
+    })
+    return output
+  } finally {
+    URL.revokeObjectURL(sourceUrl)
+  }
+}
+
 async function uploadExport(blob: Blob, name: string, type: string): Promise<string> {
   const response = await fetch('/api/export', {
     method: 'POST',
@@ -72,6 +94,7 @@ export default function App() {
   const [svg, setSvg] = useState('')
   const [tgsUrl, setTgsUrl] = useState('')
   const [svgDownloadUrl, setSvgDownloadUrl] = useState('')
+  const [webpUrl, setWebpUrl] = useState('')
   const [tgsSize, setTgsSize] = useState(0)
   const [pathCount, setPathCount] = useState(0)
   const [options, setOptions] = useState(defaults)
@@ -104,6 +127,7 @@ export default function App() {
     setSvg('')
     setTgsUrl('')
     setSvgDownloadUrl('')
+    setWebpUrl('')
     setTgsSize(0)
     setPathCount(0)
     setError('')
@@ -113,7 +137,7 @@ export default function App() {
   async function convert() {
     if (!file) return
     setBusy(true); setError(''); setNotice('')
-    setSvg(''); setTgsUrl(''); setSvgDownloadUrl('')
+    setSvg(''); setTgsUrl(''); setSvgDownloadUrl(''); setWebpUrl('')
     try {
       const response = await fetch('/api/vectorize', {
         method: 'POST',
@@ -130,13 +154,17 @@ export default function App() {
       const baseName = (file.name.replace(/\.[^.]+$/, '') || 'telegram-sticker').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 60)
       const tgsLink = await uploadExport(tgsBlob, baseName + '.tgs', 'application/x-tgsticker')
       setTgsUrl(tgsLink)
+      let message = 'Telegram-ready TGS prepared.'
       try {
         const svgLink = await uploadExport(new Blob([result.svg], { type: 'image/svg+xml' }), baseName + '.svg', 'image/svg+xml')
         setSvgDownloadUrl(svgLink)
-        setNotice('Telegram-ready TGS prepared. The SVG is available as an editable source file.')
-      } catch {
-        setNotice('Telegram-ready TGS prepared. The editable SVG is too large for the optional source download.')
-      }
+      } catch { message += ' The editable SVG source is too large to host.' }
+      try {
+        const webpBlob = await renderWebp(result.svg)
+        const webpLink = await uploadExport(webpBlob, baseName + '.webp', 'image/webp')
+        setWebpUrl(webpLink)
+      } catch { message += ' Static WebP export is unavailable in this browser.' }
+      setNotice(message + ' SVG is the editable source; use TGS or WebP for Telegram stickers.')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to convert this image.')
     } finally { setBusy(false) }
@@ -156,7 +184,7 @@ export default function App() {
 
   function reset() {
     const run = () => {
-      setSvg(''); setTgsUrl(''); setSvgDownloadUrl(''); setTgsSize(0); setPathCount(0)
+      setSvg(''); setTgsUrl(''); setSvgDownloadUrl(''); setWebpUrl(''); setTgsSize(0); setPathCount(0)
       setOptions(defaults); setError(''); setNotice('')
     }
     if (tg?.showPopup) tg.showPopup({
@@ -197,7 +225,7 @@ export default function App() {
         <div className="loaded-file">
           <div className="source-preview"><img src={source} alt="Uploaded artwork"/></div>
           <div className="file-details"><span className="file-type"><FileImage size={14}/> SOURCE IMAGE</span><strong>{file.name}</strong><span>{bytes(file.size)} · {file.type.split('/')[1].toUpperCase()}</span><button className="text-button" onClick={() => picker.current?.click()}>Replace image</button></div>
-          <button className="icon-button remove" aria-label="Remove image" onClick={() => { setFile(null); setSource(''); setSvg(''); setTgsUrl(''); setSvgDownloadUrl('') }}><X size={18}/></button>
+          <button className="icon-button remove" aria-label="Remove image" onClick={() => { setFile(null); setSource(''); setSvg(''); setTgsUrl(''); setSvgDownloadUrl(''); setWebpUrl('') }}><X size={18}/></button>
         </div>
       )}
       <input ref={picker} type="file" accept="image/png,image/jpeg" hidden onChange={e => { const f = e.target.files?.[0]; if (f) choose(f); e.currentTarget.value = '' }}/>
@@ -233,8 +261,9 @@ export default function App() {
         <div><strong>{bytes(tgsSize)}</strong><span>TGS FILE SIZE</span></div>
         <div><strong>512²</strong><span>STICKER CANVAS</span></div>
       </div>
-      <button className="download-button" disabled={!tgsUrl} onClick={() => download(tgsUrl, baseName + '.tgs')}><ArrowDownToLine size={20}/> Download Telegram TGS</button>
-      <button className="secondary-download" disabled={!svgDownloadUrl} onClick={() => download(svgDownloadUrl, baseName + '.svg')}><ArrowDownToLine size={17}/> Download editable SVG source</button>
+      <button className="download-button" disabled={!tgsUrl} onClick={() => download(tgsUrl, baseName + '.tgs')}><ArrowDownToLine size={20}/> Download animated TGS</button>
+      <button className="secondary-download" disabled={!webpUrl} onClick={() => download(webpUrl, baseName + '.webp')}><ArrowDownToLine size={18}/> Download static WebP sticker</button>
+      <button className="secondary-download source-download" disabled={!svgDownloadUrl} onClick={() => download(svgDownloadUrl, baseName + '.svg')}><ArrowDownToLine size={17}/> Download editable SVG source</button>
       {notice && <p className="button-note download-note">{notice}</p>}
       <button className="reset-button" onClick={reset}><RefreshCw size={15}/> Start another conversion</button>
     </section>}
