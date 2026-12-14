@@ -81,7 +81,7 @@ export default function App() {
   }
   async function download() {
     if (!svg) return
-    const baseName = (file?.name.replace(/\\.[^.]+$/, '') || 'vector-artwork').replace(/[\\\\/:*?"<>|]+/g, '-').trim() || 'vector-artwork'
+    const baseName = (file?.name.replace(/\\.[^.]+$/, '') || 'vector-artwork').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'vector-artwork'
     const fileName = baseName + '.svg'
     if (tg?.downloadFile && (!tg.isVersionAtLeast || tg.isVersionAtLeast('8.0'))) {
       try {
