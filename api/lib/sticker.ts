@@ -154,7 +154,8 @@ function parsePath(d: string): ShapePath[] {
       case 'a': {
         if (!has(7)) throw new Error('The SVG contains an incomplete elliptical arc command.')
         const rx = num(), ry = num(), rotation = num(), large = num(), sweep = num(), end = readPoint(relative)
-        if (rx === 0 || ry === 0) lineTo(end)
+        if (Math.hypot(end[0] - before[0], end[1] - before[1]) < 0.000001) { /* SVG arc to the current point is a no-op. */ }
+        else if (rx === 0 || ry === 0) lineTo(end)
         else for (const [c1, c2, p] of arcCubics(before, rx, ry, rotation, large, sweep, end)) cubicTo(c1, c2, p)
         cubicControl = quadraticControl = null
         break
