@@ -39,8 +39,25 @@ export default function App() {
   }
 
   function download() {
-    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }))
-    const a = document.createElement('a'); a.href = url; a.download = (file?.name.replace(/\.[^.]+$/, '') || 'vector-artwork') + '.svg'; a.click(); URL.revokeObjectURL(url)
+    if (!svg) return
+
+    const baseName = (file?.name.replace(/\.[^.]+$/, '') || 'vector-artwork')
+      .replace(/[\\/:*?"<>|]+/g, '-')
+      .trim() || 'vector-artwork'
+    const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+
+    anchor.href = url
+    anchor.download = baseName + '.svg'
+    anchor.style.display = 'none'
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+
+    // Keep the object URL alive long enough for mobile browsers/WebViews
+    // to begin the download before releasing its memory.
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
   }
 
   return <main className="shell">
