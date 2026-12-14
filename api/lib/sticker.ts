@@ -95,8 +95,9 @@ function parseColor(color: string): number[] {
 
 function extractSvg(svg: string) {
   const root = svg.match(/<svg\\b([^>]*)>/i)?.[1] || ''
-  const width = Number(root.match(/\\bwidth=["']([\\d.]+)/i)?.[1] || 512)
-  const height = Number(root.match(/\\bheight=["']([\\d.]+)/i)?.[1] || 512)
+  const viewBox = root.match(/\\bviewBox=["']([^"']+)["']/i)?.[1]?.trim().split(/[ ,]+/).map(Number)
+  const width = Number(viewBox?.[2] || root.match(/\\bwidth=["']([\\d.]+)/i)?.[1] || 512)
+  const height = Number(viewBox?.[3] || root.match(/\\bheight=["']([\\d.]+)/i)?.[1] || 512)
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) throw new Error('The SVG canvas dimensions are invalid.')
   const paths: VectorPath[] = []
   for (const match of svg.matchAll(/<path\\b([^>]*)>/gi)) {
