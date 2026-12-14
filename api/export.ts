@@ -3,7 +3,7 @@ import { put } from '@vercel/blob'
 import { randomUUID } from 'node:crypto'
 
 export const config = { api: { bodyParser: false } }
-const MAX_BYTES = 1024 * 1024
+const MAX_BYTES = 4 * 1024 * 1024
 const TYPES: Record<string, string> = {
   '.tgs': 'application/x-tgsticker',
   '.svg': 'image/svg+xml',
