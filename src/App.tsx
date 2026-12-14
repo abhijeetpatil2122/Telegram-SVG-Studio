@@ -48,6 +48,7 @@ function applyTelegramTheme(tg?: TelegramWebApp) {
   })
   root.dataset.telegramTheme = tg.colorScheme || 'dark'
   root.style.colorScheme = tg.colorScheme || 'dark'
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', tg.themeParams?.secondary_bg_color || '#191a20')
   tg.setHeaderColor?.('secondary_bg_color')
   tg.setBackgroundColor?.('secondary_bg_color')
   tg.setBottomBarColor?.('secondary_bg_color')
