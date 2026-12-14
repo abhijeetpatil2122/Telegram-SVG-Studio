@@ -12,10 +12,10 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
     const encoded = typeof req.query.data === 'string' ? req.query.data : ''
     if (!encoded || encoded.length > 8_000_000) return res.status(400).json({ error: 'Missing or oversized SVG payload.' })
     const name = (typeof req.query.name === 'string' ? req.query.name : 'vector-artwork.svg')
-      .replace(/[\\/:*?"<>|\\r\\n]+/g, '-').slice(0, 120) || 'vector-artwork.svg'
+      .replace(/[\/:*?"<>|\r\n]+/g, '-').slice(0, 120) || 'vector-artwork.svg'
     const base64 = encoded.replace(/-/g, '+').replace(/_/g, '/')
     const svg = gunzipSync(Buffer.from(base64, 'base64')).toString('utf8')
-    if (!/<svg(?:\\s|>)/i.test(svg) || /<image\\b/i.test(svg) || !/<(?:path|polygon|polyline|rect|circle|ellipse)\\b/i.test(svg)) {
+    if (!/<svg(?:\s|>)/i.test(svg) || /<image\b/i.test(svg) || !/<(?:path|polygon|polyline|rect|circle|ellipse)\b/i.test(svg)) {
       return res.status(422).json({ error: 'The requested file is not a valid vector SVG.' })
     }
     res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8')
