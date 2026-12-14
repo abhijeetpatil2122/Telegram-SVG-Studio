@@ -10,12 +10,13 @@
     "typecheck": "tsc -b --pretty"
   },
   "dependencies": {
-    "@visioncortex/vtracer": "^0.1.0",
+    "@visioncortex/vtracer": "1.0.0-alpha.1",
     "lucide-react": "^0.468.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"
   },
   "devDependencies": {
+    "@vitejs/plugin-react": "^5.1.1",
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
