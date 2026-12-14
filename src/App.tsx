@@ -11,7 +11,7 @@ type TelegramWebApp = {
   expand?: () => void
   isVersionAtLeast?: (version: string) => boolean
   downloadFile?: (params: { url: string; file_name: string }, callback?: (accepted: boolean) => void) => void
-  showPopup?: (params: { title?: string; message: string; buttons?: { id: string; type?: 'default' | 'destructive' | ' ok'; text: string }[] }, callback?: (id?: string) => void) => void
+  showPopup?: (params: { title?: string; message: string; buttons?: { id: string; type?: 'default' | 'destructive' | 'ok'; text: string }[] }, callback?: (id?: string) => void) => void
   showAlert?: (message: string, callback?: () => void) => void
   onEvent?: (event: string, callback: () => void) => void
   offEvent?: (event: string, callback: () => void) => void
@@ -66,7 +66,7 @@ export default function App() {
   function choose(next: File) {
     if (!['image/png', 'image/jpeg'].includes(next.type)) return setError('Please choose a PNG or JPEG image.')
     if (next.size > 4 * 1024 * 1024) return setError('Images are limited to 4 MB.')
-    setFile(next); setSource(URL.createObjectURL(next)); setSvg(''); setError('')
+    if (source) URL.revokeObjectURL(source)\n    setFile(next); setSource(URL.createObjectURL(next)); setSvg(''); setError('')
   }
   async function convert() {
     if (!file) return
@@ -90,7 +90,7 @@ export default function App() {
         url.searchParams.set('name', fileName)
         url.searchParams.set('data', compressed)
         if (compressed && url.href.length < 7500) {
-          tg.downloadFile({ url: url.href, file_name: fileName })
+          tg.downloadFile({ url: url.href, file_name: fileName }, accepted => setNotice(accepted ? 'Telegram accepted the SVG download.' : 'The download was cancelled.'))
           return
         }
       } catch { /* use browser download fallback */ }
