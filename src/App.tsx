@@ -128,13 +128,15 @@ export default function App() {
       const binary = Uint8Array.from(atob(result.tgs), char => char.charCodeAt(0))
       const tgsBlob = new Blob([binary.buffer as ArrayBuffer], { type: 'application/x-tgsticker' })
       const baseName = (file.name.replace(/\.[^.]+$/, '') || 'telegram-sticker').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 60)
-      const [tgsLink, svgLink] = await Promise.all([
-        uploadExport(tgsBlob, baseName + '.tgs', 'application/x-tgsticker'),
-        uploadExport(new Blob([result.svg], { type: 'image/svg+xml' }), baseName + '.svg', 'image/svg+xml'),
-      ])
+      const tgsLink = await uploadExport(tgsBlob, baseName + '.tgs', 'application/x-tgsticker')
       setTgsUrl(tgsLink)
-      setSvgDownloadUrl(svgLink)
-      setNotice('Telegram-ready TGS prepared. The SVG is available as an editable source file.')
+      try {
+        const svgLink = await uploadExport(new Blob([result.svg], { type: 'image/svg+xml' }), baseName + '.svg', 'image/svg+xml')
+        setSvgDownloadUrl(svgLink)
+        setNotice('Telegram-ready TGS prepared. The SVG is available as an editable source file.')
+      } catch {
+        setNotice('Telegram-ready TGS prepared. The editable SVG is too large for the optional source download.')
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to convert this image.')
     } finally { setBusy(false) }
