@@ -66,7 +66,8 @@ export default function App() {
   function choose(next: File) {
     if (!['image/png', 'image/jpeg'].includes(next.type)) return setError('Please choose a PNG or JPEG image.')
     if (next.size > 4 * 1024 * 1024) return setError('Images are limited to 4 MB.')
-    if (source) URL.revokeObjectURL(source)\n    setFile(next); setSource(URL.createObjectURL(next)); setSvg(''); setError('')
+    if (source) URL.revokeObjectURL(source)
+    setFile(next); setSource(URL.createObjectURL(next)); setSvg(''); setError('')
   }
   async function convert() {
     if (!file) return
