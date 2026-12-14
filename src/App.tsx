@@ -33,7 +33,7 @@ async function gzipToBase64Url(value: string) {
   const buffer = await new Response(stream).arrayBuffer()
   let binary = ''
   new Uint8Array(buffer).forEach(byte => { binary += String.fromCharCode(byte) })
-  return btoa(binary).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'')
+  return btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')
 }
 export default function App() {
   const picker = useRef<HTMLInputElement>(null)
@@ -48,7 +48,7 @@ export default function App() {
   const [notice, setNotice] = useState('')
   const tg = window.Telegram?.WebApp
   const svgUrl = useMemo(() => svg ? URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })) : '', [svg])
-  const paths = useMemo(() => (svg.match(/<path\\b/g) || []).length, [svg])
+  const paths = useMemo(() => (svg.match(/<path\b/g) || []).length, [svg])
   const change = <K extends keyof Options>(key: K, value: Options[K]) => setOptions(old => ({ ...old, [key]: value }))
 
   useEffect(() => {
@@ -81,7 +81,7 @@ export default function App() {
   }
   async function download() {
     if (!svg) return
-    const baseName = (file?.name.replace(/\\.[^.]+$/, '') || 'vector-artwork').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'vector-artwork'
+    const baseName = (file?.name.replace(/\.[^.]+$/, '') || 'vector-artwork').replace(/[\/:*?"<>|]+/g, '-').trim() || 'vector-artwork'
     const fileName = baseName + '.svg'
     if (tg?.downloadFile && (!tg.isVersionAtLeast || tg.isVersionAtLeast('8.0'))) {
       try {
@@ -132,7 +132,7 @@ export default function App() {
     </section>
     {svg && <section className="workspace result"><div className="workspace-head"><div><span className="step done"><Check size={16}/></span><div><h2>Your vector is ready</h2><p>Inspect the result, then save your SVG.</p></div></div><span className="ready-tag">READY</span></div>
       <div className="compare-grid"><div className="compare-panel"><div className="panel-label">ORIGINAL</div><div className="checker"><img src={source} alt="Original artwork"/></div></div><div className="compare-panel"><div className="panel-label">VECTOR SVG</div><div className="checker"><img src={svgUrl} alt="Vectorized artwork"/></div></div></div>
-      <div className="result-stats"><div><strong>{paths.toLocaleString()}</strong><span>VECTOR PATHS</span></div><div><strong>{bytes(new Blob([svg]).size)}</strong><span>SVG FILE SIZE</span></div><div><strong>{/<image\\b/i.test(svg)?'Yes':'0'}</strong><span>EMBEDDED IMAGES</span></div></div>
+      <div className="result-stats"><div><strong>{paths.toLocaleString()}</strong><span>VECTOR PATHS</span></div><div><strong>{bytes(new Blob([svg]).size)}</strong><span>SVG FILE SIZE</span></div><div><strong>{/<image\b/i.test(svg)?'Yes':'0'}</strong><span>EMBEDDED IMAGES</span></div></div>
       <button className="download-button" onClick={download}><ArrowDownToLine size={19}/> Download SVG</button>{notice && <p className="button-note download-note">{notice}</p>}<button className="reset-button" onClick={reset}><RefreshCw size={15}/> Start another conversion</button>
     </section>}
     <footer><span>TELEGRAM SVG STUDIO</span><span>Real paths. Ready for your next step.</span></footer>
