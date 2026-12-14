@@ -54,10 +54,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const options: vtracer.Options = {
       preset: presets.includes(String(supplied.preset)) ? supplied.preset as vtracer.Options['preset'] : 'poster',
       mode: modes.includes(String(supplied.mode)) ? supplied.mode as vtracer.Options['mode'] : 'spline',
-      colorPrecision: Math.max(1, Math.min(8, Number(supplied.colorPrecision) || 6)),
-      maxColors: Math.max(4, Math.min(64, Number(supplied.maxColors) || 32)),
-      filterSpeckle: Math.max(0, Math.min(32, Number(supplied.filterSpeckle) || 2)),
-      pathPrecision: Math.max(1, Math.min(8, Number(supplied.pathPrecision) || 3)),
+      clustering: supplied.clustering === 'color-cluster' ? 'color-cluster' : 'watershed',
+      hierarchical: 'stacked',
+      watershedDetail: Math.max(0, Math.min(255, Number(supplied.watershedDetail ?? 176))),
+      colorPrecision: Math.max(1, Math.min(8, Number(supplied.colorPrecision ?? 8))),
+      maxColors: Math.max(4, Math.min(64, Number(supplied.maxColors ?? 64))),
+      filterSpeckle: Math.max(0, Math.min(32, Number(supplied.filterSpeckle ?? 0))),
+      pathPrecision: Math.max(1, Math.min(8, Number(supplied.pathPrecision ?? 4))),
+      simplify: 1,
       optimize: 1,
     }
     const output = vtracer.convertBuffer(buffer, options)
@@ -77,6 +81,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       tgsBytes: sticker.buffer.byteLength,
       paths: sticker.pathCount,
       simplification: sticker.tolerance,
+      tracing: { clustering: options.clustering, watershedDetail: options.watershedDetail, maxColors: options.maxColors, filterSpeckle: options.filterSpeckle },
       canvas: '512x512',
       fps: 60,
       duration: 3,
