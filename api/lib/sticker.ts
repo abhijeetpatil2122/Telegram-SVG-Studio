@@ -207,8 +207,8 @@ function isFullCanvasBackground(path: VectorPath, width: number, height: number)
   } catch { return false }
 }
 
-function makeLottie(groups: Map<string, ShapePath[]>) {
-  const shapes = Array.from(groups.entries()).map(([color, paths], index) => ({
+function makeLottie(groups: Array<{ color: string; paths: ShapePath[] }>) {
+  const shapes = groups.map(({ color, paths }, index) => ({
     ty: 'gr',
     it: [
       ...paths.map(path => ({ ty: 'sh', ks: { a: 0, k: path }, nm: 'Vector path', mn: 'ADBE Vector Shape - Group', hd: false })),
@@ -233,17 +233,24 @@ export function createTelegramTgs(svg: string, removeBackground = true) {
   const scale = 512 / Math.max(parsed.width, parsed.height)
   const offsetX = (512 - parsed.width * scale) / 2 - parsed.minX * scale
   const offsetY = (512 - parsed.height * scale) / 2 - parsed.minY * scale
-  const groups = new Map<string, ShapePath[]>()
+  const groups: Array<{ color: string; paths: ShapePath[] }> = []
   let pathCount = 0, vertexCount = 0
   for (const source of sources) {
     const color = source.fill.trim().toUpperCase()
     for (const shape of parsePath(source.d)) {
       const vertices = shape.v.map(([x, y]) => [Math.round((x * scale + offsetX) * 100) / 100, Math.round((y * scale + offsetY) * 100) / 100] as Point)
       if (vertices.length < 3) continue
-      const transformed: ShapePath = { v: vertices, i: shape.i, o: shape.o, c: shape.c }
+      const transformed: ShapePath = {
+        v: vertices,
+        i: shape.i.map(([x, y]) => [Math.round(x * scale * 100) / 100, Math.round(y * scale * 100) / 100]),
+        o: shape.o.map(([x, y]) => [Math.round(x * scale * 100) / 100, Math.round(y * scale * 100) / 100]),
+        c: shape.c,
+      }
       vertexCount += vertices.length
-      const list = groups.get(color) || []
-      list.push(transformed); groups.set(color, list); pathCount++
+      const last = groups[groups.length - 1]
+      if (last?.color === color) last.paths.push(transformed)
+      else groups.push({ color, paths: [transformed] })
+      pathCount++
     }
   }
   if (!pathCount || vertexCount > 24000) throw new Error('This artwork contains more vector detail than a Telegram sticker can safely contain. Try a lower detail setting or use the static WebP export.')
