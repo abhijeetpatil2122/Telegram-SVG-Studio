@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import * as vtracer from '@visioncortex/vtracer'
-import { createTelegramTgs } from './lib/sticker.js'
+import { PNG } from 'pngjs'
+import { createTelegramTgs, isFullCanvasSvgPath } from './lib/sticker.js'
 
 export const config = { api: { bodyParser: false } }
 const MAX_BYTES = 4 * 1024 * 1024
@@ -15,25 +16,6 @@ async function readBody(req: VercelRequest): Promise<Buffer> {
     chunks.push(part)
   }
   return Buffer.concat(chunks)
-}
-
-function closeEnough(a: number, b: number): boolean {
-  return Math.abs(a - b) <= 0.75
-}
-
-function isFullCanvasRectanglePath(d: string, minX: number, minY: number, width: number, height: number): boolean {
-  const tokens = d.match(/[a-zA-Z]|[-+]?(?:\d*\.?\d+)(?:e[-+]?\d+)?/gi) || []
-  if (tokens.length !== 13) return false
-  const command = (index: number, expected: string) => tokens[index]?.toLowerCase() === expected.toLowerCase()
-  const value = (index: number) => Number(tokens[index])
-  if (!command(0, 'M') || !command(3, 'L') || !command(6, 'l') || !command(9, 'L') || !command(12, 'Z')) return false
-  const expected = [
-    [1, minX], [2, minY],
-    [4, minX + width], [5, minY],
-    [7, 0], [8, height],
-    [10, minX], [11, minY + height],
-  ]
-  return expected.every(([index, target]) => Number.isFinite(value(index)) && closeEnough(value(index), target))
 }
 
 function normalizeSvg(output: string, removeBackground: boolean): string {
@@ -56,7 +38,8 @@ function normalizeSvg(output: string, removeBackground: boolean): string {
   if (removeBackground) {
     const first = svg.match(/<path\b([^>]*)>/i)
     const d = first?.[1].match(/\bd=["']([\s\S]*?)["']/i)?.[1]
-    if (first && d && isFullCanvasRectanglePath(d, minX, minY, width, height)) {
+    // Compare actual geometry, not one particular SVG command spelling.
+    if (first && d && isFullCanvasSvgPath(d, minX, minY, width, height)) {
       svg = svg.replace(first[0], '')
     }
   }
@@ -73,11 +56,59 @@ function normalizeSvg(output: string, removeBackground: boolean): string {
   return svg.replace(root[0], replacement)
 }
 
+
+function preparePng(buffer: Buffer): { rgba: Buffer; width: number; height: number; hasTransparency: boolean } {
+  const image = PNG.sync.read(buffer)
+  const { width, height, data } = image
+  if (!width || !height) throw new Error('The PNG has invalid dimensions.')
+
+  let hasTransparency = false
+  for (let index = 3; index < data.length; index += 4) {
+    if (data[index] === 0) { hasTransparency = true; break }
+  }
+  if (!hasTransparency) return { rgba: data, width, height, hasTransparency: false }
+
+  // VTracer alpha-keying samples only five horizontal rows and can miss small
+  // transparent margins. A one-pixel transparent frame guarantees detection;
+  // all original RGBA pixels are copied unchanged into the padded image.
+  const paddedWidth = width + 2
+  const paddedHeight = height + 2
+  const rgba = Buffer.alloc(paddedWidth * paddedHeight * 4)
+  for (let y = 0; y < height; y++) {
+    const sourceStart = y * width * 4
+    const targetStart = ((y + 1) * paddedWidth + 1) * 4
+    data.copy(rgba, targetStart, sourceStart, sourceStart + width * 4)
+  }
+  return { rgba, width: paddedWidth, height: paddedHeight, hasTransparency: true }
+}
+
+function normalizeImportedSvg(source: string, removeBackground: boolean): string {
+  const svg = source.replace(/^\\uFEFF/, '').trim()
+  if (!/<svg\\b/i.test(svg)) throw new Error('Choose a valid SVG file.')
+  if (/<\\s*(?:script|foreignObject|image|text|style|defs|filter|mask|clipPath|use|linearGradient|radialGradient|pattern|symbol)\\b/i.test(svg) ||
+      /\\bon[a-z]+\\s*=|\\b(?:href|xlink:href|transform|stroke|opacity|filter|mask|clip-path|fill-opacity)\\s*=|url\\s*\\(/i.test(svg)) {
+    throw new Error('This SVG uses unsupported or externally linked elements. Export it as simple filled paths first.')
+  }
+  const allowed = new Set(['svg', 'g', 'path'])
+  const tags = [...svg.matchAll(/<\\/?([a-z][\\w:-]*)\\b[^>]*>/gi)].map(match => match[1].toLowerCase())
+  if (!tags.length || tags.some(tag => !allowed.has(tag))) {
+    throw new Error('SVG to TGS currently supports SVG groups and filled paths only.')
+  }
+  const fills = [...svg.matchAll(/\\bfill\\s*=\\s*["']([^"']+)["']/gi)].map(match => match[1].trim())
+  const styleFills = [...svg.matchAll(/\\bstyle\\s*=\\s*["']([^"']*)["']/gi)]
+    .flatMap(match => [...match[1].matchAll(/(?:^|;)\\s*fill\\s*:\\s*([^;]+)/gi)].map(value => value[1].trim()))
+  if ([...fills, ...styleFills].some(fill => !/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(fill) && !['none', 'transparent'].includes(fill.toLowerCase()))) {
+    throw new Error('SVG to TGS supports solid hexadecimal fills. Convert gradients or other paint styles to flat colours first.')
+  }
+  if (!/<path\\b/i.test(svg)) throw new Error('SVG to TGS requires at least one filled path.')
+  return normalizeSvg(svg, removeBackground)
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST to submit an image.' })
   const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase()
-  if (!['image/png', 'image/jpeg'].includes(type)) return res.status(415).json({ error: 'Only PNG and JPEG images are supported.' })
+  if (!['image/png', 'image/jpeg', 'image/svg+xml'].includes(type)) return res.status(415).json({ error: 'Choose a PNG, JPEG or path-based SVG image.' })
 
   try {
     const buffer = await readBody(req)
@@ -87,9 +118,35 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (typeof raw === 'string') {
       try { supplied = JSON.parse(raw) as Record<string, unknown> } catch { return res.status(400).json({ error: 'Invalid vector settings.' }) }
     }
+    const removeBackground = supplied.removeBackground !== false
+
+    if (type === 'image/svg+xml') {
+      const svg = normalizeImportedSvg(buffer.toString('utf8'), removeBackground)
+      let sticker: ReturnType<typeof createTelegramTgs> | null = null
+      let tgsError = ''
+      try { sticker = createTelegramTgs(svg, removeBackground) }
+      catch (error) { tgsError = error instanceof Error ? error.message : 'SVG could not be packaged as TGS.' }
+      return res.status(200).json({
+        svg,
+        tgs: sticker ? sticker.buffer.toString('base64') : null,
+        tgsBytes: sticker?.buffer.byteLength || 0,
+        paths: sticker?.pathCount || [...svg.matchAll(/<path\b/gi)].length,
+        simplification: sticker?.tolerance ?? null,
+        profile: 'SVG source',
+        tgsAvailable: Boolean(sticker),
+        tgsError,
+        canvas: '512x512',
+        fps: 60,
+        duration: 3,
+        transparentBackground: removeBackground,
+        inputFormat: 'svg',
+      })
+    }
+
+    const png = type === 'image/png' ? preparePng(buffer) : null
+
     // Automatically try progressively smaller tracing profiles. Curve
-    // simplification is performed by VTracer before Lottie conversion; the old
-    // exporter only reduced straight segments, leaving most spline geometry.
+    // simplification is performed by VTracer before Lottie conversion.
     const profiles = [
       { name: 'Detailed', maxColors: 36, colorPrecision: 7, filterSpeckle: 0, simplify: 1.0, pathPrecision: 2, mode: 'spline' as const },
       { name: 'Balanced', maxColors: 28, colorPrecision: 6, filterSpeckle: 1, simplify: 1.5, pathPrecision: 2, mode: 'spline' as const },
@@ -98,7 +155,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       { name: 'Small · polygon', maxColors: 12, colorPrecision: 5, filterSpeckle: 3, simplify: 2.5, pathPrecision: 1, mode: 'polygon' as const },
     ]
 
-    const removeBackground = supplied.removeBackground !== false
     const failures: string[] = []
     let fallbackSvg = ''
     let fallbackProfile: typeof profiles[number] | null = null
@@ -124,7 +180,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       try {
-        const output = vtracer.convertBuffer(buffer, options)
+        const output = png?.hasTransparency
+          ? vtracer.convertPixels(png.rgba, png.width, png.height, options)
+          : vtracer.convertBuffer(buffer, options)
         if (typeof output !== 'string' || !output.trim()) throw new Error('The vectorizer returned an empty result.')
 
         const svg = normalizeSvg(output, removeBackground)
@@ -180,6 +238,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           optimize: 2,
         } : null,
         transparentBackground: removeBackground,
+        sourceHasTransparency: png?.hasTransparency || false,
       })
     }
 
@@ -203,6 +262,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       fps: 60,
       duration: 3,
       transparentBackground: removeBackground,
+      sourceHasTransparency: png?.hasTransparency || false,
+      inputFormat: type === 'image/png' ? 'png' : 'jpeg',
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Vectorization failed.'
