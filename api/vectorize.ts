@@ -104,7 +104,7 @@ function hexColor(rgb: [number, number, number]): string {
  * adds rare colors found on high-contrast cross-sections before tracing starts.
  */
 function protectedEmojiPalette(rgba: Buffer, width: number, height: number): string[] {
-  type Swatch = { count: number; sum: [number, number, number] }
+  type Swatch = { count: number; samples: Map<number, number> }
   const histogram = new Map<number, Swatch>()
   const colorAt = (x: number, y: number): [number, number, number] | null => {
     if (x < 0 || y < 0 || x >= width || y >= height) return null
@@ -119,11 +119,12 @@ function protectedEmojiPalette(rgba: Buffer, width: number, height: number): str
       if (!rgb) continue
       const bin = colorBin(...rgb)
       const current = histogram.get(bin)
+      const packed = (rgb[0] << 16) | (rgb[1] << 8) | rgb[2]
       if (current) {
         current.count++
-        current.sum[0] += rgb[0]; current.sum[1] += rgb[1]; current.sum[2] += rgb[2]
+        current.samples.set(packed, (current.samples.get(packed) || 0) + 1)
       } else {
-        histogram.set(bin, { count: 1, sum: [...rgb] })
+        histogram.set(bin, { count: 1, samples: new Map([[packed, 1]]) })
       }
     }
   }
@@ -132,7 +133,10 @@ function protectedEmojiPalette(rgba: Buffer, width: number, height: number): str
   const entries = [...histogram.entries()].map(([bin, value]) => ({
     bin,
     count: value.count,
-    rgb: value.sum.map(n => n / value.count) as [number, number, number],
+    rgb: (() => {
+      const [packed] = [...value.samples.entries()].sort((a, b) => b[1] - a[1])[0]
+      return [(packed >> 16) & 255, (packed >> 8) & 255, packed & 255] as [number, number, number]
+    })(),
   }))
   const chosen = new Map<number, [number, number, number]>()
   for (const entry of [...entries].sort((a, b) => b.count - a.count).slice(0, 28)) {
@@ -146,22 +150,27 @@ function protectedEmojiPalette(rgba: Buffer, width: number, height: number): str
       const center = colorAt(x, y)
       if (!center) continue
       for (const [dx, dy] of axes) {
-        const left = colorAt(x - dx, y - dy)
-        const right = colorAt(x + dx, y + dy)
-        if (!left || !right) continue
-        const flankDistance = distanceRgb(left, right)
-        const flankColor: [number, number, number] = [
-          (left[0] + right[0]) / 2,
-          (left[1] + right[1]) / 2,
-          (left[2] + right[2]) / 2,
-        ]
-        const contrast = distanceRgb(center, flankColor)
-        if (flankDistance > 34 || contrast < 68) continue
-        const bin = colorBin(...center)
-        const existing = inkSupport.get(bin) || { score: 0, count: 0, rgb: center }
-        existing.score += contrast - flankDistance * 0.35
-        existing.count++
-        inkSupport.set(bin, existing)
+        // Sample beyond a one- or two-pixel ink so punctuation, thin eye
+        // marks and small robot details can be detected even when two pixels
+        // wide. The flanking paint must match closely on both sides.
+        for (const step of [1, 2]) {
+          const left = colorAt(x - dx * step, y - dy * step)
+          const right = colorAt(x + dx * step, y + dy * step)
+          if (!left || !right) continue
+          const flankDistance = distanceRgb(left, right)
+          const flankColor: [number, number, number] = [
+            (left[0] + right[0]) / 2,
+            (left[1] + right[1]) / 2,
+            (left[2] + right[2]) / 2,
+          ]
+          const contrast = distanceRgb(center, flankColor)
+          if (flankDistance > 34 || contrast < 68) continue
+          const bin = colorBin(...center)
+          const existing = inkSupport.get(bin) || { score: 0, count: 0, rgb: center }
+          existing.score += contrast - flankDistance * 0.35
+          existing.count++
+          inkSupport.set(bin, existing)
+        }
       }
     }
   }
