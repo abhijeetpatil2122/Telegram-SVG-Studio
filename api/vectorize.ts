@@ -83,24 +83,24 @@ function preparePng(buffer: Buffer): { rgba: Buffer; width: number; height: numb
 }
 
 function normalizeImportedSvg(source: string, removeBackground: boolean): string {
-  const svg = source.replace(/^\\uFEFF/, '').trim()
-  if (!/<svg\\b/i.test(svg)) throw new Error('Choose a valid SVG file.')
-  if (/<\\s*(?:script|foreignObject|image|text|style|defs|filter|mask|clipPath|use|linearGradient|radialGradient|pattern|symbol)\\b/i.test(svg) ||
-      /\\bon[a-z]+\\s*=|\\b(?:href|xlink:href|transform|stroke|opacity|filter|mask|clip-path|fill-opacity)\\s*=|url\\s*\\(/i.test(svg)) {
+  const svg = source.replace(/^\uFEFF/, '').trim()
+  if (!/<svg\b/i.test(svg)) throw new Error('Choose a valid SVG file.')
+  if (/<\s*(?:script|foreignObject|image|text|style|defs|filter|mask|clipPath|use|linearGradient|radialGradient|pattern|symbol)\b/i.test(svg) ||
+      /\bon[a-z]+\s*=|\b(?:href|xlink:href|transform|stroke|opacity|filter|mask|clip-path|fill-opacity)\s*=|url\s*\(/i.test(svg)) {
     throw new Error('This SVG uses unsupported or externally linked elements. Export it as simple filled paths first.')
   }
   const allowed = new Set(['svg', 'g', 'path'])
-  const tags = [...svg.matchAll(/<\\/?([a-z][\\w:-]*)\\b[^>]*>/gi)].map(match => match[1].toLowerCase())
+  const tags = [...svg.matchAll(/<\/?([a-z][\w:-]*)\b[^>]*>/gi)].map(match => match[1].toLowerCase())
   if (!tags.length || tags.some(tag => !allowed.has(tag))) {
     throw new Error('SVG to TGS currently supports SVG groups and filled paths only.')
   }
-  const fills = [...svg.matchAll(/\\bfill\\s*=\\s*["']([^"']+)["']/gi)].map(match => match[1].trim())
-  const styleFills = [...svg.matchAll(/\\bstyle\\s*=\\s*["']([^"']*)["']/gi)]
-    .flatMap(match => [...match[1].matchAll(/(?:^|;)\\s*fill\\s*:\\s*([^;]+)/gi)].map(value => value[1].trim()))
+  const fills = [...svg.matchAll(/\bfill\s*=\s*["']([^"']+)["']/gi)].map(match => match[1].trim())
+  const styleFills = [...svg.matchAll(/\bstyle\s*=\s*["']([^"']*)["']/gi)]
+    .flatMap(match => [...match[1].matchAll(/(?:^|;)\s*fill\s*:\s*([^;]+)/gi)].map(value => value[1].trim()))
   if ([...fills, ...styleFills].some(fill => !/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(fill) && !['none', 'transparent'].includes(fill.toLowerCase()))) {
     throw new Error('SVG to TGS supports solid hexadecimal fills. Convert gradients or other paint styles to flat colours first.')
   }
-  if (!/<path\\b/i.test(svg)) throw new Error('SVG to TGS requires at least one filled path.')
+  if (!/<path\b/i.test(svg)) throw new Error('SVG to TGS requires at least one filled path.')
   return normalizeSvg(svg, removeBackground)
 }
 
