@@ -84,21 +84,50 @@ function preparePng(buffer: Buffer): { rgba: Buffer; width: number; height: numb
 
 function normalizeImportedSvg(source: string, removeBackground: boolean): string {
   const svg = source.replace(/^\uFEFF/, '').trim()
-  if (!/<svg\b/i.test(svg)) throw new Error('Choose a valid SVG file.')
-  if (/<\s*(?:script|foreignObject|image|text|style|defs|filter|mask|clipPath|use|linearGradient|radialGradient|pattern|symbol)\b/i.test(svg) ||
-      /\bon[a-z]+\s*=|\b(?:href|xlink:href|transform|stroke|opacity|filter|mask|clip-path|fill-opacity)\s*=|url\s*\(/i.test(svg)) {
-    throw new Error('This SVG uses unsupported or externally linked elements. Export it as simple filled paths first.')
+  if (!/<svg\b/i.test(svg) || /<!DOCTYPE|<!ENTITY|<\?xml-stylesheet/i.test(svg)) {
+    throw new Error('Choose a valid, self-contained SVG file.')
   }
-  const allowed = new Set(['svg', 'g', 'path'])
-  const tags = [...svg.matchAll(/<\/?([a-z][\w:-]*)\b[^>]*>/gi)].map(match => match[1].toLowerCase())
-  if (!tags.length || tags.some(tag => !allowed.has(tag))) {
-    throw new Error('SVG to TGS currently supports SVG groups and filled paths only.')
+
+  const allowedAttributes: Record<string, Set<string>> = {
+    svg: new Set(['xmlns', 'width', 'height', 'viewbox', 'version', 'preserveaspectratio', 'fill', 'fill-rule', 'style']),
+    g: new Set(['fill', 'fill-rule', 'style']),
+    path: new Set(['d', 'fill', 'fill-rule', 'style']),
   }
-  const fills = [...svg.matchAll(/\bfill\s*=\s*["']([^"']+)["']/gi)].map(match => match[1].trim())
-  const styleFills = [...svg.matchAll(/\bstyle\s*=\s*["']([^"']*)["']/gi)]
-    .flatMap(match => [...match[1].matchAll(/(?:^|;)\s*fill\s*:\s*([^;]+)/gi)].map(value => value[1].trim()))
-  if ([...fills, ...styleFills].some(fill => !/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(fill) && !['none', 'transparent'].includes(fill.toLowerCase()))) {
-    throw new Error('SVG to TGS supports solid hexadecimal fills. Convert gradients or other paint styles to flat colours first.')
+  const tags = [...svg.matchAll(/<(\/?)([a-z][\w:-]*)\b([^>]*)>/gi)]
+  if (!tags.length || tags.some(match => !allowedAttributes[match[2].toLowerCase()])) {
+    throw new Error('SVG to TGS supports SVG groups and filled paths only.')
+  }
+  for (const tag of tags) {
+    if (tag[1] === '/') continue
+    const name = tag[2].toLowerCase()
+    const attrs = tag[3]
+    for (const attr of attrs.matchAll(/([:\w-]+)\s*=\s*(["'])(.*?)\2/gs)) {
+      const key = attr[1].toLowerCase()
+      if (!allowedAttributes[name].has(key)) {
+        throw new Error('This SVG uses unsupported effects or attributes. Convert it to simple filled paths first.')
+      }
+      const value = attr[3].trim()
+      if (key === 'fill' && !/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value) && !['none', 'transparent'].includes(value.toLowerCase())) {
+        throw new Error('SVG to TGS supports solid hexadecimal fills. Convert gradients to flat colours first.')
+      }
+      if (key === 'fill-rule' && !['evenodd', 'nonzero'].includes(value.toLowerCase())) {
+        throw new Error('This SVG uses an unsupported fill rule.')
+      }
+      if (key === 'style') {
+        const declarations = value.split(';').map(part => part.trim()).filter(Boolean)
+        if (declarations.some(part => !/^(?:fill|fill-rule)\s*:/i.test(part))) {
+          throw new Error('SVG to TGS supports fill and fill-rule styling only.')
+        }
+        const styleFill = declarations.find(part => /^fill\s*:/i.test(part))?.split(':').slice(1).join(':').trim()
+        const styleRule = declarations.find(part => /^fill-rule\s*:/i.test(part))?.split(':').slice(1).join(':').trim()
+        if (styleFill && !/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(styleFill) && !['none', 'transparent'].includes(styleFill.toLowerCase())) {
+          throw new Error('SVG to TGS supports solid hexadecimal fills. Convert gradients to flat colours first.')
+        }
+        if (styleRule && !['evenodd', 'nonzero'].includes(styleRule.toLowerCase())) {
+          throw new Error('This SVG uses an unsupported fill rule.')
+        }
+      }
+    }
   }
   if (!/<path\b/i.test(svg)) throw new Error('SVG to TGS requires at least one filled path.')
   return normalizeSvg(svg, removeBackground)
