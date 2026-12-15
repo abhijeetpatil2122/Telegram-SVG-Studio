@@ -61,6 +61,7 @@ function preparePng(buffer: Buffer): { rgba: Buffer; width: number; height: numb
   const image = PNG.sync.read(buffer)
   const { width, height, data } = image
   if (!width || !height) throw new Error('The PNG has invalid dimensions.')
+  if (width * height > 16_000_000) throw new Error('This PNG has too many pixels to trace safely. Resize it to 4096 × 4096 or smaller and try again.')
 
   let hasTransparency = false
   for (let index = 3; index < data.length; index += 4) {
@@ -243,7 +244,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         })
       }
 
-      const sizes = failures.map(message => Number(message.match(/(?:is|of)\\s+(\\d+)\\s*KB/i)?.[1])).filter(Number.isFinite)
+      const sizes = failures.map(message => Number(message.match(/(?:is|of)\s+(\d+)\s*KB/i)?.[1])).filter(Number.isFinite)
       const smallest = sizes.length ? Math.min(...sizes) : null
       const sizeHint = smallest === null ? '' : ' Smallest attempt: approximately ' + smallest + ' KB.'
       return res.status(200).json({
