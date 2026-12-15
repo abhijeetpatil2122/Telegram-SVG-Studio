@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import * as vtracer from '@visioncortex/vtracer'
 import { PNG } from 'pngjs'
+import { FlatSVG } from '@amandaghassaei/flat-svg'
 import { createTelegramTgs, isFullCanvasSvgPath } from './lib/sticker.js'
 
 export const config = { api: { bodyParser: false } }
@@ -69,9 +70,9 @@ function preparePng(buffer: Buffer): { rgba: Buffer; width: number; height: numb
   }
   if (!hasTransparency) return { rgba: data, width, height, hasTransparency: false }
 
-  // VTracer alpha-keying samples only five horizontal rows and can miss small
-  // transparent margins. A one-pixel transparent frame guarantees detection;
-  // all original RGBA pixels are copied unchanged into the padded image.
+  // A transparent frame ensures VTracer's five-row alpha-key detector sees
+  // transparency even when the original transparent pixels are only interior
+  // details. The original RGBA pixels are copied without alteration.
   const paddedWidth = width + 2
   const paddedHeight = height + 2
   const rgba = Buffer.alloc(paddedWidth * paddedHeight * 4)
@@ -83,62 +84,157 @@ function preparePng(buffer: Buffer): { rgba: Buffer; width: number; height: numb
   return { rgba, width: paddedWidth, height: paddedHeight, hasTransparency: true }
 }
 
-function normalizeImportedSvg(source: string, removeBackground: boolean): string {
-  const svg = source.replace(/^\uFEFF/, '').trim()
-  if (!/<svg\b/i.test(svg) || /<!DOCTYPE|<!ENTITY|<\?xml-stylesheet/i.test(svg)) {
-    throw new Error('Choose a valid, self-contained SVG file.')
+function distanceRgb(a: [number, number, number], b: [number, number, number]): number {
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+}
+
+function colorBin(r: number, g: number, b: number): number {
+  return ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)
+}
+
+function hexColor(rgb: [number, number, number]): string {
+  return '#' + rgb.map(value => Math.max(0, Math.min(255, Math.round(value))).toString(16).padStart(2, '0')).join('')
+}
+
+/**
+ * VTracer 1.0's AutoQuantize reserves slots for thin inks only when their
+ * estimated support reaches 1% of the artwork. Small emoji details often fall
+ * below that gate. A bounded source-derived palette keeps dominant fills and
+ * adds rare colors found on high-contrast cross-sections before tracing starts.
+ */
+function protectedEmojiPalette(rgba: Buffer, width: number, height: number): string[] {
+  type Swatch = { count: number; sum: [number, number, number] }
+  const histogram = new Map<number, Swatch>()
+  const colorAt = (x: number, y: number): [number, number, number] | null => {
+    if (x < 0 || y < 0 || x >= width || y >= height) return null
+    const i = (y * width + x) * 4
+    if (rgba[i + 3] < 250) return null
+    return [rgba[i], rgba[i + 1], rgba[i + 2]]
   }
 
-  const allowedAttributes: Record<string, Set<string>> = {
-    svg: new Set(['xmlns', 'width', 'height', 'viewbox', 'version', 'preserveaspectratio', 'fill', 'fill-rule', 'style']),
-    g: new Set(['fill', 'fill-rule', 'style']),
-    path: new Set(['d', 'fill', 'fill-rule', 'style']),
-  }
-  const tags = [...svg.matchAll(/<(\/?)([a-z][\w:-]*)\b([^>]*)>/gi)]
-  if (!tags.length || tags.some(match => !allowedAttributes[match[2].toLowerCase()])) {
-    throw new Error('SVG to TGS supports SVG groups and filled paths only.')
-  }
-  for (const tag of tags) {
-    if (tag[1] === '/') continue
-    const name = tag[2].toLowerCase()
-    const attrs = tag[3]
-    for (const attr of attrs.matchAll(/([:\w-]+)\s*=\s*(["'])(.*?)\2/gs)) {
-      const key = attr[1].toLowerCase()
-      if (!allowedAttributes[name].has(key)) {
-        throw new Error('This SVG uses unsupported effects or attributes. Convert it to simple filled paths first.')
-      }
-      const value = attr[3].trim()
-      if (key === 'fill' && !/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value) && !['none', 'transparent'].includes(value.toLowerCase())) {
-        throw new Error('SVG to TGS supports solid hexadecimal fills. Convert gradients to flat colours first.')
-      }
-      if (key === 'fill-rule' && !['evenodd', 'nonzero'].includes(value.toLowerCase())) {
-        throw new Error('This SVG uses an unsupported fill rule.')
-      }
-      if (key === 'style') {
-        const declarations = value.split(';').map(part => part.trim()).filter(Boolean)
-        if (declarations.some(part => !/^(?:fill|fill-rule)\s*:/i.test(part))) {
-          throw new Error('SVG to TGS supports fill and fill-rule styling only.')
-        }
-        const styleFill = declarations.find(part => /^fill\s*:/i.test(part))?.split(':').slice(1).join(':').trim()
-        const styleRule = declarations.find(part => /^fill-rule\s*:/i.test(part))?.split(':').slice(1).join(':').trim()
-        if (styleFill && !/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(styleFill) && !['none', 'transparent'].includes(styleFill.toLowerCase())) {
-          throw new Error('SVG to TGS supports solid hexadecimal fills. Convert gradients to flat colours first.')
-        }
-        if (styleRule && !['evenodd', 'nonzero'].includes(styleRule.toLowerCase())) {
-          throw new Error('This SVG uses an unsupported fill rule.')
-        }
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const rgb = colorAt(x, y)
+      if (!rgb) continue
+      const bin = colorBin(...rgb)
+      const current = histogram.get(bin)
+      if (current) {
+        current.count++
+        current.sum[0] += rgb[0]; current.sum[1] += rgb[1]; current.sum[2] += rgb[2]
+      } else {
+        histogram.set(bin, { count: 1, sum: [...rgb] })
       }
     }
   }
-  if (!/<path\b/i.test(svg)) throw new Error('SVG to TGS requires at least one filled path.')
-  return normalizeSvg(svg, removeBackground)
+
+  if (histogram.size < 2 || histogram.size > 1200) return []
+  const entries = [...histogram.entries()].map(([bin, value]) => ({
+    bin,
+    count: value.count,
+    rgb: value.sum.map(n => n / value.count) as [number, number, number],
+  }))
+  const chosen = new Map<number, [number, number, number]>()
+  for (const entry of [...entries].sort((a, b) => b.count - a.count).slice(0, 28)) {
+    chosen.set(entry.bin, entry.rgb)
+  }
+
+  const inkSupport = new Map<number, { score: number; count: number; rgb: [number, number, number] }>()
+  const axes: Array<[number, number]> = [[1, 0], [0, 1], [1, 1], [1, -1]]
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const center = colorAt(x, y)
+      if (!center) continue
+      for (const [dx, dy] of axes) {
+        const left = colorAt(x - dx, y - dy)
+        const right = colorAt(x + dx, y + dy)
+        if (!left || !right) continue
+        const flankDistance = distanceRgb(left, right)
+        const flankColor: [number, number, number] = [
+          (left[0] + right[0]) / 2,
+          (left[1] + right[1]) / 2,
+          (left[2] + right[2]) / 2,
+        ]
+        const contrast = distanceRgb(center, flankColor)
+        if (flankDistance > 34 || contrast < 68) continue
+        const bin = colorBin(...center)
+        const existing = inkSupport.get(bin) || { score: 0, count: 0, rgb: center }
+        existing.score += contrast - flankDistance * 0.35
+        existing.count++
+        inkSupport.set(bin, existing)
+      }
+    }
+  }
+
+  const rareInks = [...inkSupport.entries()]
+    .filter(([bin, item]) => !chosen.has(bin) && item.count >= 1)
+    .sort((a, b) => b[1].score - a[1].score)
+  for (const [bin, item] of rareInks.slice(0, 20)) chosen.set(bin, item.rgb)
+  return [...chosen.values()].map(hexColor)
 }
 
+function normalizeImportedSvg(source: string, removeBackground: boolean): string {
+  const svg = source.replace(/^\uFEFF/, '').trim().replace(/^<\?xml[^?]*\?>\s*/i, '')
+  if (!/<svg\b/i.test(svg) || /<!DOCTYPE|<!ENTITY|<\?xml-stylesheet/i.test(svg)) {
+    throw new Error('Choose a valid, self-contained SVG/XML document.')
+  }
+
+  let flat: FlatSVG
+  try { flat = new FlatSVG(svg, { preserveArcs: false }) }
+  catch (error) { throw new Error(error instanceof Error ? error.message : 'The SVG/XML document could not be parsed.') }
+
+  if (flat.unsupportedElements.length) {
+    const tags = [...new Set(flat.unsupportedElements.map(item => item.tagName))]
+    throw new Error('This SVG uses unsupported elements (' + tags.join(', ') + '). Convert text to paths and remove embedded images or references first.')
+  }
+  if (flat.containsClipPaths || flat.paths.some(path => {
+    const element = flat.elements[path.sourceElementIndex]
+    return Boolean(element?.clipPaths?.length || element?.masks?.length || element?.filters?.length)
+  })) {
+    throw new Error('This SVG uses clip paths, masks or filters that cannot be represented by the current Telegram TGS exporter.')
+  }
+  if (flat.defs.some(def => ['linearGradient', 'radialGradient', 'pattern', 'clipPath', 'mask', 'filter'].includes(def.tagName))) {
+    throw new Error('This SVG uses gradients, patterns or effects. Convert those paints to solid fills before TGS export.')
+  }
+
+  const [minX, minY, width, height] = flat.viewBox
+  if (![minX, minY, width, height].every(Number.isFinite) || width <= 0 || height <= 0) {
+    throw new Error('The SVG/XML viewBox is invalid.')
+  }
+
+  const paths: string[] = []
+  for (const path of flat.paths) {
+    const props = path.properties as Record<string, unknown>
+    if (props.display === 'none' || props.visibility === 'hidden') continue
+    const fill = String(props.fill ?? '#000000').trim()
+    const stroke = String(props.stroke ?? 'none').trim()
+    const opacity = Number(props.opacity ?? 1)
+    const fillOpacity = Number(props.fillOpacity ?? 1)
+    const strokeOpacity = Number(props.strokeOpacity ?? 1)
+    if (stroke !== 'none' && strokeOpacity > 0) {
+      throw new Error('This SVG contains strokes. Convert strokes to filled outlines before TGS export; stroke expansion is not yet supported.')
+    }
+    if (opacity < 0.999 || fillOpacity < 0.999) {
+      throw new Error('This SVG uses partial opacity. Convert it to opaque, solid fills before TGS export.')
+    }
+    if (fill === 'none') continue
+    if (!/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(fill)) {
+      throw new Error('SVG/XML to TGS currently supports solid hexadecimal fills only. Convert named colours, gradients or CSS paints to hex fills first.')
+    }
+    const d = String(props.d || '')
+    if (!d) continue
+    paths.push('<path d="' + d.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '" fill="' + fill + '"/>')
+  }
+  if (!paths.length) throw new Error('The SVG/XML document contains no supported solid-filled vector paths.')
+
+  const svgOut = '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="' +
+    [minX, minY, width, height].join(' ') + '">' + paths.join('') + '</svg>'
+  return normalizeSvg(svgOut, removeBackground)
+}
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST to submit an image.' })
   const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase()
-  if (!['image/png', 'image/jpeg', 'image/svg+xml'].includes(type)) return res.status(415).json({ error: 'Choose a PNG, JPEG or path-based SVG image.' })
+  if (!['image/png', 'image/jpeg', 'image/svg+xml', 'application/xml', 'text/xml'].includes(type)) return res.status(415).json({ error: 'Choose a PNG, JPEG, SVG or SVG-based XML document.' })
 
   try {
     const buffer = await readBody(req)
@@ -150,7 +246,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     const removeBackground = supplied.removeBackground !== false
 
-    if (type === 'image/svg+xml') {
+    if (['image/svg+xml', 'application/xml', 'text/xml'].includes(type)) {
       const svg = normalizeImportedSvg(buffer.toString('utf8'), removeBackground)
       let sticker: ReturnType<typeof createTelegramTgs> | null = null
       let tgsError = ''
@@ -174,17 +270,51 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const png = type === 'image/png' ? preparePng(buffer) : null
+    const emojiPalette = png ? protectedEmojiPalette(png.rgba, png.width, png.height) : []
 
     // Automatically try progressively smaller tracing profiles. Curve
     // simplification is performed by VTracer before Lottie conversion.
-    const profiles = [
-      { name: 'Detailed', maxColors: 36, colorPrecision: 7, filterSpeckle: 0, simplify: 1.0, pathPrecision: 2, mode: 'spline' as const },
-      { name: 'Balanced', maxColors: 28, colorPrecision: 6, filterSpeckle: 1, simplify: 1.5, pathPrecision: 2, mode: 'spline' as const },
-      { name: 'Compact', maxColors: 20, colorPrecision: 6, filterSpeckle: 2, simplify: 2.0, pathPrecision: 2, mode: 'spline' as const },
-      { name: 'Small', maxColors: 14, colorPrecision: 5, filterSpeckle: 3, simplify: 2.5, pathPrecision: 1, mode: 'spline' as const },
-      { name: 'Small · polygon', maxColors: 12, colorPrecision: 5, filterSpeckle: 3, simplify: 2.5, pathPrecision: 1, mode: 'polygon' as const },
+    const profiles: Array<{
+      name: string
+      maxColors?: number
+      colorPrecision: number
+      filterSpeckle: number
+      simplify?: number
+      pathPrecision: number
+      mode: 'spline' | 'polygon' | 'pixel'
+      clustering: 'color-cluster' | 'watershed'
+      hierarchical: 'stacked' | 'cutout'
+      watershedDetail?: number
+      palette?: string[]
+    }> = [
+      ...(emojiPalette.length >= 2 ? [
+        {
+          name: 'Emoji · protected inks',
+          colorPrecision: 8, filterSpeckle: 0, pathPrecision: 2,
+          mode: 'pixel' as const, clustering: 'watershed' as const,
+          hierarchical: 'cutout' as const, watershedDetail: 192,
+          palette: emojiPalette,
+        },
+        {
+          name: 'Emoji · smooth edges',
+          colorPrecision: 8, filterSpeckle: 0, pathPrecision: 2,
+          mode: 'polygon' as const, clustering: 'watershed' as const,
+          hierarchical: 'cutout' as const, watershedDetail: 192,
+          palette: emojiPalette,
+        },
+        {
+          name: 'Palette · protected inks',
+          colorPrecision: 8, filterSpeckle: 0, pathPrecision: 2,
+          mode: 'polygon' as const, clustering: 'color-cluster' as const,
+          hierarchical: 'cutout' as const, palette: emojiPalette,
+        },
+      ] : []),
+      { name: 'Detailed', maxColors: 36, colorPrecision: 7, filterSpeckle: 0, simplify: 1.0, pathPrecision: 2, mode: 'spline', clustering: 'color-cluster', hierarchical: 'stacked' },
+      { name: 'Balanced', maxColors: 28, colorPrecision: 6, filterSpeckle: 1, simplify: 1.5, pathPrecision: 2, mode: 'spline', clustering: 'color-cluster', hierarchical: 'stacked' },
+      { name: 'Compact', maxColors: 20, colorPrecision: 6, filterSpeckle: 2, simplify: 2.0, pathPrecision: 2, mode: 'spline', clustering: 'color-cluster', hierarchical: 'stacked' },
+      { name: 'Small', maxColors: 14, colorPrecision: 5, filterSpeckle: 3, simplify: 2.5, pathPrecision: 1, mode: 'spline', clustering: 'color-cluster', hierarchical: 'stacked' },
+      { name: 'Small · polygon', maxColors: 12, colorPrecision: 5, filterSpeckle: 3, simplify: 2.5, pathPrecision: 1, mode: 'polygon', clustering: 'color-cluster', hierarchical: 'stacked' },
     ]
-
     const failures: string[] = []
     let fallbackSvg = ''
     let fallbackProfile: typeof profiles[number] | null = null
@@ -199,12 +329,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const options: vtracer.Options = {
         preset: 'poster',
         mode: profile.mode,
-        clustering: 'color-cluster',
-        hierarchical: 'stacked',
+        clustering: profile.clustering,
+        hierarchical: profile.hierarchical,
         colorPrecision: profile.colorPrecision,
-        maxColors: profile.maxColors,
+        ...(profile.maxColors ? { maxColors: profile.maxColors } : {}),
+        ...(profile.palette ? { palette: profile.palette } : {}),
+        ...(profile.watershedDetail ? { watershedDetail: profile.watershedDetail } : {}),
         filterSpeckle: profile.filterSpeckle,
-        simplify: profile.simplify,
+        ...(profile.simplify === undefined ? {} : { simplify: profile.simplify }),
         pathPrecision: profile.pathPrecision,
         optimize: 2,
       }
@@ -269,15 +401,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         } : null,
         transparentBackground: removeBackground,
         sourceHasTransparency: png?.hasTransparency || false,
+        paletteColors: emojiPalette.length,
       })
     }
 
     const { svg, sticker, profile } = selected
     const options: vtracer.Options = {
-      preset: 'poster', mode: profile.mode, clustering: 'color-cluster',
-      hierarchical: 'stacked', colorPrecision: profile.colorPrecision,
-      maxColors: profile.maxColors, filterSpeckle: profile.filterSpeckle,
-      simplify: profile.simplify, pathPrecision: profile.pathPrecision, optimize: 2,
+      preset: 'poster', mode: profile.mode, clustering: profile.clustering,
+      hierarchical: profile.hierarchical, colorPrecision: profile.colorPrecision,
+      ...(profile.maxColors ? { maxColors: profile.maxColors } : {}),
+      ...(profile.palette ? { palette: profile.palette } : {}),
+      ...(profile.watershedDetail ? { watershedDetail: profile.watershedDetail } : {}),
+      filterSpeckle: profile.filterSpeckle,
+      ...(profile.simplify === undefined ? {} : { simplify: profile.simplify }),
+      pathPrecision: profile.pathPrecision, optimize: 2,
     }
     return res.status(200).json({
       svg,
@@ -293,7 +430,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       duration: 3,
       transparentBackground: removeBackground,
       sourceHasTransparency: png?.hasTransparency || false,
-      inputFormat: type === 'image/png' ? 'png' : 'jpeg',
+      paletteColors: emojiPalette.length,
+      inputFormat: type === 'image/png' ? 'png' : type === 'image/jpeg' ? 'jpeg' : 'xml',
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Vectorization failed.'
