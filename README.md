@@ -1,38 +1,173 @@
-# Telegram Sticker Studio
+# StickerForge — Telegram Sticker & Emoji Studio
 
-A Telegram Mini App that prepares three outputs from PNG/JPEG artwork or an SVG document (including SVG saved with an .xml extension): a TGS vector sticker when it fits Telegram's limit, a source-faithful static WebP, and editable SVG source.
+StickerForge is a Telegram Mini App for turning artwork into Telegram-ready stickers and custom emoji without Adobe Illustrator, After Effects or the Bodymovin-TG plugin.
 
-## Raster conversion
+This is Muse's separate-branch version of the original Telegram SVG Studio project. It keeps the proven VTracer conversion core and rebuilds the product around native Telegram behaviour, motion presets, custom-emoji sizing, stronger SVG support and direct pack publishing.
 
-1. **Static WebP:** rendered from the original pixels, independently of vector tracing. Source transparency is preserved; quality is reduced only as needed to stay within Telegram's 512 KB static-sticker limit.
-2. **PNG alpha:** transparent PNGs are decoded as RGBA. A one-pixel transparent frame is added around a copy of the pixels before tracing; original pixel values are not modified. This ensures VTracer sees a fully transparent margin even when the original transparency is mostly interior.
-3. **Emoji/detail palette:** for bounded, flat-colour PNG artwork, the app builds a fixed palette from observed source colours. It keeps dominant fills and adds rare inks found on high-contrast cross-sections (including very thin marks such as punctuation and eyes), instead of relying only on automatic palette allocation.
-4. **Tracing profiles:** VTracer 1.0.0 tries fixed-palette watershed/cutout and colour-cluster/cutout profiles for suitable icons, then the standard detailed-to-compact profiles. The first valid TGS under the 64 KB limit is returned. If no profile fits, the SVG and WebP outputs remain available; the converter does not erase colour groups solely to force a TGS under the limit.
+## What it creates
 
-The extra palette pass is limited to icon-sized, bounded-palette PNGs so it does not add a heavy per-pixel scan to large illustrations. VTracer is best suited to logos, emojis and flat-colour artwork. Photos, noisy art and tiny complex lettering are usually better as static WebP.
+- **Animated TGS** — gzipped Lottie, 512 × 512, 60 FPS, looping, validated at or below Telegram's 64 KB limit.
+- **Static WebP** — one side exactly 512 px for stickers, exactly 100 × 100 px for custom emoji.
+- **Static PNG** — transparent raster copy at the same Telegram size.
+- **Editable SVG** — the traced or normalized vector source.
 
-## SVG and XML input
+Inputs:
 
-SVG files and XML files whose root element is an SVG element are accepted. Arbitrary XML documents are not accepted as artwork.
+- PNG
+- JPEG
+- WebP
+- SVG
+- SVG-based XML
 
-The server uses the lightweight svg-parser library to read the XML tree and svgpath to apply nested group transforms to path geometry. Common vector shapes (circles, ellipses, rectangles, polygons, polylines and paths) are converted to path data. Inline fill styles and inherited group fills are resolved. Hex, RGB and a common set of named solid colours are normalized to hexadecimal colours before TGS packaging.
+Source files may be up to 10 MB. Raster artwork is prepared and downscaled in the browser so the tracing upload stays under 4 MB.
 
-Current SVG-to-TGS limitations are explicit:
+## Features
 
-- Supported: self-contained SVG/XML, groups, common filled geometry, nested transforms, inline fill styles and solid colours.
-- Not yet supported: strokes, text (convert text to paths), embedded images, gradients, patterns, clipping paths, masks, filters, partial opacity, CSS classes and external use references.
-- Unsupported effects or drawing features are rejected with a specific message rather than silently omitted or flattened into a misleading output.
+- Sticker and custom-emoji modes.
+- Auto, Detail, Balanced and Compact tracing quality.
+- Still, Bounce, Pulse, Wiggle and Float TGS motion presets.
+- Padding control.
+- Optional edge-connected background removal with tolerance and feathering.
+- Transparent-margin trimming.
+- TGS, WebP, PNG and SVG previews.
+- Checker, dark, light and chat preview backgrounds.
+- Emoji-scale checks at 64, 40 and 24 px.
+- Direct downloads in a browser and Telegram `downloadFile` inside the Mini App.
+- Direct creation of regular sticker and custom-emoji packs through the Telegram Bot API.
+- Add-to-existing-pack support for packs created by the same bot.
+- Associated emoji, keywords and adaptive/repainting custom-emoji option.
+- Telegram theme, safe areas, BackButton, MainButton/BottomButton, haptics and closing confirmation.
+- Sample artwork and remembered device settings.
 
-A full SVG-to-Lottie converter such as svg2lottie (Rust) remains a possible next-stage upgrade for broader SVG fidelity, including more stroke and gradient support. It is not included in this Node/Vercel runtime: adding it requires a deliberate Rust/WASM build and tests against Telegram's rlottie renderer.
+## How conversion works
 
-## Telegram sticker formats
+### Raster artwork
 
-- **TGS:** gzip-compressed Lottie, 512×512 canvas, 60 FPS, maximum 3 seconds and 64 KB. Current outputs are still loops.
-- **Static WebP:** 512 KB maximum, 512×512 canvas with one side exactly 512 px, and transparency required.
-- **SVG/XML:** editable vector source, not a Telegram sticker upload format.
+1. The browser decodes and downscales the image to at most 2048 px.
+2. If enabled, only background colours connected to the image edges are flood-filled away. This avoids deleting matching colours inside the subject.
+3. Transparent margins are trimmed.
+4. Static WebP/PNG exports are rendered from the prepared pixels.
+5. The prepared PNG is sent to `/api/vectorize`.
+6. VTracer tries protected-palette, watershed/cutout and colour-cluster profiles from detailed to compact.
+7. Each candidate SVG is converted to Telegram-safe Lottie shapes and gzipped.
+8. The first valid TGS under 64 KB wins. If none fits, the static and SVG outputs remain available.
 
-The app presents TGS, WebP and SVG in one preview surface with a single-row format selector and a separate downloads group. Telegram theme parameters drive the surface, text, hint, accent, separator and button colours. Inter is bundled locally as a variable font.
+PNG → SVG → TGS is a **vector reconstruction**, not a lossless copy of the original pixels. It works best with transparent, flat-colour, bold artwork: icons, logos, emoji-style illustrations and clean character art. Photographs, hair, fabric texture, soft shadows, glows and heavy gradients usually look better as static WebP.
+
+### SVG artwork
+
+The importer flattens groups and transforms and supports, among other things:
+
+- paths and basic shapes;
+- compound paths and fill rules;
+- inherited paint and opacity;
+- inline styles and basic CSS class/id/tag selectors;
+- internal `<use>` and `<symbol>` references;
+- strokes, caps, joins, miter limits and dashes;
+- solid fills and linear/radial gradients;
+- common colour formats and named colours.
+
+Scripts, external references, embedded images, text, masks, filters, clipping, patterns and gradient strokes are rejected with an explanation. Convert text to outlines and expand or flatten unsupported effects before importing.
+
+### Motion
+
+Motion is applied as simple Lottie layer-transform animation, which Telegram's rlottie player supports reliably. The exporter reserves extra padding for animated presets so the artwork stays inside the 512 × 512 canvas.
+
+## Direct Telegram publishing
+
+Publishing is optional. Downloads work without a bot token.
+
+To enable pack creation:
+
+1. Create or choose a bot with [@BotFather](https://t.me/BotFather).
+2. Configure the Mini App URL for that bot.
+3. In Vercel, add this environment variable to Production and Preview:
+
+   ```text
+   TELEGRAM_BOT_TOKEN=<token from BotFather>
+   ```
+
+4. Redeploy.
+5. Open the Mini App inside Telegram and start the bot once before publishing.
+
+Never paste the bot token into chat or commit it to Git.
+
+The server validates Telegram `initData` with the official HMAC-SHA256 WebApp algorithm before calling:
+
+- `uploadStickerFile`
+- `createNewStickerSet`
+- `addStickerToSet`
+
+Pack short names are completed with Telegram's required `_by_<bot_username>` suffix. A bot can only edit packs it created. Custom-emoji use requires Telegram Premium, and adaptive/repainting emoji are intended for simple monochrome icons.
+
+## Downloads and Vercel Blob
+
+Inside Telegram, downloads use Telegram's native `downloadFile`, which needs a public HTTPS URL. When a user taps download, StickerForge validates the file and stores it briefly in Vercel Blob:
+
+```text
+BLOB_READ_WRITE_TOKEN=<provided by Vercel Blob>
+```
+
+The existing Vercel project already has this variable. Browser downloads use a local Blob URL and do not upload anything.
 
 ## Development
 
-Install dependencies with npm install, then run npm run typecheck and npm run build.
+Requirements: Node.js 20+ and npm.
+
+```bash
+npm install
+npm run dev
+```
+
+Vite serves the frontend. The serverless API routes are designed for Vercel; use `vercel dev` if you need the full local API stack.
+
+Checks:
+
+```bash
+npm run typecheck
+npm test
+npm run build
+# or all three
+npm run check
+```
+
+## Architecture
+
+```text
+src/
+  App.tsx       Mini App UI and publishing flow
+  image.ts      Browser image preparation and static exports
+  telegram.ts   Typed Telegram WebApp wrapper
+  styles.css    Telegram-theme-aware interface
+api/
+  vectorize.ts  Raster tracing and SVG normalization
+  publish.ts    Bot API pack publishing
+  config.ts     Public capability/config endpoint
+  export.ts     Validated temporary download hosting
+  download.ts   Attachment download proxy
+  lib/
+    sticker.ts  SVG shapes -> Telegram TGS/Lottie exporter and validator
+    telegram.ts initData validation and Bot API helpers
+tests/
+  sticker.test.ts
+  telegram.test.ts
+```
+
+## Telegram limits used
+
+- TGS: 512 × 512, 60 FPS, maximum 3 seconds, looping, maximum 64 KB.
+- Static sticker: PNG/WebP, one side exactly 512 px, other side at most 512 px.
+- Static custom emoji: exactly 100 × 100 px.
+- Animated custom emoji artwork is still authored on a 512 × 512 TGS canvas and scaled down by Telegram.
+
+## Deployment
+
+The Vercel project is linked to this repository. Muse's version lives on:
+
+```text
+muse/sticker-studio-v2
+```
+
+Pushing that branch creates a Vercel Preview deployment. Production remains on `main` until the branch is deliberately merged/promoted.
+
+Deployment protection must stay disabled for Telegram WebView testing; otherwise Telegram opens a Vercel login page instead of the Mini App.

@@ -1,8 +1,37 @@
-import { gzipSync } from 'node:zlib'
+import { gunzipSync, gzipSync } from 'node:zlib'
 
 type Point = [number, number]
 type ShapePath = { v: Point[]; i: Point[]; o: Point[]; c: boolean }
-type VectorPath = { d: string; fill: string; fillRule: 1 | 2 }
+export type MotionPreset = 'still' | 'bounce' | 'pulse' | 'wiggle' | 'float'
+export type TgsOptions = {
+  removeBackground?: boolean
+  padding?: number
+  motion?: MotionPreset
+}
+type GradientStop = { offset: number; color: string; opacity: number }
+type GradientPaint = {
+  id: string
+  type: 'linear' | 'radial'
+  units: 'objectBoundingBox' | 'userSpaceOnUse'
+  x1: number; y1: number; x2: number; y2: number
+  cx: number; cy: number; r: number
+  transform?: string
+  stops: GradientStop[]
+}
+type VectorPath = {
+  d: string
+  fill: string | null
+  fillOpacity: number
+  fillRule: 1 | 2
+  stroke: string | null
+  strokeOpacity: number
+  strokeWidth: number
+  strokeLinecap: number
+  strokeLinejoin: number
+  strokeMiterlimit: number
+  strokeDasharray: number[]
+  gradient?: GradientPaint
+}
 
 const zero = (): Point => [0, 0]
 const add = (a: Point, b: Point): Point => [a[0] + b[0], a[1] + b[1]]
@@ -75,7 +104,7 @@ function parsePath(d: string): ShapePath[] {
       path.v.pop(); path.i.pop(); path.o.pop()
     }
     path.c = closed
-    if (path.v.length >= 3) output.push(path)
+    if (path.v.length >= 2) output.push(path)
     path = { v: [], i: [], o: [], c: false }
   }
   const moveTo = (p: Point) => { path.v.push(p); path.i.push(zero()); path.o.push(zero()) }
@@ -146,7 +175,7 @@ function parsePath(d: string): ShapePath[] {
       }
       case 't': {
         if (!has(2)) throw new Error('The SVG contains an incomplete smooth quadratic command.')
-        const q = ['q', 't'].includes(previous.toLowerCase()) && quadraticControl ? reflect(quadraticControl, before) : before
+        const q: Point = ['q', 't'].includes(previous.toLowerCase()) && quadraticControl ? reflect(quadraticControl, before) : before
         const end = readPoint(relative)
         cubicTo(add(before, [(q[0] - before[0]) * 2 / 3, (q[1] - before[1]) * 2 / 3]), add(end, [(q[0] - end[0]) * 2 / 3, (q[1] - end[1]) * 2 / 3]), end)
         quadraticControl = q; cubicControl = null
@@ -185,6 +214,63 @@ function readStyleValue(style: string, name: string): string | undefined {
   return style.match(new RegExp("(?:^|;)\\s*" + name + "\\s*:\\s*([^;]+)", "i"))?.[1]?.trim()
 }
 
+function parseGradientStops(body: string): GradientStop[] {
+  const stops: GradientStop[] = []
+  for (const match of body.matchAll(/<stop\b([^>]*)\/?\s*>/gi)) {
+    const attrs = match[1]
+    const style = readSvgAttribute(attrs, 'style') || ''
+    const offsetText = readSvgAttribute(attrs, 'offset') || '0'
+    const offset = Math.max(0, Math.min(1, offsetText.trim().endsWith('%')
+      ? Number.parseFloat(offsetText) / 100
+      : Number.parseFloat(offsetText) || 0))
+    const color = readSvgAttribute(attrs, 'stop-color') || readStyleValue(style, 'stop-color') || '#000000'
+    const opacityText = readSvgAttribute(attrs, 'stop-opacity') || readStyleValue(style, 'stop-opacity') || '1'
+    const opacity = Math.max(0, Math.min(1, opacityText.trim().endsWith('%')
+      ? Number.parseFloat(opacityText) / 100
+      : Number.parseFloat(opacityText) || 0))
+    if (/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color.trim())) stops.push({ offset, color: color.trim(), opacity })
+  }
+  return stops.sort((a, b) => a.offset - b.offset)
+}
+
+function extractGradients(svg: string): Map<string, GradientPaint> {
+  const gradients = new Map<string, GradientPaint>()
+  const pattern = /<(linearGradient|radialGradient)\b([^>]*)>([\s\S]*?)<\/\1\s*>|<(linearGradient|radialGradient)\b([^>]*)\/>/gi
+  for (const match of svg.matchAll(pattern)) {
+    const tag = (match[1] || match[4]).toLowerCase()
+    const attrs = match[2] || match[5] || ''
+    const id = readSvgAttribute(attrs, 'id')
+    if (!id) continue
+    const number = (name: string, fallback: number) => {
+      const raw = readSvgAttribute(attrs, name)
+      if (raw === undefined) return fallback
+      const value = Number.parseFloat(raw)
+      if (!Number.isFinite(value)) return fallback
+      return raw.trim().endsWith('%') ? value / 100 : value
+    }
+    const stops = parseGradientStops(match[3] || '')
+    if (stops.length < 2) continue
+    gradients.set(id, {
+      id,
+      type: tag === 'lineargradient' ? 'linear' : 'radial',
+      units: readSvgAttribute(attrs, 'gradientUnits') === 'userSpaceOnUse' ? 'userSpaceOnUse' : 'objectBoundingBox',
+      x1: number('x1', 0), y1: number('y1', 0), x2: number('x2', 1), y2: number('y2', 0),
+      cx: number('cx', 0.5), cy: number('cy', 0.5), r: Math.abs(number('r', 0.5)),
+      transform: readSvgAttribute(attrs, 'gradientTransform'),
+      stops,
+    })
+  }
+  return gradients
+}
+
+function paintOpacity(value: string | undefined, fallback = 1): number {
+  if (value === undefined) return fallback
+  const text = value.trim()
+  const parsed = Number.parseFloat(text)
+  if (!Number.isFinite(parsed)) return fallback
+  return Math.max(0, Math.min(1, text.endsWith('%') ? parsed / 100 : parsed))
+}
+
 function extractSvg(svg: string) {
   const root = svg.match(/<svg\b([^>]*)>/i)?.[1] || ''
   if (!root) throw new Error('The vectorizer output does not contain an SVG root element.')
@@ -195,14 +281,29 @@ function extractSvg(svg: string) {
   const height = Number(viewBox?.[3] ?? readSvgAttribute(root, 'height') ?? 512)
   if (![minX, minY, width, height].every(Number.isFinite) || width <= 0 || height <= 0) throw new Error('The SVG canvas dimensions are invalid.')
 
+  const gradients = extractGradients(svg)
+  type PaintStyle = {
+    fill: string; fillOpacity: number; fillRule: string; opacity: number
+    stroke: string; strokeOpacity: number; strokeWidth: number
+    strokeLinecap: string; strokeLinejoin: string; strokeMiterlimit: number; strokeDasharray: string
+  }
   const rootStyle = readSvgAttribute(root, 'style') || ''
-  const inheritedRootFill = readSvgAttribute(root, 'fill') || readStyleValue(rootStyle, 'fill') || '#000000'
-  const inheritedRootRule = readSvgAttribute(root, 'fill-rule') || readStyleValue(rootStyle, 'fill-rule') || 'nonzero'
-  const stack: Array<{ fill: string; fillRule: string }> = [{ fill: inheritedRootFill, fillRule: inheritedRootRule }]
+  const initial: PaintStyle = {
+    fill: readSvgAttribute(root, 'fill') || readStyleValue(rootStyle, 'fill') || '#000000',
+    fillOpacity: paintOpacity(readSvgAttribute(root, 'fill-opacity') || readStyleValue(rootStyle, 'fill-opacity')),
+    fillRule: readSvgAttribute(root, 'fill-rule') || readStyleValue(rootStyle, 'fill-rule') || 'nonzero',
+    opacity: paintOpacity(readSvgAttribute(root, 'opacity') || readStyleValue(rootStyle, 'opacity')),
+    stroke: readSvgAttribute(root, 'stroke') || readStyleValue(rootStyle, 'stroke') || 'none',
+    strokeOpacity: paintOpacity(readSvgAttribute(root, 'stroke-opacity') || readStyleValue(rootStyle, 'stroke-opacity')),
+    strokeWidth: Number.parseFloat(readSvgAttribute(root, 'stroke-width') || readStyleValue(rootStyle, 'stroke-width') || '1') || 1,
+    strokeLinecap: readSvgAttribute(root, 'stroke-linecap') || readStyleValue(rootStyle, 'stroke-linecap') || 'butt',
+    strokeLinejoin: readSvgAttribute(root, 'stroke-linejoin') || readStyleValue(rootStyle, 'stroke-linejoin') || 'miter',
+    strokeMiterlimit: Number.parseFloat(readSvgAttribute(root, 'stroke-miterlimit') || readStyleValue(rootStyle, 'stroke-miterlimit') || '4') || 4,
+    strokeDasharray: readSvgAttribute(root, 'stroke-dasharray') || readStyleValue(rootStyle, 'stroke-dasharray') || 'none',
+  }
+  const stack: PaintStyle[] = [initial]
   const paths: VectorPath[] = []
 
-  // VTracer can group consecutive same-colour paths under <g fill="#...">.
-  // Resolve inherited paint instead of silently rendering every path black.
   for (const token of svg.matchAll(/<\/g\s*>|<g\b[^>]*>|<path\b[^>]*>/gi)) {
     const tag = token[0]
     if (/^<\/g/i.test(tag)) {
@@ -211,26 +312,59 @@ function extractSvg(svg: string) {
     }
     const attrs = tag.replace(/^<\/?(?:g|path)\b/i, '').replace(/\/?>$/, '')
     const style = readSvgAttribute(attrs, 'style') || ''
+    const parent = stack[stack.length - 1]
+    const value = (name: string) => readStyleValue(style, name) || readSvgAttribute(attrs, name)
+    const current: PaintStyle = {
+      fill: value('fill') || parent.fill,
+      fillOpacity: paintOpacity(value('fill-opacity'), parent.fillOpacity),
+      fillRule: value('fill-rule') || parent.fillRule,
+      opacity: parent.opacity * paintOpacity(value('opacity')),
+      stroke: value('stroke') || parent.stroke,
+      strokeOpacity: paintOpacity(value('stroke-opacity'), parent.strokeOpacity),
+      strokeWidth: Number.parseFloat(value('stroke-width') || '') || parent.strokeWidth,
+      strokeLinecap: value('stroke-linecap') || parent.strokeLinecap,
+      strokeLinejoin: value('stroke-linejoin') || parent.strokeLinejoin,
+      strokeMiterlimit: Number.parseFloat(value('stroke-miterlimit') || '') || parent.strokeMiterlimit,
+      strokeDasharray: value('stroke-dasharray') || parent.strokeDasharray,
+    }
     if (/^<g\b/i.test(tag)) {
-      const parent = stack[stack.length - 1]
-      const fill = readSvgAttribute(attrs, 'fill') || readStyleValue(style, 'fill') || parent.fill
-      const fillRule = readSvgAttribute(attrs, 'fill-rule') || readStyleValue(style, 'fill-rule') || parent.fillRule
-      if (!/\/\s*>$/.test(tag)) stack.push({ fill, fillRule })
+      if (!/\/\s*>$/.test(tag)) stack.push(current)
       continue
     }
 
     const d = readSvgAttribute(attrs, 'd')
     if (!d) continue
-    const inherited = stack[stack.length - 1]
-    const fill = readSvgAttribute(attrs, 'fill') || readStyleValue(style, 'fill') || inherited.fill
-    const fillRuleText = readSvgAttribute(attrs, 'fill-rule') || readStyleValue(style, 'fill-rule') || inherited.fillRule
-    if (fill.toLowerCase() === 'none' || fill.toLowerCase() === 'transparent') continue
-    if (!/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(fill.trim())) {
-      throw new Error('Only solid hexadecimal SVG fills are supported for TGS export.')
+    const gradientId = current.fill.trim().match(/^url\(\s*#([^)\s]+)\s*\)$/i)?.[1]
+    const gradient = gradientId ? gradients.get(gradientId) : undefined
+    if (gradientId && !gradient) throw new Error('The SVG references a missing gradient: #' + gradientId + '.')
+    const fill = gradient || ['none', 'transparent'].includes(current.fill.trim().toLowerCase()) ? null : current.fill.trim()
+    const stroke = ['none', 'transparent'].includes(current.stroke.trim().toLowerCase()) ? null : current.stroke.trim()
+    if (fill && !/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(fill)) {
+      throw new Error('Only solid hexadecimal SVG fills and supported gradients can be exported to TGS.')
     }
-    paths.push({ d, fill, fillRule: fillRuleText.trim().toLowerCase() === 'evenodd' ? 2 : 1 })
+    if (stroke && !/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(stroke)) {
+      throw new Error('Only solid hexadecimal SVG strokes can be exported to TGS.')
+    }
+    if (!fill && !gradient && !stroke) continue
+    const dash = current.strokeDasharray.trim().toLowerCase() === 'none'
+      ? []
+      : current.strokeDasharray.split(/[\s,]+/).map(Number).filter(value => Number.isFinite(value) && value >= 0)
+    paths.push({
+      d,
+      fill,
+      fillOpacity: current.opacity * current.fillOpacity,
+      fillRule: current.fillRule.trim().toLowerCase() === 'evenodd' ? 2 : 1,
+      stroke,
+      strokeOpacity: current.opacity * current.strokeOpacity,
+      strokeWidth: Math.max(0, current.strokeWidth),
+      strokeLinecap: current.strokeLinecap === 'round' ? 2 : current.strokeLinecap === 'square' ? 3 : 1,
+      strokeLinejoin: current.strokeLinejoin === 'round' ? 2 : current.strokeLinejoin === 'bevel' ? 3 : 1,
+      strokeMiterlimit: Math.max(1, current.strokeMiterlimit),
+      strokeDasharray: dash,
+      gradient,
+    })
   }
-  if (!paths.length) throw new Error('The SVG contains no filled path elements.')
+  if (!paths.length) throw new Error('The SVG contains no filled or stroked path elements.')
   return { minX, minY, width, height, paths }
 }
 
@@ -321,22 +455,129 @@ function simplifyPolygon(path: ShapePath, tolerance: number): ShapePath {
   return { v: vertices, i: zeros, o: zeros, c: path.c }
 }
 
-function makeLottie(groups: Array<{ color: string; paths: ShapePath[]; fillRule: 1 | 2 }>) {
-  const shapes = groups.map(({ color, paths, fillRule }, index) => ({
-    ty: 'gr',
-    it: [
-      ...paths.map(path => ({ ty: 'sh', ks: { a: 0, k: path }, nm: 'Vector path', mn: 'ADBE Vector Shape - Group', hd: false })),
-      { ty: 'fl', c: { a: 0, k: parseColor(color) }, o: { a: 0, k: 100 }, r: fillRule, bm: 0, nm: 'Fill' },
-      { ty: 'tr', p: { a: 0, k: [0, 0] }, a: { a: 0, k: [0, 0] }, s: { a: 0, k: [100, 100] }, r: { a: 0, k: 0 }, o: { a: 0, k: 100 }, nm: 'Transform' },
-    ],
-    nm: color, np: paths.length + 2, cix: 2, bm: 0, ix: index + 1, mn: 'ADBE Vector Group', hd: false,
-  }))
+type LottieGroup = {
+  paths: ShapePath[]
+  fill: string | null
+  fillOpacity: number
+  fillRule: 1 | 2
+  stroke: string | null
+  strokeOpacity: number
+  strokeWidth: number
+  strokeLinecap: number
+  strokeLinejoin: number
+  strokeMiterlimit: number
+  strokeDasharray: number[]
+  gradient?: {
+    type: 'linear' | 'radial'
+    start: Point
+    end: Point
+    stops: GradientStop[]
+  }
+}
+
+function keyframes(frames: Array<[number, number[]]>): { a: 1; k: Array<Record<string, unknown>> } {
   return {
-    tgs: 1, v: '5.5.2', fr: 60, ip: 0, op: 180, w: 512, h: 512, nm: 'Telegram Sticker', ddd: 0, assets: [],
+    a: 1,
+    k: frames.map(([t, value], index) => {
+      const next = frames[index + 1]
+      return next
+        ? { t, s: value, e: next[1], i: { x: [0.42], y: [1] }, o: { x: [0.58], y: [0] } }
+        : { t, s: value }
+    }),
+  }
+}
+
+function layerTransform(motion: MotionPreset) {
+  const base = {
+    o: { a: 0, k: 100 },
+    r: { a: 0, k: 0 } as unknown,
+    p: { a: 0, k: [256, 256, 0] } as unknown,
+    a: { a: 0, k: [256, 256, 0] },
+    s: { a: 0, k: [100, 100, 100] } as unknown,
+  }
+  if (motion === 'bounce') {
+    base.p = keyframes([[0, [256, 266, 0]], [30, [256, 232, 0]], [60, [256, 266, 0]], [90, [256, 238, 0]], [120, [256, 266, 0]]])
+    base.s = keyframes([[0, [104, 94, 100]], [30, [96, 104, 100]], [60, [104, 94, 100]], [90, [98, 102, 100]], [120, [104, 94, 100]]])
+  } else if (motion === 'pulse') {
+    base.s = keyframes([[0, [94, 94, 100]], [30, [104, 104, 100]], [60, [94, 94, 100]], [90, [104, 104, 100]], [120, [94, 94, 100]]])
+  } else if (motion === 'wiggle') {
+    base.r = keyframes([[0, [-4]], [20, [4]], [40, [-4]], [60, [4]], [80, [-4]], [100, [4]], [120, [-4]]])
+  } else if (motion === 'float') {
+    base.p = keyframes([[0, [256, 266, 0]], [60, [256, 246, 0]], [120, [256, 266, 0]]])
+    base.r = keyframes([[0, [-1.5]], [60, [1.5]], [120, [-1.5]]])
+  }
+  return base
+}
+
+function makeLottie(groups: LottieGroup[], motion: MotionPreset) {
+  const shapes = groups.map((group, index) => {
+    const paint: Array<Record<string, unknown>> = []
+    if (group.gradient) {
+      const gradientValues: number[] = []
+      for (const stop of group.gradient.stops) {
+        const [r, g, b] = parseColor(stop.color)
+        gradientValues.push(
+          Math.round(stop.offset * 1000) / 1000,
+          Math.round(r * 1000) / 1000,
+          Math.round(g * 1000) / 1000,
+          Math.round(b * 1000) / 1000,
+        )
+      }
+      paint.push({
+        ty: 'gf',
+        o: { a: 0, k: Math.round(group.fillOpacity * 1000) / 10 },
+        r: group.fillRule,
+        bm: 0,
+        g: { p: group.gradient.stops.length, k: { a: 0, k: gradientValues } },
+        s: { a: 0, k: group.gradient.start },
+        e: { a: 0, k: group.gradient.end },
+        t: group.gradient.type === 'linear' ? 1 : 2,
+        nm: 'Gradient Fill',
+      })
+    } else if (group.fill) {
+      paint.push({
+        ty: 'fl', c: { a: 0, k: parseColor(group.fill) },
+        o: { a: 0, k: Math.round(group.fillOpacity * 1000) / 10 },
+        r: group.fillRule, bm: 0, nm: 'Fill',
+      })
+    }
+    if (group.stroke && group.strokeWidth > 0) {
+      const dash = group.strokeDasharray.length
+        ? group.strokeDasharray.map((value, dashIndex) => ({
+            n: dashIndex % 2 === 0 ? 'd' : 'g',
+            nm: dashIndex % 2 === 0 ? 'dash' : 'gap',
+            v: { a: 0, k: Math.round(value * 100) / 100 },
+          })).concat([{ n: 'o', nm: 'offset', v: { a: 0, k: 0 } }])
+        : undefined
+      paint.push({
+        ty: 'st', c: { a: 0, k: parseColor(group.stroke) },
+        o: { a: 0, k: Math.round(group.strokeOpacity * 1000) / 10 },
+        w: { a: 0, k: Math.round(group.strokeWidth * 100) / 100 },
+        lc: group.strokeLinecap, lj: group.strokeLinejoin, ml: group.strokeMiterlimit,
+        ...(dash ? { d: dash } : {}),
+        bm: 0, nm: 'Stroke',
+      })
+    }
+    return {
+      ty: 'gr',
+      it: [
+        ...group.paths.map(path => ({ ty: 'sh', ks: { a: 0, k: path }, nm: 'Vector path', mn: 'ADBE Vector Shape - Group', hd: false })),
+        ...paint,
+        { ty: 'tr', p: { a: 0, k: [0, 0] }, a: { a: 0, k: [0, 0] }, s: { a: 0, k: [100, 100] }, r: { a: 0, k: 0 }, o: { a: 0, k: 100 }, nm: 'Transform' },
+      ],
+      nm: group.gradient ? 'Gradient artwork' : group.fill || group.stroke || 'Artwork',
+      np: group.paths.length + paint.length + 1,
+      cix: 2, bm: 0, ix: index + 1, mn: 'ADBE Vector Group', hd: false,
+    }
+  })
+  const duration = motion === 'still' ? 180 : 120
+  return {
+    tgs: 1, v: '5.5.2', fr: 60, ip: 0, op: duration, w: 512, h: 512,
+    nm: 'Telegram Sticker', ddd: 0, assets: [],
     layers: [{
       ddd: 0, ind: 1, ty: 4, nm: 'Sticker Artwork', sr: 1,
-      ks: { o: { a: 0, k: 100 }, r: { a: 0, k: 0 }, p: { a: 0, k: [256, 256, 0] }, a: { a: 0, k: [256, 256, 0] }, s: { a: 0, k: [100, 100, 100] } },
-      ao: 0, shapes, ip: 0, op: 180, st: 0, bm: 0,
+      ks: layerTransform(motion),
+      ao: 0, shapes, ip: 0, op: duration, st: 0, bm: 0,
     }],
   }
 }
@@ -352,14 +593,26 @@ function isFiniteNumber(value: unknown): value is number {
 }
 
 function validateStaticValue(prop: unknown, where: string, arrayLength?: number) {
-  if (!isRecord(prop) || prop.a !== 0 || !('k' in prop) || 'x' in prop) {
+  if (!isRecord(prop) || !('k' in prop) || 'x' in prop) {
     throw new Error('Invalid TGS property at ' + where + '.')
   }
-  const value = prop.k
-  if (arrayLength === undefined) {
-    if (!isFiniteNumber(value)) throw new Error('Invalid TGS numeric value at ' + where + '.')
-  } else if (!Array.isArray(value) || value.length !== arrayLength || !value.every(isFiniteNumber)) {
-    throw new Error('Invalid TGS vector value at ' + where + '.')
+  const check = (value: unknown) => arrayLength === undefined
+    ? isFiniteNumber(value) || (Array.isArray(value) && value.length === 1 && value.every(isFiniteNumber))
+    : Array.isArray(value) && value.length === arrayLength && value.every(isFiniteNumber)
+  if (prop.a === 0) {
+    if (!check(prop.k)) throw new Error('Invalid TGS value at ' + where + '.')
+    return
+  }
+  if (prop.a !== 1 || !Array.isArray(prop.k) || prop.k.length < 2) {
+    throw new Error('Invalid animated TGS property at ' + where + '.')
+  }
+  let previousTime = -1
+  for (const frame of prop.k) {
+    if (!isRecord(frame) || !isFiniteNumber(frame.t) || frame.t <= previousTime || frame.t > 180 || !check(frame.s)) {
+      throw new Error('Invalid TGS keyframe at ' + where + '.')
+    }
+    if ('e' in frame && !check(frame.e)) throw new Error('Invalid TGS keyframe end value at ' + where + '.')
+    previousTime = frame.t
   }
 }
 
@@ -374,7 +627,7 @@ function validateTgsTransform(transform: unknown, where: string) {
 
 function validateTgsShape(item: unknown, where: string) {
   if (!isRecord(item) || typeof item.ty !== 'string') throw new Error('Invalid TGS shape at ' + where + '.')
-  if (!['gr', 'sh', 'fl', 'tr'].includes(item.ty)) {
+  if (!['gr', 'sh', 'fl', 'gf', 'st', 'tr'].includes(item.ty)) {
     throw new Error('Unsupported TGS shape type "' + item.ty + '" at ' + where + '.')
   }
 
@@ -396,7 +649,7 @@ function validateTgsShape(item: unknown, where: string) {
         Array.isArray(point) && point.length === 2 && point.every(isFiniteNumber)
       )) throw new Error('Invalid TGS path coordinates at ' + where + '.' + key + '.')
     }
-    if (path.v.length < 3 || path.i.length !== path.v.length || path.o.length !== path.v.length) {
+    if (path.v.length < 2 || path.i.length !== path.v.length || path.o.length !== path.v.length) {
       throw new Error('Mismatched TGS path vertex and tangent arrays at ' + where + '.')
     }
     return
@@ -414,10 +667,34 @@ function validateTgsShape(item: unknown, where: string) {
     return
   }
 
+  if (item.ty === 'gf') {
+    if (item.t !== 1 && item.t !== 2) throw new Error('Invalid TGS gradient type at ' + where + '.')
+    if (item.r !== 1 && item.r !== 2) throw new Error('Invalid TGS gradient fill rule at ' + where + '.')
+    validateStaticValue(item.o, where + '.o')
+    validateStaticValue(item.s, where + '.s', 2)
+    validateStaticValue(item.e, where + '.e', 2)
+    const stops = item.g?.k?.k
+    if (!Number.isInteger(item.g?.p) || item.g.p < 2 || !Array.isArray(stops) || stops.length !== item.g.p * 4 || !stops.every(isFiniteNumber)) {
+      throw new Error('Invalid TGS gradient stops at ' + where + '.')
+    }
+    return
+  }
+
+  if (item.ty === 'st') {
+    const color = item.c?.k
+    if (item.c?.a !== 0 || !Array.isArray(color) || color.length !== 4 || !color.every((value: unknown) => isFiniteNumber(value) && value >= 0 && value <= 1)) {
+      throw new Error('Invalid TGS stroke colour at ' + where + '.')
+    }
+    validateStaticValue(item.o, where + '.o')
+    validateStaticValue(item.w, where + '.w')
+    if (![1, 2, 3].includes(item.lc) || ![1, 2, 3].includes(item.lj)) throw new Error('Invalid TGS stroke cap or join at ' + where + '.')
+    return
+  }
+
   validateTgsTransform(item, where)
 }
 
-function validateTelegramTgs(document: unknown) {
+export function validateTelegramTgs(document: unknown) {
   if (!isRecord(document)) throw new Error('TGS document must be a JSON object.')
   if (document.tgs !== 1) throw new Error('TGS marker is missing.')
   if (document.ddd !== 0) throw new Error('TGS must not use 3D layers.')
@@ -450,98 +727,205 @@ function validateTelegramTgs(document: unknown) {
   })
 }
 
-export function createTelegramTgs(svg: string, removeBackground = true) {
+function applyGradientTransform(point: Point, transform?: string): Point {
+  if (!transform) return point
+  let [x, y] = point
+  const operations = [...transform.matchAll(/(matrix|translate|scale|rotate)\s*\(([^)]*)\)/gi)].reverse()
+  for (const operation of operations) {
+    const values = operation[2].split(/[\s,]+/).filter(Boolean).map(Number)
+    const name = operation[1].toLowerCase()
+    if (name === 'matrix' && values.length >= 6) {
+      const [a, b, c, d, e, f] = values
+      ;[x, y] = [a * x + c * y + e, b * x + d * y + f]
+    } else if (name === 'translate') {
+      x += values[0] || 0; y += values[1] || 0
+    } else if (name === 'scale') {
+      x *= values[0] || 1; y *= values[1] ?? values[0] ?? 1
+    } else if (name === 'rotate') {
+      const angle = (values[0] || 0) * Math.PI / 180
+      const cx = values[1] || 0, cy = values[2] || 0
+      const dx = x - cx, dy = y - cy
+      x = cx + dx * Math.cos(angle) - dy * Math.sin(angle)
+      y = cy + dx * Math.sin(angle) + dy * Math.cos(angle)
+    }
+  }
+  return [x, y]
+}
+
+export function createTelegramTgs(svg: string, options: boolean | TgsOptions = true) {
+  const settings: TgsOptions = typeof options === 'boolean' ? { removeBackground: options } : options
+  const removeBackground = settings.removeBackground !== false
+  const motion = settings.motion || 'still'
+  const requestedPadding = Number.isFinite(settings.padding) ? settings.padding! : 0.025
+  const padding = Math.max(motion === 'still' ? 0 : 0.055, Math.min(0.2, requestedPadding))
   const parsed = extractSvg(svg)
-  const scale = 512 / Math.max(parsed.width, parsed.height)
-  const offsetX = (512 - parsed.width * scale) / 2 - parsed.minX * scale
-  const offsetY = (512 - parsed.height * scale) / 2 - parsed.minY * scale
-  // Keep the original SVG path boundaries. A single SVG path may contain
-  // several subpaths that share one fill operation; merging separate SVG paths
-  // by colour can change holes and overpainting in the resulting sticker.
-  const sourceGroups: Array<{ color: string; shapes: ShapePath[]; fillRule: 1 | 2 }> = []
+
+  type ParsedSource = { source: VectorPath; shapes: ShapePath[] }
+  const parsedSources: ParsedSource[] = []
+  let bounds = {
+    minX: parsed.minX, minY: parsed.minY,
+    maxX: parsed.minX + parsed.width, maxY: parsed.minY + parsed.height,
+  }
   let sourceVertexCount = 0
 
-  for (let sourceIndex = 0; sourceIndex < parsed.paths.length; sourceIndex++) {
-    const source = parsed.paths[sourceIndex]
-    const color = source.fill.trim().toUpperCase()
-    const transformedShapes: ShapePath[] = []
-
+  parsed.paths.forEach((source, sourceIndex) => {
+    const shapes: ShapePath[] = []
     for (const shape of parsePath(source.d)) {
-      // Background removal is permitted only for a literal full-canvas
-      // rectangle. A path that merely touches the canvas edges is not enough.
       if (removeBackground && sourceIndex === 0 && isFullCanvasRectangle(shape, parsed.minX, parsed.minY, parsed.width, parsed.height)) continue
-
-      const vertices = shape.v.map(([x, y]) => [
-        Math.round((x * scale + offsetX) * 100) / 100,
-        Math.round((y * scale + offsetY) * 100) / 100,
-      ] as Point)
-      if (vertices.length < 3) continue
-
-      const transformed: ShapePath = {
-        v: vertices,
-        i: shape.i.map(([x, y]) => [Math.round(x * scale * 100) / 100, Math.round(y * scale * 100) / 100]),
-        o: shape.o.map(([x, y]) => [Math.round(x * scale * 100) / 100, Math.round(y * scale * 100) / 100]),
-        c: shape.c,
-      }
-      sourceVertexCount += transformed.v.length
+      if (shape.v.length < 2) continue
+      if (!source.fill && !source.gradient && shape.v.length < 2) continue
+      sourceVertexCount += shape.v.length
       if (sourceVertexCount > 150000) {
         throw new Error('This image contains too much vector geometry for a Telegram sticker. Try a smaller source image or use the static WebP export.')
       }
-      transformedShapes.push(transformed)
+      shapes.push(shape)
+      for (let index = 0; index < shape.v.length; index++) {
+        const points: Point[] = [
+          shape.v[index],
+          add(shape.v[index], shape.i[index]),
+          add(shape.v[index], shape.o[index]),
+        ]
+        for (const [x, y] of points) {
+          bounds.minX = Math.min(bounds.minX, x); bounds.minY = Math.min(bounds.minY, y)
+          bounds.maxX = Math.max(bounds.maxX, x); bounds.maxY = Math.max(bounds.maxY, y)
+        }
+      }
+    }
+    if (shapes.length) parsedSources.push({ source, shapes })
+  })
+
+  if (!parsedSources.length) throw new Error('No usable vector artwork was produced from this image.')
+  const sourceWidth = Math.max(1, bounds.maxX - bounds.minX)
+  const sourceHeight = Math.max(1, bounds.maxY - bounds.minY)
+  const available = 512 * (1 - padding * 2)
+  const scale = available / Math.max(sourceWidth, sourceHeight)
+  const offsetX = (512 - sourceWidth * scale) / 2 - bounds.minX * scale
+  const offsetY = (512 - sourceHeight * scale) / 2 - bounds.minY * scale
+  const mapPoint = ([x, y]: Point): Point => [
+    Math.round((x * scale + offsetX) * 100) / 100,
+    Math.round((y * scale + offsetY) * 100) / 100,
+  ]
+
+  type SourceGroup = Omit<LottieGroup, 'paths'> & { shapes: ShapePath[]; signature: string }
+  const sourceGroups: SourceGroup[] = []
+
+  for (const { source, shapes } of parsedSources) {
+    const transformedShapes = shapes.map(shape => ({
+      v: shape.v.map(mapPoint),
+      i: shape.i.map(([x, y]) => [Math.round(x * scale * 100) / 100, Math.round(y * scale * 100) / 100] as Point),
+      o: shape.o.map(([x, y]) => [Math.round(x * scale * 100) / 100, Math.round(y * scale * 100) / 100] as Point),
+      c: shape.c,
+    }))
+
+    let gradient: LottieGroup['gradient']
+    if (source.gradient) {
+      const allPoints = transformedShapes.flatMap(shape => shape.v)
+      const minX = Math.min(...allPoints.map(point => point[0]))
+      const minY = Math.min(...allPoints.map(point => point[1]))
+      const maxX = Math.max(...allPoints.map(point => point[0]))
+      const maxY = Math.max(...allPoints.map(point => point[1]))
+      const mapGradientPoint = (point: Point): Point => {
+        const transformed = applyGradientTransform(point, source.gradient!.transform)
+        if (source.gradient!.units === 'userSpaceOnUse') return mapPoint(transformed)
+        return [
+          Math.round((minX + transformed[0] * (maxX - minX)) * 100) / 100,
+          Math.round((minY + transformed[1] * (maxY - minY)) * 100) / 100,
+        ]
+      }
+      if (source.gradient.type === 'linear') {
+        gradient = {
+          type: 'linear',
+          start: mapGradientPoint([source.gradient.x1, source.gradient.y1]),
+          end: mapGradientPoint([source.gradient.x2, source.gradient.y2]),
+          stops: source.gradient.stops,
+        }
+      } else {
+        const center = mapGradientPoint([source.gradient.cx, source.gradient.cy])
+        const radius = source.gradient.units === 'userSpaceOnUse'
+          ? source.gradient.r * scale
+          : source.gradient.r * Math.max(maxX - minX, maxY - minY)
+        gradient = {
+          type: 'radial', start: center,
+          end: [Math.round((center[0] + radius) * 100) / 100, center[1]],
+          stops: source.gradient.stops,
+        }
+      }
     }
 
-    if (transformedShapes.length) {
-      const previous = sourceGroups[sourceGroups.length - 1]
-      if (previous?.color === color && previous.fillRule === source.fillRule) {
-        // Merge only adjacent, same-colour SVG paths. This preserves SVG paint
-        // order while avoiding hundreds of unnecessary Lottie group transforms.
-        previous.shapes.push(...transformedShapes)
-      } else {
-        sourceGroups.push({ color, shapes: transformedShapes, fillRule: source.fillRule })
-      }
+    const paint: Omit<LottieGroup, 'paths'> = {
+      fill: source.fill?.toUpperCase() || null,
+      fillOpacity: source.fillOpacity,
+      fillRule: source.fillRule,
+      stroke: source.stroke?.toUpperCase() || null,
+      strokeOpacity: source.strokeOpacity,
+      strokeWidth: source.strokeWidth * scale,
+      strokeLinecap: source.strokeLinecap,
+      strokeLinejoin: source.strokeLinejoin,
+      strokeMiterlimit: source.strokeMiterlimit,
+      strokeDasharray: source.strokeDasharray.map(value => value * scale),
+      gradient,
+    }
+    const signature = JSON.stringify(paint)
+    const previous = sourceGroups[sourceGroups.length - 1]
+    if (previous?.signature === signature && !gradient) {
+      previous.shapes.push(...transformedShapes)
+    } else {
+      sourceGroups.push({ ...paint, shapes: transformedShapes, signature })
     }
   }
 
-  if (!sourceGroups.length) throw new Error('No usable vector artwork was produced from this image.')
-
-  // Try progressively more compact exports, but keep the maximum geometric
-  // deviation below one pixel on the final Telegram canvas. Curved paths and
-  // small/narrow shapes are never simplified by this pass.
   const tolerances = [0, 0.15, 0.25, 0.35, 0.5, 0.65, 0.8, 0.95]
   let best: Buffer | null = null
   let bestTolerance = 0
   let bestPathCount = 0
+  let bestVertexCount = 0
 
   for (const tolerance of tolerances) {
-    const groups: Array<{ color: string; paths: ShapePath[]; fillRule: 1 | 2 }> = []
+    const groups: LottieGroup[] = []
     let vertexCount = 0
     let pathCount = 0
-
     for (const source of sourceGroups) {
       const paths = source.shapes.map(shape => simplifyPolygon(shape, tolerance))
       for (const path of paths) vertexCount += path.v.length
       pathCount += paths.length
-      groups.push({ color: source.color, paths, fillRule: source.fillRule })
+      const { shapes: _shapes, signature: _signature, ...paint } = source
+      groups.push({ ...paint, paths })
     }
-
     if (vertexCount > 150000) throw new Error('The vector output exceeds the safe geometry limit.')
-    const lottie = makeLottie(groups)
+    const lottie = makeLottie(groups, motion)
     validateTelegramTgs(lottie)
     const zipped = gzipSync(Buffer.from(JSON.stringify(lottie), 'utf8'), { level: 9 })
-
     best = zipped
     bestTolerance = tolerance
     bestPathCount = pathCount
+    bestVertexCount = vertexCount
     if (zipped.byteLength <= 64 * 1024) break
-
-    // Keep checking slightly larger sub-pixel tolerances only when required;
-    // all paths with curves or small dimensions remain unchanged.
   }
 
   if (!best || best.byteLength > 64 * 1024) {
     const size = best ? Math.ceil(best.byteLength / 1024) : 0
-    throw new Error('The detail-preserving TGS is ' + size + ' KB, above Telegram’s 64 KB limit. The app has not removed fine details to force an export. Use static WebP for an exact pixel copy.')
+    throw new Error('The detail-preserving TGS is ' + size + ' KB, above Telegram’s 64 KB limit. Use a more compact tracing preset or static WebP for an exact pixel copy.')
   }
 
-  return { buffer: best, pathCount: bestPathCount, tolerance: bestTolerance }
+  return {
+    buffer: best,
+    pathCount: bestPathCount,
+    vertexCount: bestVertexCount,
+    tolerance: bestTolerance,
+    motion,
+    padding,
+  }
+}
+
+export function validateTelegramTgsBuffer(buffer: Buffer): Record<string, unknown> {
+  if (buffer.byteLength > 64 * 1024) throw new Error('TGS exceeds Telegram’s 64 KB limit.')
+  if (buffer[0] !== 0x1f || buffer[1] !== 0x8b) throw new Error('TGS is not gzip-compressed.')
+  let document: unknown
+  try {
+    document = JSON.parse(gunzipSync(buffer).toString('utf8'))
+  } catch {
+    throw new Error('TGS does not contain valid gzipped Lottie JSON.')
+  }
+  validateTelegramTgs(document)
+  return document as Record<string, unknown>
 }

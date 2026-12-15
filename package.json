@@ -1,35 +1,39 @@
 {
-  "name": "telegram-svg-studio",
+  "name": "stickerforge-telegram-mini-app",
   "private": true,
-  "version": "0.1.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc -b --pretty"
+    "typecheck": "tsc -b --pretty",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "5.3.2",
+    "@lottiefiles/lottie-player": "2.0.12",
+    "@vercel/blob": "^2.0.0",
     "@visioncortex/vtracer": "1.0.0",
     "lucide-react": "^0.468.0",
+    "pngjs": "^7.0.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "@vercel/blob": "^2.0.0",
-    "@lottiefiles/lottie-player": "2.0.12",
-    "pngjs": "^7.0.0",
-    "@fontsource-variable/inter": "5.3.2",
     "svg-parser": "2.1.0",
     "svgpath": "2.7.2"
   },
   "devDependencies": {
-    "@vitejs/plugin-react": "^5.1.1",
     "@types/node": "^24.0.0",
+    "@types/pngjs": "^6.0.5",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@types/svg-parser": "^2.0.3",
     "@vercel/node": "^5.5.0",
+    "@vitejs/plugin-react": "^5.1.1",
     "typescript": "~5.9.3",
     "vite": "^8.0.0",
-    "@types/pngjs": "^6.0.5",
-    "@types/svg-parser": "^2.0.3"
-  }
+    "vitest": "^5.1.2"
+  },
+  "description": "Telegram Mini App that converts PNG, JPEG, WebP and SVG artwork into TGS, WebP, PNG and SVG sticker/emoji exports."
 }
