@@ -104,6 +104,9 @@ function hexColor(rgb: [number, number, number]): string {
  * adds rare colors found on high-contrast cross-sections before tracing starts.
  */
 function protectedEmojiPalette(rgba: Buffer, width: number, height: number): string[] {
+  // Keep the extra icon-analysis pass bounded; detailed scans use the normal
+  // VTracer profile ladder without this palette pre-pass.
+  if (width * height > 1_500_000) return []
   type Swatch = { count: number; samples: Map<number, number> }
   const histogram = new Map<number, Swatch>()
   const colorAt = (x: number, y: number): [number, number, number] | null => {
@@ -129,7 +132,7 @@ function protectedEmojiPalette(rgba: Buffer, width: number, height: number): str
     }
   }
 
-  if (histogram.size < 2 || histogram.size > 1200) return []
+  if (histogram.size < 2 || histogram.size > 512) return []
   const entries = [...histogram.entries()].map(([bin, value]) => ({
     bin,
     count: value.count,
@@ -153,7 +156,7 @@ function protectedEmojiPalette(rgba: Buffer, width: number, height: number): str
         // Sample beyond a one- or two-pixel ink so punctuation, thin eye
         // marks and small robot details can be detected even when two pixels
         // wide. The flanking paint must match closely on both sides.
-        for (const step of [1, 2]) {
+        for (const step of [1, 2, 3]) {
           const left = colorAt(x - dx * step, y - dy * step)
           const right = colorAt(x + dx * step, y + dy * step)
           if (!left || !right) continue
