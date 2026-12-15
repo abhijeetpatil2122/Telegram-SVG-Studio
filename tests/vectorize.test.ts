@@ -1,3 +1,4 @@
+import { gunzipSync } from 'node:zlib'
 import { PNG } from 'pngjs'
 import { describe, expect, it } from 'vitest'
 import handler from '../api/vectorize.js'
@@ -87,6 +88,11 @@ describe('/api/vectorize', () => {
     expect(result.body.tgsAvailable).toBe(true)
     expect(String(result.body.svg)).toContain('linearGradient')
     expect(validateTelegramTgsBuffer(Buffer.from(String(result.body.tgs), 'base64')).op).toBe(120)
+    const document = JSON.parse(gunzipSync(Buffer.from(String(result.body.tgs), 'base64')).toString('utf8')) as {
+      layers: Array<{ shapes: Array<{ it: Array<{ ty: string; o?: { k: number } }> }> }>
+    }
+    const stroke = document.layers[0].shapes.flatMap(shape => shape.it).find(item => item.ty === 'st')
+    expect(stroke?.o?.k).toBe(100)
   })
 
   it('rejects unsafe SVG', async () => {

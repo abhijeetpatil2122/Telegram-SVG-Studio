@@ -207,7 +207,10 @@ function parseColor(color: string): number[] {
 }
 
 function readSvgAttribute(attrs: string, name: string): string | undefined {
-  return attrs.match(new RegExp("\\b" + name + "\\s*=\\s*[\"']([^\"']*)[\"']", "i"))?.[1]
+  // Require whitespace/start before the name so `opacity` does not match the
+  // tail of `fill-opacity`/`stroke-opacity`, and `width` does not match
+  // the tail of `stroke-width`.
+  return attrs.match(new RegExp("(?:^|\\s)" + name + "\\s*=\\s*[\"']([^\"']*)[\"']", "i"))?.[1]
 }
 
 function readStyleValue(style: string, name: string): string | undefined {
