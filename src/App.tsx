@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowDownToLine, Check, FileCode2, FileImage, ImagePlus, Info,
+  ArrowDownToLine, FileCode2, FileImage, ImagePlus, Info,
   LoaderCircle, RefreshCw, X
 } from 'lucide-react'
 
