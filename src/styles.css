@@ -320,6 +320,9 @@ button:disabled { opacity: .46; cursor: not-allowed; }
   height: 100%;
   object-fit: contain;
 }
+.tgs-preview-wrap {
+  position: relative;
+}
 .tgs-preview-wrap, .tgs-player-mount {
   width: 100%;
   height: 100%;
