@@ -2,7 +2,7 @@ import { gzipSync } from 'node:zlib'
 
 type Point = [number, number]
 type ShapePath = { v: Point[]; i: Point[]; o: Point[]; c: boolean }
-type VectorPath = { d: string; fill: string }
+type VectorPath = { d: string; fill: string; fillRule: 1 | 2 }
 
 const zero = (): Point => [0, 0]
 const add = (a: Point, b: Point): Point => [a[0] + b[0], a[1] + b[1]]
@@ -193,8 +193,9 @@ function extractSvg(svg: string) {
     if (!d) continue
     const style = attrs.match(/\bstyle=["']([^"']*)["']/i)?.[1] || ''
     const fill = attrs.match(/\bfill=["']([^"']+)["']/i)?.[1] || style.match(/(?:^|;)\s*fill\s*:\s*([^;]+)/i)?.[1] || '#000000'
+    const fillRuleText = attrs.match(/\bfill-rule=["']([^"']+)["']/i)?.[1] || style.match(/(?:^|;)\s*fill-rule\s*:\s*([^;]+)/i)?.[1] || 'nonzero'
     if (fill.toLowerCase() === 'none' || fill.toLowerCase() === 'transparent') continue
-    paths.push({ d, fill })
+    paths.push({ d, fill, fillRule: fillRuleText.trim().toLowerCase() === 'evenodd' ? 2 : 1 })
   }
   if (!paths.length) throw new Error('The SVG contains no filled path elements.')
   return { minX, minY, width, height, paths }
@@ -277,12 +278,12 @@ function simplifyPolygon(path: ShapePath, tolerance: number): ShapePath {
   return { v: vertices, i: zeros, o: zeros, c: path.c }
 }
 
-function makeLottie(groups: Array<{ color: string; paths: ShapePath[] }>) {
-  const shapes = groups.map(({ color, paths }, index) => ({
+function makeLottie(groups: Array<{ color: string; paths: ShapePath[]; fillRule: 1 | 2 }>) {
+  const shapes = groups.map(({ color, paths, fillRule }, index) => ({
     ty: 'gr',
     it: [
       ...paths.map(path => ({ ty: 'sh', ks: { a: 0, k: path }, nm: 'Vector path', mn: 'ADBE Vector Shape - Group', hd: false })),
-      { ty: 'fl', c: { a: 0, k: parseColor(color) }, o: { a: 0, k: 100 }, r: 1, bm: 0, nm: 'Fill' },
+      { ty: 'fl', c: { a: 0, k: parseColor(color) }, o: { a: 0, k: 100 }, r: fillRule, bm: 0, nm: 'Fill' },
       { ty: 'tr', p: { a: 0, k: [0, 0] }, a: { a: 0, k: [0, 0] }, s: { a: 0, k: [100, 100] }, r: { a: 0, k: 0 }, o: { a: 0, k: 100 }, nm: 'Transform' },
     ],
     nm: color, np: paths.length + 2, cix: 2, bm: 0, ix: index + 1, mn: 'ADBE Vector Group', hd: false,
@@ -364,6 +365,7 @@ function validateTgsShape(item: unknown, where: string) {
         !color.every((value: unknown) => isFiniteNumber(value) && value >= 0 && value <= 1)) {
       throw new Error('Invalid TGS fill colour at ' + where + '.')
     }
+    if (item.r !== 1 && item.r !== 2) throw new Error('Invalid TGS fill rule at ' + where + '.')
     validateStaticValue(item.o, where + '.o')
     if (item.o.k < 0 || item.o.k > 100) throw new Error('Invalid TGS fill opacity at ' + where + '.')
     return
@@ -413,7 +415,7 @@ export function createTelegramTgs(svg: string, removeBackground = true) {
   // Keep the original SVG path boundaries. A single SVG path may contain
   // several subpaths that share one fill operation; merging separate SVG paths
   // by colour can change holes and overpainting in the resulting sticker.
-  const sourceGroups: Array<{ color: string; shapes: ShapePath[] }> = []
+  const sourceGroups: Array<{ color: string; shapes: ShapePath[]; fillRule: 1 | 2 }> = []
   let sourceVertexCount = 0
 
   for (let sourceIndex = 0; sourceIndex < parsed.paths.length; sourceIndex++) {
@@ -445,7 +447,16 @@ export function createTelegramTgs(svg: string, removeBackground = true) {
       transformedShapes.push(transformed)
     }
 
-    if (transformedShapes.length) sourceGroups.push({ color, shapes: transformedShapes })
+    if (transformedShapes.length) {
+      const previous = sourceGroups[sourceGroups.length - 1]
+      if (previous?.color === color && previous.fillRule === source.fillRule) {
+        // Merge only adjacent, same-colour SVG paths. This preserves SVG paint
+        // order while avoiding hundreds of unnecessary Lottie group transforms.
+        previous.shapes.push(...transformedShapes)
+      } else {
+        sourceGroups.push({ color, shapes: transformedShapes, fillRule: source.fillRule })
+      }
+    }
   }
 
   if (!sourceGroups.length) throw new Error('No usable vector artwork was produced from this image.')
@@ -459,7 +470,7 @@ export function createTelegramTgs(svg: string, removeBackground = true) {
   let bestPathCount = 0
 
   for (const tolerance of tolerances) {
-    const groups: Array<{ color: string; paths: ShapePath[] }> = []
+    const groups: Array<{ color: string; paths: ShapePath[]; fillRule: 1 | 2 }> = []
     let vertexCount = 0
     let pathCount = 0
 
@@ -467,7 +478,7 @@ export function createTelegramTgs(svg: string, removeBackground = true) {
       const paths = source.shapes.map(shape => simplifyPolygon(shape, tolerance))
       for (const path of paths) vertexCount += path.v.length
       pathCount += paths.length
-      groups.push({ color: source.color, paths })
+      groups.push({ color: source.color, paths, fillRule: source.fillRule })
     }
 
     if (vertexCount > 150000) throw new Error('The vector output exceeds the safe geometry limit.')
