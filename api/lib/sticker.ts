@@ -410,12 +410,16 @@ export function createTelegramTgs(svg: string, removeBackground = true) {
   const scale = 512 / Math.max(parsed.width, parsed.height)
   const offsetX = (512 - parsed.width * scale) / 2 - parsed.minX * scale
   const offsetY = (512 - parsed.height * scale) / 2 - parsed.minY * scale
-  const sourceShapes: Array<{ color: string; shape: ShapePath }> = []
+  // Keep the original SVG path boundaries. A single SVG path may contain
+  // several subpaths that share one fill operation; merging separate SVG paths
+  // by colour can change holes and overpainting in the resulting sticker.
+  const sourceGroups: Array<{ color: string; shapes: ShapePath[] }> = []
   let sourceVertexCount = 0
 
   for (let sourceIndex = 0; sourceIndex < parsed.paths.length; sourceIndex++) {
     const source = parsed.paths[sourceIndex]
     const color = source.fill.trim().toUpperCase()
+    const transformedShapes: ShapePath[] = []
 
     for (const shape of parsePath(source.d)) {
       // Background removal is permitted only for a literal full-canvas
@@ -438,11 +442,13 @@ export function createTelegramTgs(svg: string, removeBackground = true) {
       if (sourceVertexCount > 150000) {
         throw new Error('This image contains too much vector geometry for a Telegram sticker. Try a smaller source image or use the static WebP export.')
       }
-      sourceShapes.push({ color, shape: transformed })
+      transformedShapes.push(transformed)
     }
+
+    if (transformedShapes.length) sourceGroups.push({ color, shapes: transformedShapes })
   }
 
-  if (!sourceShapes.length) throw new Error('No usable vector artwork was produced from this image.')
+  if (!sourceGroups.length) throw new Error('No usable vector artwork was produced from this image.')
 
   // Try progressively more compact exports, but keep the maximum geometric
   // deviation below one pixel on the final Telegram canvas. Curved paths and
@@ -451,20 +457,17 @@ export function createTelegramTgs(svg: string, removeBackground = true) {
   let best: Buffer | null = null
   let bestTolerance = 0
   let bestPathCount = 0
-  let previousSize = -1
 
   for (const tolerance of tolerances) {
     const groups: Array<{ color: string; paths: ShapePath[] }> = []
     let vertexCount = 0
     let pathCount = 0
 
-    for (const source of sourceShapes) {
-      const shape = simplifyPolygon(source.shape, tolerance)
-      vertexCount += shape.v.length
-      const last = groups[groups.length - 1]
-      if (last?.color === source.color) last.paths.push(shape)
-      else groups.push({ color: source.color, paths: [shape] })
-      pathCount++
+    for (const source of sourceGroups) {
+      const paths = source.shapes.map(shape => simplifyPolygon(shape, tolerance))
+      for (const path of paths) vertexCount += path.v.length
+      pathCount += paths.length
+      groups.push({ color: source.color, paths })
     }
 
     if (vertexCount > 150000) throw new Error('The vector output exceeds the safe geometry limit.')
@@ -477,10 +480,8 @@ export function createTelegramTgs(svg: string, removeBackground = true) {
     bestPathCount = pathCount
     if (zipped.byteLength <= 64 * 1024) break
 
-    // If the geometry did not change at all, further tolerance steps cannot
-    // reduce this image (for example, when all paths are curves or tiny marks).
-    if (previousSize === zipped.byteLength && tolerance > 0.15) continue
-    previousSize = zipped.byteLength
+    // Keep checking slightly larger sub-pixel tolerances only when required;
+    // all paths with curves or small dimensions remain unchanged.
   }
 
   if (!best || best.byteLength > 64 * 1024) {
