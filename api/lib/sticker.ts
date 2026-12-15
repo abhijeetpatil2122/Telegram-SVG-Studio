@@ -178,7 +178,7 @@ function parseColor(color: string): number[] {
 }
 
 function readSvgAttribute(attrs: string, name: string): string | undefined {
-  return attrs.match(new RegExp("\\b" + name + "=[\"']([^\"']*)[\"']", "i"))?.[1]
+  return attrs.match(new RegExp("\\b" + name + "\\s*=\\s*[\"']([^\"']*)[\"']", "i"))?.[1]
 }
 
 function readStyleValue(style: string, name: string): string | undefined {
