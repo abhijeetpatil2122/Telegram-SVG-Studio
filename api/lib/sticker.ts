@@ -321,7 +321,7 @@ function validateStaticValue(prop: unknown, where: string, arrayLength?: number)
 
 function validateTgsTransform(transform: unknown, where: string) {
   if (!isRecord(transform)) throw new Error('Missing TGS transform at ' + where + '.')
-  validateStaticValue(transform.a, where + '.a', 2)
+  validateStaticValue(transform.a, where + '.a', where.endsWith('.layer') ? 3 : 2)
   validateStaticValue(transform.p, where + '.p', where.endsWith('.layer') ? 3 : 2)
   validateStaticValue(transform.s, where + '.s', where.endsWith('.layer') ? 3 : 2)
   validateStaticValue(transform.r, where + '.r')
