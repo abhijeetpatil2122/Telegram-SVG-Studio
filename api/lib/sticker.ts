@@ -217,6 +217,66 @@ function isFullCanvasRectangle(shape: ShapePath, minX: number, minY: number, wid
   return matches.size === 4
 }
 
+function hasCurvedSegments(path: ShapePath): boolean {
+  const nonZero = (point: Point) => Math.abs(point[0]) > 0.0001 || Math.abs(point[1]) > 0.0001
+  return path.i.some(nonZero) || path.o.some(nonZero)
+}
+
+// Conservative Ramer–Douglas–Peucker reduction for straight-edged vector paths.
+// The tolerance is measured after mapping to Telegram's 512px canvas, not in
+// the source image's coordinate system.
+function simplifyPolygon(path: ShapePath, tolerance: number): ShapePath {
+  const count = path.v.length
+  if (tolerance <= 0 || count <= 12 || hasCurvedSegments(path)) return path
+
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+  for (const [x, y] of path.v) {
+    minX = Math.min(minX, x); minY = Math.min(minY, y)
+    maxX = Math.max(maxX, x); maxY = Math.max(maxY, y)
+  }
+  const width = maxX - minX, height = maxY - minY
+
+  // Keep little regions and narrow strokes intact. They often represent eyes,
+  // highlights, whiskers, blush marks, or fine outlines.
+  if (Math.min(width, height) < 4 || width * height < 36) return path
+
+  const keep = new Uint8Array(count)
+  keep[0] = 1
+  keep[count - 1] = 1
+  const stack: Array<[number, number]> = [[0, count - 1]]
+  const threshold = tolerance * tolerance
+
+  while (stack.length) {
+    const [first, last] = stack.pop()!
+    const a = path.v[first], b = path.v[last]
+    const dx = b[0] - a[0], dy = b[1] - a[1]
+    const lengthSquared = dx * dx + dy * dy
+    let greatest = threshold
+    let selected = -1
+
+    for (let index = first + 1; index < last; index++) {
+      const point = path.v[index]
+      const projection = lengthSquared
+        ? Math.max(0, Math.min(1, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / lengthSquared))
+        : 0
+      const nearestX = a[0] + projection * dx
+      const nearestY = a[1] + projection * dy
+      const distance = (point[0] - nearestX) ** 2 + (point[1] - nearestY) ** 2
+      if (distance > greatest) { greatest = distance; selected = index }
+    }
+
+    if (selected >= 0) {
+      keep[selected] = 1
+      stack.push([first, selected], [selected, last])
+    }
+  }
+
+  const vertices = path.v.filter((_, index) => keep[index] === 1)
+  if (vertices.length < 3 || vertices.length === count) return path
+  const zeros = vertices.map(() => [0, 0] as Point)
+  return { v: vertices, i: zeros, o: zeros, c: path.c }
+}
+
 function makeLottie(groups: Array<{ color: string; paths: ShapePath[] }>) {
   const shapes = groups.map(({ color, paths }, index) => ({
     ty: 'gr',
@@ -350,34 +410,83 @@ export function createTelegramTgs(svg: string, removeBackground = true) {
   const scale = 512 / Math.max(parsed.width, parsed.height)
   const offsetX = (512 - parsed.width * scale) / 2 - parsed.minX * scale
   const offsetY = (512 - parsed.height * scale) / 2 - parsed.minY * scale
-  const groups: Array<{ color: string; paths: ShapePath[] }> = []
-  let pathCount = 0, vertexCount = 0
+  const sourceShapes: Array<{ color: string; shape: ShapePath }> = []
+  let sourceVertexCount = 0
+
   for (let sourceIndex = 0; sourceIndex < parsed.paths.length; sourceIndex++) {
     const source = parsed.paths[sourceIndex]
     const color = source.fill.trim().toUpperCase()
+
     for (const shape of parsePath(source.d)) {
-      // Never discard an entire colour path based only on its bounding box:
-      // it may contain the background plus detached facial details in one SVG path.
+      // Background removal is permitted only for a literal full-canvas
+      // rectangle. A path that merely touches the canvas edges is not enough.
       if (removeBackground && sourceIndex === 0 && isFullCanvasRectangle(shape, parsed.minX, parsed.minY, parsed.width, parsed.height)) continue
-      const vertices = shape.v.map(([x, y]) => [Math.round((x * scale + offsetX) * 100) / 100, Math.round((y * scale + offsetY) * 100) / 100] as Point)
+
+      const vertices = shape.v.map(([x, y]) => [
+        Math.round((x * scale + offsetX) * 100) / 100,
+        Math.round((y * scale + offsetY) * 100) / 100,
+      ] as Point)
       if (vertices.length < 3) continue
+
       const transformed: ShapePath = {
         v: vertices,
         i: shape.i.map(([x, y]) => [Math.round(x * scale * 100) / 100, Math.round(y * scale * 100) / 100]),
         o: shape.o.map(([x, y]) => [Math.round(x * scale * 100) / 100, Math.round(y * scale * 100) / 100]),
         c: shape.c,
       }
-      vertexCount += vertices.length
-      const last = groups[groups.length - 1]
-      if (last?.color === color) last.paths.push(transformed)
-      else groups.push({ color, paths: [transformed] })
-      pathCount++
+      sourceVertexCount += transformed.v.length
+      if (sourceVertexCount > 150000) {
+        throw new Error('This image contains too much vector geometry for a Telegram sticker. Try a smaller source image or use the static WebP export.')
+      }
+      sourceShapes.push({ color, shape: transformed })
     }
   }
-  if (!pathCount || vertexCount > 24000) throw new Error('This artwork contains more vector detail than a Telegram sticker can safely contain. Try a lower detail setting or use the static WebP export.')
-  const lottie = makeLottie(groups)
-  validateTelegramTgs(lottie)
-  const zipped = gzipSync(Buffer.from(JSON.stringify(lottie), 'utf8'), { level: 9 })
-  if (zipped.byteLength > 64 * 1024) throw new Error('The detailed TGS is ' + Math.ceil(zipped.byteLength / 1024) + ' KB, above Telegram’s 64 KB limit. Reduce the colour count slightly or use static WebP to preserve every pixel.')
-  return { buffer: zipped, pathCount, tolerance: 0 }
+
+  if (!sourceShapes.length) throw new Error('No usable vector artwork was produced from this image.')
+
+  // Try progressively more compact exports, but keep the maximum geometric
+  // deviation below one pixel on the final Telegram canvas. Curved paths and
+  // small/narrow shapes are never simplified by this pass.
+  const tolerances = [0, 0.15, 0.25, 0.35, 0.5, 0.65, 0.8, 0.95]
+  let best: Buffer | null = null
+  let bestTolerance = 0
+  let bestPathCount = 0
+  let previousSize = -1
+
+  for (const tolerance of tolerances) {
+    const groups: Array<{ color: string; paths: ShapePath[] }> = []
+    let vertexCount = 0
+    let pathCount = 0
+
+    for (const source of sourceShapes) {
+      const shape = simplifyPolygon(source.shape, tolerance)
+      vertexCount += shape.v.length
+      const last = groups[groups.length - 1]
+      if (last?.color === source.color) last.paths.push(shape)
+      else groups.push({ color: source.color, paths: [shape] })
+      pathCount++
+    }
+
+    if (vertexCount > 150000) throw new Error('The vector output exceeds the safe geometry limit.')
+    const lottie = makeLottie(groups)
+    validateTelegramTgs(lottie)
+    const zipped = gzipSync(Buffer.from(JSON.stringify(lottie), 'utf8'), { level: 9 })
+
+    best = zipped
+    bestTolerance = tolerance
+    bestPathCount = pathCount
+    if (zipped.byteLength <= 64 * 1024) break
+
+    // If the geometry did not change at all, further tolerance steps cannot
+    // reduce this image (for example, when all paths are curves or tiny marks).
+    if (previousSize === zipped.byteLength && tolerance > 0.15) continue
+    previousSize = zipped.byteLength
+  }
+
+  if (!best || best.byteLength > 64 * 1024) {
+    const size = best ? Math.ceil(best.byteLength / 1024) : 0
+    throw new Error('The detail-preserving TGS is ' + size + ' KB, above Telegram’s 64 KB limit. The app has not removed fine details to force an export. Use static WebP for an exact pixel copy.')
+  }
+
+  return { buffer: best, pathCount: bestPathCount, tolerance: bestTolerance }
 }
