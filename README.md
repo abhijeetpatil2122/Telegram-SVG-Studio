@@ -1,33 +1,32 @@
 # Telegram Sticker Studio
 
-A Telegram Mini App that converts PNG/JPEG artwork into a static WebP export and a motionless TGS vector sticker.
+A Telegram Mini App that converts PNG/JPEG artwork into a static WebP export, an optimized motionless TGS loop, and editable SVG source.
 
-## Conversion pipeline
+## How the conversion works
 
-- VTracer 1.0.0-alpha.4 traces the raster source into SVG paths.
-- The TGS exporter maps supported SVG path geometry into native Lottie shape paths, including cubic/quadratic curves and elliptical arcs.
-- TGS JSON is marked as a TGS document, gzip-compressed, and checked against core Telegram sticker constraints before it is returned.
-- The UI previews the actual exported TGS file using the TGS player, not the intermediate SVG.
-- Static WebP is rendered from the same cleaned SVG geometry as TGS, so the static and animated-format previews use matching artwork and transparent background handling.
+1. The server traces raster artwork to SVG paths with VTracer.
+2. It tries a short sequence of automatic tracing profiles, applying curve simplification, colour limits, speckle filtering and coordinate precision.
+3. SVG geometry is converted to native Lottie shape paths. Adjacent paths are grouped only when their colour and fill rule match, preserving paint order.
+4. The generated TGS document is validated, gzip-compressed, and accepted only when it fits Telegram's 64 KB file limit.
+5. The app previews the actual TGS file, while SVG and WebP previews use the same normalized aspect ratio and transparent background treatment. WebP is rasterized with supersampling before final encoding.
 
-## Telegram formats
+## Telegram sticker formats
 
-- **TGS** — animated sticker container (our export is motionless); gzipped Lottie JSON, 512×512, 60 FPS, up to 3 seconds, under 64 KB.
-- **WebP** — static sticker image. Telegram's sticker import documentation requires a transparent layer, a maximum file size of 512 KB, and one side at 512 px.
-- **SVG** — editable vector source only. Telegram sticker import does not accept SVG.
+- **TGS** — gzipped Lottie JSON, 512×512 canvas, 60 FPS, maximum 3 seconds and 64 KB. Current exports are motionless loops.
+- **WebP** — static raster sticker with transparency, maximum 512 KB, with one side exactly 512 px.
+- **SVG** — editable vector source, not an accepted Telegram sticker upload format.
 
-An input PNG/JPEG without transparency remains opaque in the source-faithful WebP export. The app does not automatically erase an opaque background because naïve background removal can delete dark outlines and facial details.
+Input images may be PNG or JPEG and are limited to 4 MB. TGS is vector-based and is not a pixel-perfect format; the app will automatically simplify detail and colour when necessary. Photos, gradients, JPEG artefacts, tiny lettering and noisy textures may still exceed the TGS budget. For those images, prefer static WebP.
 
-## Bodymovin-TG
+## Bodymovin-TG and Lottie
 
-Telegram's `bodymovin-extension` is an After Effects extension for authoring and exporting TGS animations. It is not a PNG/JPEG vectorization library and cannot be used as a serverless raster-to-sticker converter directly. Our static artwork exporter instead generates a constrained Lottie shape document and validates it before packaging.
+Telegram's [Bodymovin-TG extension](https://github.com/TelegramMessenger/bodymovin-extension) is an After Effects export extension for authored animations, not a raster-to-vector conversion library. The app uses VTracer for raster tracing and a constrained Lottie shape exporter for TGS packaging.
 
-## Mini App
+Lottie fill rules distinguish non-zero fills from even-odd fills, the latter allowing compound paths to represent holes. The exporter retains the SVG fill rule when one is specified.
 
-- Uses Telegram theme parameters and safe-area insets.
-- Uses mobile-first, separate rounded surfaces and pill actions.
-- Includes separate TGS, WebP and SVG preview modes.
-- TGS preview is generated from the same bytes offered for download.
+## Telegram Mini App
+
+The interface reads Telegram theme parameters and safe-area insets, uses native file download support where available, and provides an in-app bottom sheet describing format requirements and image-preparation tips.
 
 ## Development
 
@@ -36,5 +35,3 @@ npm install
 npm run typecheck
 npm run build
 ```
-
-The Vercel Node.js function at `api/vectorize.ts` performs raster tracing and TGS generation; `api/export.ts` hosts downloadable files.
