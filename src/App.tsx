@@ -79,7 +79,7 @@ function bytes(value: number) {
   return value < 1024 ? `${value} B` : `${(value / 1024).toFixed(1)} KB`
 }
 
-async function renderWebp(file: File): Promise<{ blob: Blob; hasTransparency: boolean }> {
+async function renderWebp(file: File): Promise<{ blob: Blob; hasTransparency: boolean; hasInteriorTransparency: boolean }> {
   let previewSource: Blob = file
   let sourceWidth = 0
   let sourceHeight = 0
@@ -126,15 +126,37 @@ async function renderWebp(file: File): Promise<{ blob: Blob; hasTransparency: bo
 
     const pixels = context.getImageData(0, 0, width, height).data
     let hasTransparency = false
-    for (let index = 3; index < pixels.length; index += 4) {
-      if (pixels[index] < 255) { hasTransparency = true; break }
+    let minX = width, minY = height, maxX = -1, maxY = -1
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const alpha = pixels[(y * width + x) * 4 + 3]
+        if (alpha < 255) hasTransparency = true
+        if (alpha > 0) {
+          minX = Math.min(minX, x); minY = Math.min(minY, y)
+          maxX = Math.max(maxX, x); maxY = Math.max(maxY, y)
+        }
+      }
+    }
+    // Transparent pixels inside the visible-pixel bounds are retained too.
+    // This catches accidental holes (for example, a black eye erased during
+    // a previous background-removal step) without guessing their replacement.
+    let hasInteriorTransparency = false
+    if (maxX > minX && maxY > minY) {
+      for (let y = minY + 1; y < maxY && !hasInteriorTransparency; y++) {
+        for (let x = minX + 1; x < maxX; x++) {
+          if (pixels[(y * width + x) * 4 + 3] === 0) {
+            hasInteriorTransparency = true
+            break
+          }
+        }
+      }
     }
 
     for (const quality of [0.98, 0.96, 0.93, 0.90, 0.86]) {
       const output = await new Promise<Blob>((resolve, reject) => {
         canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('This browser could not encode WebP.')), 'image/webp', quality)
       })
-      if (output.size <= 512 * 1024) return { blob: output, hasTransparency }
+      if (output.size <= 512 * 1024) return { blob: output, hasTransparency, hasInteriorTransparency }
     }
     throw new Error('This image cannot fit Telegram’s 512 KB static-sticker limit.')
   } finally {
@@ -216,6 +238,7 @@ export default function App() {
   const [profileName, setProfileName] = useState('')
   const [tgsError, setTgsError] = useState('')
   const [webpHasTransparency, setWebpHasTransparency] = useState(false)
+  const [hasInteriorTransparency, setHasInteriorTransparency] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -279,6 +302,7 @@ export default function App() {
     setProfileName('')
     setTgsError('')
     setWebpHasTransparency(false)
+    setHasInteriorTransparency(false)
   }
 
   function choose(next: File) {
@@ -313,6 +337,7 @@ export default function App() {
       const webp = await renderWebp(file)
       setWebpBlob(webp.blob)
       setWebpHasTransparency(webp.hasTransparency)
+      setHasInteriorTransparency(webp.hasInteriorTransparency)
       hasOutput = true
       try {
         const webpLink = await uploadExport(webp.blob, baseName + '.webp', 'image/webp')
@@ -500,7 +525,7 @@ export default function App() {
             <div className="format-preview">
               {webpPreviewUrl ? <img className="image-preview" src={webpPreviewUrl} alt="Static WebP output preview" decoding="async" /> : <div className="preview-placeholder">The static WebP export could not be created.</div>}
             </div>
-            <p className="format-meta">{webpHasTransparency ? 'Source transparency preserved · static sticker ready' : 'Opaque source · original background retained; Telegram requires transparency.'}</p>
+            <p className="format-meta">{!webpHasTransparency ? 'Opaque source · original background retained; Telegram requires transparency.' : hasInteriorTransparency ? 'The source has transparent cutouts inside the artwork. Those pixels stay transparent in WebP and TGS.' : 'Source transparency preserved · static sticker ready'}</p>
             <button className="download-pill" disabled={!webpUrl} onClick={() => webpUrl && download(webpUrl, baseName + '.webp')}>
               <span><strong>{webpUrl ? 'Download WebP' : 'WebP download unavailable'}</strong><small>Static image · up to 512 KB</small></span>
               <ArrowDownToLine size={19} />
