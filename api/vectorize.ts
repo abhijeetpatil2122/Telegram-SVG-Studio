@@ -67,7 +67,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       console.error('VTracer returned an empty or non-string result', { resultType: typeof output, bytes: buffer.length })
       return res.status(422).json({ error: 'The vectorizer returned an empty result. Try another image or different vector settings.' })
     }
-    const removeBackground = supplied.removeBackground === true
+    const removeBackground = supplied.removeBackground !== false
     const svg = normalizeSvg(output, removeBackground)
     if (!/<svg(?:\s|>)/i.test(svg) || /<image\b/i.test(svg) || !/<(?:path|polygon|polyline|rect|circle|ellipse)\b/i.test(svg)) {
       return res.status(422).json({ error: 'The vectorizer did not return valid editable vector geometry.' })
