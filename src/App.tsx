@@ -90,16 +90,78 @@ async function renderWebp(file: File): Promise<{ blob: Blob; hasTransparency: bo
     const canvas = document.createElement('canvas')
     canvas.width = width
     canvas.height = height
-    const context = canvas.getContext('2d', { alpha: true })
+    const context = canvas.getContext('2d', { alpha: true, willReadFrequently: true })
     if (!context) throw new Error('WebP canvas is not available on this device.')
     context.clearRect(0, 0, width, height)
     context.imageSmoothingEnabled = true
     context.imageSmoothingQuality = 'high'
     context.drawImage(image, 0, 0, width, height)
-    const pixels = context.getImageData(0, 0, width, height).data
+
+    const frame = context.getImageData(0, 0, width, height)
+    const pixels = frame.data
     let hasTransparency = false
     for (let index = 3; index < pixels.length; index += 4) {
       if (pixels[index] < 255) { hasTransparency = true; break }
+    }
+
+    // If the source has no alpha, remove a single flat background only when all
+    // four corners agree. Flood-fill is restricted to pixels connected to the
+    // outside edge, so internal black eyes, outlines and details stay untouched.
+    if (!hasTransparency && width > 2 && height > 2) {
+      const cornerOffsets = [
+        0,
+        (width - 1) * 4,
+        ((height - 1) * width) * 4,
+        (height * width - 1) * 4,
+      ]
+      const corner = cornerOffsets.map(offset => [pixels[offset], pixels[offset + 1], pixels[offset + 2]])
+      const mean = [0, 1, 2].map(channel => Math.round(corner.reduce((sum, color) => sum + color[channel], 0) / corner.length))
+      const cornersAgree = corner.every(color =>
+        Math.max(Math.abs(color[0] - mean[0]), Math.abs(color[1] - mean[1]), Math.abs(color[2] - mean[2])) <= 18
+      )
+
+      if (cornersAgree) {
+        const pixelCount = width * height
+        const visited = new Uint8Array(pixelCount)
+        const queue = new Uint32Array(pixelCount)
+        const maxDistance = 44 * 44
+        let head = 0, tail = 0
+
+        const enqueue = (pixelIndex: number) => {
+          if (visited[pixelIndex]) return
+          const offset = pixelIndex * 4
+          const dr = pixels[offset] - mean[0]
+          const dg = pixels[offset + 1] - mean[1]
+          const db = pixels[offset + 2] - mean[2]
+          if (dr * dr + dg * dg + db * db > maxDistance) return
+          visited[pixelIndex] = 1
+          queue[tail++] = pixelIndex
+        }
+
+        for (let x = 0; x < width; x++) {
+          enqueue(x)
+          enqueue((height - 1) * width + x)
+        }
+        for (let y = 0; y < height; y++) {
+          enqueue(y * width)
+          enqueue(y * width + width - 1)
+        }
+
+        while (head < tail) {
+          const index = queue[head++]
+          const x = index % width
+          const y = Math.floor(index / width)
+          const offset = index * 4
+          pixels[offset + 3] = 0
+          if (x > 0) enqueue(index - 1)
+          if (x + 1 < width) enqueue(index + 1)
+          if (y > 0) enqueue(index - width)
+          if (y + 1 < height) enqueue(index + width)
+        }
+
+        hasTransparency = tail > 0
+        context.putImageData(frame, 0, 0)
+      }
     }
 
     for (const quality of [0.96, 0.92, 0.88, 0.84]) {
@@ -108,7 +170,7 @@ async function renderWebp(file: File): Promise<{ blob: Blob; hasTransparency: bo
       })
       if (output.size <= 512 * 1024) return { blob: output, hasTransparency }
     }
-    throw new Error('This image cannot fit Telegram’s 512 KB static-sticker limit without reducing quality further.')
+    throw new Error('This image cannot fit Telegram’s 512 KB static-sticker limit.')
   } finally {
     URL.revokeObjectURL(sourceUrl)
   }
@@ -255,7 +317,7 @@ export default function App() {
     try {
       const response = await fetch('/api/vectorize', {
         method: 'POST',
-        headers: { 'Content-Type': file.type, 'X-Trace-Options': JSON.stringify({ removeBackground: false }) },
+        headers: { 'Content-Type': file.type, 'X-Trace-Options': JSON.stringify({ removeBackground: true }) },
         body: file,
       })
       const result = await response.json()
@@ -283,7 +345,7 @@ export default function App() {
         const webpLink = await uploadExport(webp.blob, baseName + '.webp', 'image/webp')
         setWebpUrl(webpLink)
         if (!webp.hasTransparency) {
-          messages.push('This source image has no transparent pixels. The WebP keeps its background; use a transparent PNG for a cut-out sticker.')
+          messages.push('This image did not have a safely detectable flat edge background, so the WebP may not have transparency. Telegram requires transparency for static stickers.')
         }
       } catch (webpError) {
         messages.push(webpError instanceof Error ? webpError.message : 'Static WebP export is unavailable.')
@@ -406,7 +468,7 @@ export default function App() {
           </div>
           <div className="preview-caption">
             {previewMode === 'tgs' && <><strong>Animated sticker · .tgs</strong><span>Rendered from the exact .tgs bytes offered for download. Telegram uses its own renderer, so minor differences are possible.</span></>}
-            {previewMode === 'webp' && <><strong>Static image · .webp</strong><span>Rendered directly from your original pixels. Existing transparency is preserved, but an opaque background is not removed automatically.</span></>}
+            {previewMode === 'webp' && <><strong>Static image · .webp</strong><span>Rendered from your original pixels. A flat background connected to all four image edges is removed; internal black details are kept.</span></>}
             {previewMode === 'svg' && <><strong>Editable vector source · .svg</strong><span>For editing in vector software. Telegram sticker bots do not accept SVG uploads.</span></>}
           </div>
 
