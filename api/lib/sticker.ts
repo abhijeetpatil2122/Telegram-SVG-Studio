@@ -177,24 +177,58 @@ function parseColor(color: string): number[] {
   return [0, 2, 4].map(index => Number.parseInt(expanded.slice(index, index + 2), 16) / 255).concat(1)
 }
 
+function readSvgAttribute(attrs: string, name: string): string | undefined {
+  return attrs.match(new RegExp('\\\\b' + name + '=["\\\\']([^"\\\\']*)["\\\\']', 'i'))?.[1]
+}
+
+function readStyleValue(style: string, name: string): string | undefined {
+  return style.match(new RegExp('(?:^|;)\\\\s*' + name + '\\\\s*:\\\\s*([^;]+)', 'i'))?.[1]?.trim()
+}
+
 function extractSvg(svg: string) {
-  const root = svg.match(/<svg\b([^>]*)>/i)?.[1] || ''
+  const root = svg.match(/<svg\\b([^>]*)>/i)?.[1] || ''
   if (!root) throw new Error('The vectorizer output does not contain an SVG root element.')
-  const viewBoxText = root.match(/\bviewBox=["']([^"']+)["']/i)?.[1]
+  const viewBoxText = readSvgAttribute(root, 'viewBox')
   const viewBox = viewBoxText?.trim().split(/[ ,]+/).map(Number)
-  const minX = Number(viewBox?.[0] || 0), minY = Number(viewBox?.[1] || 0)
-  const width = Number(viewBox?.[2] || root.match(/\bwidth=["']([\d.]+)/i)?.[1] || 512)
-  const height = Number(viewBox?.[3] || root.match(/\bheight=["']([\d.]+)/i)?.[1] || 512)
+  const minX = Number(viewBox?.[0] ?? 0), minY = Number(viewBox?.[1] ?? 0)
+  const width = Number(viewBox?.[2] ?? readSvgAttribute(root, 'width') ?? 512)
+  const height = Number(viewBox?.[3] ?? readSvgAttribute(root, 'height') ?? 512)
   if (![minX, minY, width, height].every(Number.isFinite) || width <= 0 || height <= 0) throw new Error('The SVG canvas dimensions are invalid.')
+
+  const rootStyle = readSvgAttribute(root, 'style') || ''
+  const inheritedRootFill = readSvgAttribute(root, 'fill') || readStyleValue(rootStyle, 'fill') || '#000000'
+  const inheritedRootRule = readSvgAttribute(root, 'fill-rule') || readStyleValue(rootStyle, 'fill-rule') || 'nonzero'
+  const stack: Array<{ fill: string; fillRule: string }> = [{ fill: inheritedRootFill, fillRule: inheritedRootRule }]
   const paths: VectorPath[] = []
-  for (const match of svg.matchAll(/<path\b([^>]*)>/gi)) {
-    const attrs = match[1]
-    const d = attrs.match(/\bd=["']([\s\S]*?)["']/i)?.[1]
+
+  // VTracer's optimized SVG groups consecutive same-colour paths as
+  // <g fill="#..."><path .../></g>. Resolve inherited paint attributes instead
+  // of incorrectly treating every path without a local fill as black.
+  for (const token of svg.matchAll(/<\\/g\\s*>|<g\\b[^>]*>|<path\\b[^>]*>/gi)) {
+    const tag = token[0]
+    if (/^<\\/g/i.test(tag)) {
+      if (stack.length > 1) stack.pop()
+      continue
+    }
+    const attrs = tag.slice(tag.indexOf(' ') + 1, -1)
+    const style = readSvgAttribute(attrs, 'style') || ''
+    if (/^<g\\b/i.test(tag)) {
+      const parent = stack[stack.length - 1]
+      const fill = readSvgAttribute(attrs, 'fill') || readStyleValue(style, 'fill') || parent.fill
+      const fillRule = readSvgAttribute(attrs, 'fill-rule') || readStyleValue(style, 'fill-rule') || parent.fillRule
+      if (!/\\/\\s*>$/.test(tag)) stack.push({ fill, fillRule })
+      continue
+    }
+
+    const d = readSvgAttribute(attrs, 'd')
     if (!d) continue
-    const style = attrs.match(/\bstyle=["']([^"']*)["']/i)?.[1] || ''
-    const fill = attrs.match(/\bfill=["']([^"']+)["']/i)?.[1] || style.match(/(?:^|;)\s*fill\s*:\s*([^;]+)/i)?.[1] || '#000000'
-    const fillRuleText = attrs.match(/\bfill-rule=["']([^"']+)["']/i)?.[1] || style.match(/(?:^|;)\s*fill-rule\s*:\s*([^;]+)/i)?.[1] || 'nonzero'
+    const inherited = stack[stack.length - 1]
+    const fill = readSvgAttribute(attrs, 'fill') || readStyleValue(style, 'fill') || inherited.fill
+    const fillRuleText = readSvgAttribute(attrs, 'fill-rule') || readStyleValue(style, 'fill-rule') || inherited.fillRule
     if (fill.toLowerCase() === 'none' || fill.toLowerCase() === 'transparent') continue
+    if (!/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(fill.trim())) {
+      throw new Error('Only solid hexadecimal SVG fills are supported for TGS export.')
+    }
     paths.push({ d, fill, fillRule: fillRuleText.trim().toLowerCase() === 'evenodd' ? 2 : 1 })
   }
   if (!paths.length) throw new Error('The SVG contains no filled path elements.')
@@ -216,6 +250,16 @@ function isFullCanvasRectangle(shape: ShapePath, minX: number, minY: number, wid
     matches.add(index)
   }
   return matches.size === 4
+}
+
+/** True only when the supplied SVG path is exactly one closed full-canvas rectangle. */
+export function isFullCanvasSvgPath(d: string, minX: number, minY: number, width: number, height: number): boolean {
+  try {
+    const shapes = parsePath(d)
+    return shapes.length === 1 && isFullCanvasRectangle(shapes[0], minX, minY, width, height)
+  } catch {
+    return false
+  }
 }
 
 function hasCurvedSegments(path: ShapePath): boolean {
