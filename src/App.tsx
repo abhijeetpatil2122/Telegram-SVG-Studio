@@ -294,8 +294,6 @@ export default function App() {
       } catch {
         messages.push('The WebP preview is ready, but its download could not be hosted.')
       }
-      if (!webp.hasTransparency) {
-        }
     } catch (webpError) {
       messages.push(webpError instanceof Error ? webpError.message : 'Static WebP export is unavailable.')
     }
@@ -451,12 +449,12 @@ export default function App() {
                 <span className="format-icon"><FileImage size={19} /></span>
                 <div><h3>Animated sticker</h3><p>TGS · Telegram vector format</p></div>
               </div>
-              <span className={\`format-status \${tgsPreviewUrl ? 'is-ready' : 'is-warning'}\`}>{tgsPreviewUrl ? 'Ready' : 'Unavailable'}</span>
+              <span className={`format-status ${tgsPreviewUrl ? 'is-ready' : 'is-warning'}`}>{tgsPreviewUrl ? 'Ready' : 'Unavailable'}</span>
             </header>
             <div className="format-preview">
               {tgsPreviewUrl ? <TgsPreview src={tgsPreviewUrl} /> : <div className="preview-placeholder">{tgsError || 'A TGS file could not be created for this artwork.'}</div>}
             </div>
-            <p className="format-meta">{tgsPreviewUrl ? \`\${bytes(tgsSize)} · \${pathCount.toLocaleString()} paths · \${profileName || 'Auto profile'}\` : 'TGS must fit within Telegram’s 64 KB vector limit.'}</p>
+            <p className="format-meta">{tgsPreviewUrl ? `${bytes(tgsSize)} · ${pathCount.toLocaleString()} paths · ${profileName || 'Auto profile'}` : 'TGS must fit within Telegram’s 64 KB vector limit.'}</p>
             <button className="download-pill is-primary" disabled={!tgsUrl} onClick={() => tgsUrl && download(tgsUrl, baseName + '.tgs')}>
               <span><strong>{tgsUrl ? 'Download TGS' : 'TGS download unavailable'}</strong><small>{tgsUrl ? 'Ready to add to a sticker pack' : tgsError || 'No compatible TGS export was produced.'}</small></span>
               <ArrowDownToLine size={19} />
@@ -469,7 +467,7 @@ export default function App() {
                 <span className="format-icon"><ImagePlus size={19} /></span>
                 <div><h3>Static sticker</h3><p>WebP · Original raster quality</p></div>
               </div>
-              <span className={\`format-status \${webpPreviewUrl ? 'is-ready' : 'is-warning'}\`}>{webpPreviewUrl ? 'Ready' : 'Unavailable'}</span>
+              <span className={`format-status ${webpPreviewUrl ? 'is-ready' : 'is-warning'}`}>{webpPreviewUrl ? 'Ready' : 'Unavailable'}</span>
             </header>
             <div className="format-preview">
               {webpPreviewUrl ? <img className="image-preview" src={webpPreviewUrl} alt="Static WebP output preview" decoding="async" /> : <div className="preview-placeholder">The static WebP export could not be created.</div>}
@@ -487,7 +485,7 @@ export default function App() {
                 <span className="format-icon"><FileCode2 size={19} /></span>
                 <div><h3>Vector artwork</h3><p>SVG · Editable source</p></div>
               </div>
-              <span className={\`format-status \${svgPreviewUrl ? 'is-ready' : 'is-warning'}\`}>{svgPreviewUrl ? 'Ready' : 'Unavailable'}</span>
+              <span className={`format-status ${svgPreviewUrl ? 'is-ready' : 'is-warning'}`}>{svgPreviewUrl ? 'Ready' : 'Unavailable'}</span>
             </header>
             <div className="format-preview">
               {svgPreviewUrl ? <img className="image-preview" src={svgPreviewUrl} alt="Editable SVG output preview" decoding="async" /> : <div className="preview-placeholder">The editable SVG source could not be created.</div>}
