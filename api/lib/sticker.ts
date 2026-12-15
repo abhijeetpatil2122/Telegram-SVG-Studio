@@ -510,7 +510,9 @@ function layerTransform(motion: MotionPreset) {
 }
 
 function makeLottie(groups: LottieGroup[], motion: MotionPreset) {
-  const shapes = groups.map((group, index) => {
+  // Lottie/After Effects shape groups render front-to-back, while SVG paints
+  // back-to-front. Reverse the groups so details stay above background shapes.
+  const shapes = [...groups].reverse().map((group, index) => {
     const paint: Array<Record<string, unknown>> = []
     if (group.gradient) {
       const gradientValues: number[] = []
@@ -561,7 +563,7 @@ function makeLottie(groups: LottieGroup[], motion: MotionPreset) {
     return {
       ty: 'gr',
       it: [
-        ...group.paths.map(path => ({ ty: 'sh', ks: { a: 0, k: path }, nm: 'Vector path', mn: 'ADBE Vector Shape - Group', hd: false })),
+        ...[...group.paths].reverse().map(path => ({ ty: 'sh', ks: { a: 0, k: path }, nm: 'Vector path', mn: 'ADBE Vector Shape - Group', hd: false })),
         ...paint,
         { ty: 'tr', p: { a: 0, k: [0, 0] }, a: { a: 0, k: [0, 0] }, s: { a: 0, k: [100, 100] }, r: { a: 0, k: 0 }, o: { a: 0, k: 100 }, nm: 'Transform' },
       ],

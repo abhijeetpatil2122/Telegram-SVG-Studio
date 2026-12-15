@@ -12,6 +12,11 @@ describe('Telegram TGS exporter', () => {
     expect(result.pathCount).toBe(2)
     const parsed = validateTelegramTgsBuffer(result.buffer)
     expect(parsed).toMatchObject({ tgs: 1, w: 512, h: 512, fr: 60, op: 180 })
+    const json = JSON.parse(gunzipSync(result.buffer).toString('utf8')) as {
+      layers: Array<{ shapes: Array<{ nm: string }> }>
+    }
+    // Lottie groups are front-to-back: the smile stroke must precede the body fill.
+    expect(json.layers[0].shapes.map(shape => shape.nm)).toEqual(['#FFFFFF', '#229ED9'])
   })
 
   it.each(['bounce', 'pulse', 'wiggle', 'float'] as MotionPreset[])(
