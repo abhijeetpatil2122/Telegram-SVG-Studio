@@ -80,30 +80,37 @@ function bytes(value: number) {
 }
 
 async function renderWebp(file: File): Promise<{ blob: Blob; hasTransparency: boolean }> {
-  const sourceUrl = URL.createObjectURL(file)
+  let previewSource: Blob = file
+  let sourceWidth = 0
+  let sourceHeight = 0
+
+  if (file.type === 'image/svg+xml') {
+    const source = await file.text()
+    const root = source.match(/<svg\b([^>]*)>/i)
+    const viewBox = root?.[1].match(/\bviewBox\s*=\s*["']([^"']+)["']/i)?.[1]?.trim().split(/[ ,]+/).map(Number)
+    const width = Number(root?.[1].match(/\bwidth\s*=\s*["']([\d.]+)/i)?.[1])
+    const height = Number(root?.[1].match(/\bheight\s*=\s*["']([\d.]+)/i)?.[1])
+    sourceWidth = Number.isFinite(width) && width > 0 ? width : viewBox?.length === 4 ? viewBox[2] : 512
+    sourceHeight = Number.isFinite(height) && height > 0 ? height : viewBox?.length === 4 ? viewBox[3] : 512
+
+    // Add intrinsic dimensions when an SVG has only a viewBox, so browser
+    // image decoding uses the vector's actual ratio instead of 300×150.
+    if (root && (!Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0)) {
+      const attrs = root[1]
+        .replace(/\swidth\s*=\s*["'][^"']*["']/i, '')
+        .replace(/\sheight\s*=\s*["'][^"']*["']/i, '')
+      const adjusted = '<svg' + attrs + ' width="' + sourceWidth + '" height="' + sourceHeight + '">'
+      previewSource = new Blob([source.replace(root[0], adjusted)], { type: 'image/svg+xml' })
+    }
+  }
+
+  const sourceUrl = URL.createObjectURL(previewSource)
   try {
     const image = new Image()
     image.src = sourceUrl
     await image.decode()
-
-    let sourceWidth = image.naturalWidth
-    let sourceHeight = image.naturalHeight
-    // SVG files without explicit width/height default to a 300×150 intrinsic
-    // size in browsers. Their viewBox is the real artwork ratio.
-    if (file.type === 'image/svg+xml') {
-      const source = await file.text()
-      const root = source.match(/<svg\b([^>]*)>/i)?.[1] || ''
-      const viewBox = root.match(/\bviewBox\s*=\s*["']([^"']+)["']/i)?.[1]?.trim().split(/[ ,]+/).map(Number)
-      const width = Number(root.match(/\bwidth\s*=\s*["']([\d.]+)/i)?.[1])
-      const height = Number(root.match(/\bheight\s*=\s*["']([\d.]+)/i)?.[1])
-      if (Number.isFinite(width) && width > 0) sourceWidth = width
-      if (Number.isFinite(height) && height > 0) sourceHeight = height
-      if (viewBox?.length === 4 && viewBox[2] > 0 && viewBox[3] > 0) {
-        if (!(Number.isFinite(width) && width > 0)) sourceWidth = viewBox[2]
-        if (!(Number.isFinite(height) && height > 0)) sourceHeight = viewBox[3]
-      }
-    }
-
+    if (!sourceWidth) sourceWidth = image.naturalWidth
+    if (!sourceHeight) sourceHeight = image.naturalHeight
     const scale = Math.min(512 / sourceWidth, 512 / sourceHeight)
     const width = Math.max(1, Math.round(sourceWidth * scale))
     const height = Math.max(1, Math.round(sourceHeight * scale))
