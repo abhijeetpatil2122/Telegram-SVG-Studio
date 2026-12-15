@@ -19,6 +19,7 @@ type TelegramWebApp = {
   setBottomBarColor?: (color: string) => void
   downloadFile?: (params: { url: string; file_name: string }, callback?: (accepted: boolean) => void) => void
   showPopup?: (params: { title?: string; message: string; buttons?: { id: string; type?: 'default' | 'destructive' | 'ok'; text: string }[] }, callback?: (id?: string) => void) => void
+  BackButton?: { show: () => void; hide: () => void; onClick: (callback: () => void) => void; offClick: (callback: () => void) => void }
   onEvent?: (event: string, callback: () => void) => void
   offEvent?: (event: string, callback: () => void) => void
 }
@@ -237,13 +238,18 @@ export default function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setInfoOpen(false)
     }
+    const onBack = () => setInfoOpen(false)
     document.body.style.overflow = 'hidden'
     window.addEventListener('keydown', onKeyDown)
+    tg?.BackButton?.show()
+    tg?.BackButton?.onClick(onBack)
     return () => {
       document.body.style.overflow = previousOverflow
       window.removeEventListener('keydown', onKeyDown)
+      tg?.BackButton?.offClick(onBack)
+      tg?.BackButton?.hide()
     }
-  }, [infoOpen])
+  }, [infoOpen, tg])
 
   useEffect(() => () => { if (sourceUrl) URL.revokeObjectURL(sourceUrl) }, [sourceUrl])
   useEffect(() => () => { if (svgPreviewUrl) URL.revokeObjectURL(svgPreviewUrl) }, [svgPreviewUrl])
