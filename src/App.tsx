@@ -281,9 +281,6 @@ export default function App() {
     clearResult()
 
     const messages: string[] = []
-    let hasTgs = false
-    let hasWebp = false
-    let hasSvg = false
 
     // Make the static export independently of vector tracing. A detailed image
     // can still produce a useful source-faithful WebP when TGS exceeds 64 KB.
@@ -291,7 +288,6 @@ export default function App() {
       const webp = await renderWebp(file)
       setWebpBlob(webp.blob)
       setWebpHasTransparency(webp.hasTransparency)
-      hasWebp = true
       try {
         const webpLink = await uploadExport(webp.blob, baseName + '.webp', 'image/webp')
         setWebpUrl(webpLink)
@@ -299,8 +295,7 @@ export default function App() {
         messages.push('The WebP preview is ready, but its download could not be hosted.')
       }
       if (!webp.hasTransparency) {
-        messages.push('This source has no transparent pixels. The WebP keeps the original background and may not be accepted as a Telegram static sticker; Telegram requires transparency.')
-      }
+        }
     } catch (webpError) {
       messages.push(webpError instanceof Error ? webpError.message : 'Static WebP export is unavailable.')
     }
@@ -319,7 +314,6 @@ export default function App() {
         setTgsError(result.error || 'TGS conversion was unavailable.')
       } else if (typeof result.svg === 'string' && result.svg.length) {
         setSvg(result.svg)
-        hasSvg = true
         setPathCount(result.paths || 0)
         setProfileName(result.profile || 'Detailed')
 
@@ -328,7 +322,6 @@ export default function App() {
           const nextTgsBlob = new Blob([binary], { type: 'application/x-tgsticker' })
           setTgsBlob(nextTgsBlob)
           setTgsSize(result.tgsBytes || nextTgsBlob.size)
-          hasTgs = true
 
           try {
             const tgsLink = await uploadExport(nextTgsBlob, baseName + '.tgs', 'application/x-tgsticker')
