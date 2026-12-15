@@ -75,7 +75,7 @@ function isSvgDocument(file: File): boolean {
   return file.type === 'image/svg+xml' ||
     file.type === 'application/xml' ||
     file.type === 'text/xml' ||
-    /\\.(?:svg|xml)$/i.test(file.name)
+    /\.(?:svg|xml)$/i.test(file.name)
 }
 
 function fileBaseName(file: File) {
@@ -351,6 +351,9 @@ export default function App() {
 
     const messages: string[] = []
     let hasOutput = false
+    let hasTgsOutput = false
+    let hasWebpOutput = false
+    let hasSvgOutput = false
 
     // Make the static export independently of vector tracing. A detailed image
     // can still produce a useful source-faithful WebP when TGS exceeds 64 KB.
@@ -359,6 +362,7 @@ export default function App() {
       setWebpBlob(webp.blob)
       setWebpHasTransparency(webp.hasTransparency)
       setHasInteriorTransparency(webp.hasInteriorTransparency)
+      hasWebpOutput = true
       hasOutput = true
       try {
         const webpLink = await uploadExport(webp.blob, baseName + '.webp', 'image/webp')
@@ -384,6 +388,7 @@ export default function App() {
         setTgsError(result.error || 'TGS conversion was unavailable.')
       } else if (typeof result.svg === 'string' && result.svg.length) {
         setSvg(result.svg)
+        hasSvgOutput = true
         hasOutput = true
         setPathCount(result.paths || 0)
         setProfileName(result.profile || 'Detailed')
@@ -393,6 +398,7 @@ export default function App() {
           const nextTgsBlob = new Blob([binary], { type: 'application/x-tgsticker' })
           setTgsBlob(nextTgsBlob)
           setTgsSize(result.tgsBytes || nextTgsBlob.size)
+          hasTgsOutput = true
 
           try {
             const tgsLink = await uploadExport(nextTgsBlob, baseName + '.tgs', 'application/x-tgsticker')
@@ -424,7 +430,7 @@ export default function App() {
     }
 
     if (!hasOutput && messages.length) setError(messages[0])
-    setPreviewMode(tgsBlob || tgsUrl ? 'tgs' : webpBlob ? 'webp' : 'svg')
+    setPreviewMode(hasTgsOutput ? 'tgs' : hasWebpOutput ? 'webp' : hasSvgOutput ? 'svg' : 'tgs')
     setNotice(messages.filter(message => message.includes('download could not be hosted')).join(' '))
     setBusy(false)
   }
@@ -495,7 +501,7 @@ export default function App() {
             <div className="selected-thumb"><img src={sourceUrl} alt="Selected artwork" /></div>
             <div className="selected-meta">
               <strong>{file.name}</strong>
-              <span>{bytes(file.size)} · {file.type.split('/')[1].toUpperCase()}</span>
+              <span>{bytes(file.size)} · {(file.type.split('/')[1] || file.name.split('.').pop() || 'FILE').toUpperCase()}</span>
               <button className="inline-action" onClick={() => picker.current?.click()}>Replace image</button>
             </div>
             <button className="round-icon-button" aria-label="Remove image" onClick={() => { setFile(null); setSourceUrl(''); clearResult(); setError(''); setNotice('') }}><X size={18} /></button>
@@ -515,7 +521,7 @@ export default function App() {
         <section className="surface result-surface">
           <div className="result-heading">
             <div><h2>Sticker preview</h2><p>Choose a format to inspect its output.</p></div>
-            <span className={\`result-status \${tgsPreviewUrl ? 'is-ready' : 'is-warning'}\`}>{tgsPreviewUrl ? 'TGS ready' : 'Static / vector'}</span>
+            <span className={`result-status ${tgsPreviewUrl ? 'is-ready' : 'is-warning'}`}>{tgsPreviewUrl ? 'TGS ready' : 'Static / vector'}</span>
           </div>
 
           <div className="preview-tabs" role="tablist" aria-label="Preview format">
