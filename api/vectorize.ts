@@ -100,6 +100,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const removeBackground = supplied.removeBackground !== false
     const failures: string[] = []
+    let fallbackSvg = ''
+    let fallbackProfile: typeof profiles[number] | null = null
+    let fallbackPaths = 0
     let selected: {
       svg: string
       sticker: ReturnType<typeof createTelegramTgs>
@@ -129,6 +132,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           throw new Error('The vectorizer did not return valid editable vector geometry.')
         }
 
+        // Preserve a high-quality SVG fallback if no vector profile can meet TGS limits.
+        if (!fallbackSvg) {
+          fallbackSvg = svg
+          fallbackProfile = profile
+          fallbackPaths = [...svg.matchAll(/<path\b/gi)].length
+        }
+
         const sticker = createTelegramTgs(svg, removeBackground)
         selected = { svg, sticker, profile }
         break
@@ -139,12 +149,37 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (!selected) {
-      const sizes = failures.map(message => Number(message.match(/(?:is|of)\s+(\d+)\s*KB/i)?.[1])).filter(Number.isFinite)
+      if (!fallbackSvg) {
+        return res.status(422).json({
+          error: failures[0] || 'The image could not be converted into editable vector artwork.',
+          attempts: failures,
+        })
+      }
+
+      const sizes = failures.map(message => Number(message.match(/(?:is|of)\\s+(\\d+)\\s*KB/i)?.[1])).filter(Number.isFinite)
       const smallest = sizes.length ? Math.min(...sizes) : null
-      const sizeHint = smallest === null ? '' : ' The smallest attempt was approximately ' + smallest + ' KB.'
-      return res.status(422).json({
-        error: 'This artwork is still too complex for Telegram’s 64 KB TGS limit after automatic vector optimization.' + sizeHint + ' Use WebP for a static image, or simplify the artwork and remove photographic texture or tiny details.',
-        attempts: failures,
+      const sizeHint = smallest === null ? '' : ' Smallest attempt: approximately ' + smallest + ' KB.'
+      return res.status(200).json({
+        svg: fallbackSvg,
+        tgs: null,
+        tgsBytes: 0,
+        paths: fallbackPaths,
+        simplification: null,
+        profile: fallbackProfile?.name || 'Detailed',
+        tgsAvailable: false,
+        tgsError: 'This artwork is too detailed for Telegram’s 64 KB TGS limit after automatic optimization.' + sizeHint,
+        tracing: fallbackProfile ? {
+          preset: 'poster',
+          mode: fallbackProfile.mode,
+          clustering: 'color-cluster',
+          maxColors: fallbackProfile.maxColors,
+          colorPrecision: fallbackProfile.colorPrecision,
+          filterSpeckle: fallbackProfile.filterSpeckle,
+          simplify: fallbackProfile.simplify,
+          pathPrecision: fallbackProfile.pathPrecision,
+          optimize: 2,
+        } : null,
+        transparentBackground: removeBackground,
       })
     }
 
@@ -159,6 +194,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       svg,
       tgs: sticker.buffer.toString('base64'),
       tgsBytes: sticker.buffer.byteLength,
+      tgsAvailable: true,
       paths: sticker.pathCount,
       simplification: sticker.tolerance,
       profile: profile.name,
