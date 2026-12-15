@@ -281,6 +281,7 @@ export default function App() {
     clearResult()
 
     const messages: string[] = []
+    let hasOutput = false
 
     // Make the static export independently of vector tracing. A detailed image
     // can still produce a useful source-faithful WebP when TGS exceeds 64 KB.
@@ -288,6 +289,7 @@ export default function App() {
       const webp = await renderWebp(file)
       setWebpBlob(webp.blob)
       setWebpHasTransparency(webp.hasTransparency)
+      hasOutput = true
       try {
         const webpLink = await uploadExport(webp.blob, baseName + '.webp', 'image/webp')
         setWebpUrl(webpLink)
@@ -312,6 +314,7 @@ export default function App() {
         setTgsError(result.error || 'TGS conversion was unavailable.')
       } else if (typeof result.svg === 'string' && result.svg.length) {
         setSvg(result.svg)
+        hasOutput = true
         setPathCount(result.paths || 0)
         setProfileName(result.profile || 'Detailed')
 
@@ -350,6 +353,7 @@ export default function App() {
       setTgsError(reason)
     }
 
+    if (!hasOutput && messages.length) setError(messages[0])
     setNotice(messages.filter(message => message.includes('download could not be hosted')).join(' '))
     setBusy(false)
   }
