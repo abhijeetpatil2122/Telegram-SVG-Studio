@@ -16,7 +16,7 @@ async function readBody(req: VercelRequest): Promise<Buffer> {
   for await (const chunk of req) {
     const part = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
     size += part.length
-    if (size > MAX_BYTES) throw new Error('The export exceeds the 1 MB limit.')
+    if (size > MAX_BYTES) throw new Error('The export exceeds the 4 MB limit.')
     chunks.push(part)
   }
   return Buffer.concat(chunks)
