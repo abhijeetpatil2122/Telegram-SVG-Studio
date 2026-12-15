@@ -14,7 +14,8 @@
     "lucide-react": "^0.468.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "@vercel/blob": "^2.0.0"
+    "@vercel/blob": "^2.0.0",
+    "@lottiefiles/lottie-player": "2.0.12"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^5.1.1",
