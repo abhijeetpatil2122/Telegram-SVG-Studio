@@ -85,9 +85,28 @@ async function renderWebp(file: File): Promise<{ blob: Blob; hasTransparency: bo
     const image = new Image()
     image.src = sourceUrl
     await image.decode()
-    const scale = Math.min(512 / image.naturalWidth, 512 / image.naturalHeight)
-    const width = Math.max(1, Math.round(image.naturalWidth * scale))
-    const height = Math.max(1, Math.round(image.naturalHeight * scale))
+
+    let sourceWidth = image.naturalWidth
+    let sourceHeight = image.naturalHeight
+    // SVG files without explicit width/height default to a 300×150 intrinsic
+    // size in browsers. Their viewBox is the real artwork ratio.
+    if (file.type === 'image/svg+xml') {
+      const source = await file.text()
+      const root = source.match(/<svg\b([^>]*)>/i)?.[1] || ''
+      const viewBox = root.match(/\bviewBox\s*=\s*["']([^"']+)["']/i)?.[1]?.trim().split(/[ ,]+/).map(Number)
+      const width = Number(root.match(/\bwidth\s*=\s*["']([\d.]+)/i)?.[1])
+      const height = Number(root.match(/\bheight\s*=\s*["']([\d.]+)/i)?.[1])
+      if (Number.isFinite(width) && width > 0) sourceWidth = width
+      if (Number.isFinite(height) && height > 0) sourceHeight = height
+      if (viewBox?.length === 4 && viewBox[2] > 0 && viewBox[3] > 0) {
+        if (!(Number.isFinite(width) && width > 0)) sourceWidth = viewBox[2]
+        if (!(Number.isFinite(height) && height > 0)) sourceHeight = viewBox[3]
+      }
+    }
+
+    const scale = Math.min(512 / sourceWidth, 512 / sourceHeight)
+    const width = Math.max(1, Math.round(sourceWidth * scale))
+    const height = Math.max(1, Math.round(sourceHeight * scale))
     const canvas = document.createElement('canvas')
     canvas.width = width
     canvas.height = height
@@ -98,8 +117,6 @@ async function renderWebp(file: File): Promise<{ blob: Blob; hasTransparency: bo
     context.imageSmoothingQuality = 'high'
     context.drawImage(image, 0, 0, width, height)
 
-    // Static WebP is a raster export, so use the original pixels rather than
-    // rasterizing the traced SVG (which can lose detail and appear soft).
     const pixels = context.getImageData(0, 0, width, height).data
     let hasTransparency = false
     for (let index = 3; index < pixels.length; index += 4) {
