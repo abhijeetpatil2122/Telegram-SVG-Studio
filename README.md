@@ -7,7 +7,7 @@ A Telegram Mini App that prepares three independent outputs from PNG, JPEG or su
 1. **Static WebP:** the browser renders the original source image to a maximum 512 px long edge, preserves alpha, and reduces quality only as needed to stay under 512 KB. The output is independent from vector tracing, so detailed art can still be exported as WebP when TGS is too large.
 2. **PNG → SVG:** PNGs are decoded as RGBA. For transparent PNGs, a transparent one-pixel frame is added around a copy of the pixels before tracing. This reliably activates VTracer's alpha-keying path, whose detection samples only five horizontal rows; the original pixel data is not painted over or thresholded. Opaque JPEGs and PNGs use the encoded-image VTracer path.
 3. **Raster → SVG:** VTracer 1.0.0 creates multicolour paths using the poster preset, stacked colour clustering, and progressively smaller profiles. The output keeps its original aspect ratio and viewBox.
-4. **SVG → TGS:** SVG files can also be uploaded directly. For safety and predictable output, this route accepts only self-contained \`<svg>\`, \`<g>\` and filled \`<path>\` elements with solid hexadecimal fills and supported path commands. It rejects scripts, external resources, embedded images, text, gradients, filters, transforms, strokes and other SVG features that the exporter cannot represent.
+4. **SVG → TGS:** SVG files can also be uploaded directly. For safety and predictable output, this route accepts only self-contained `<svg>`, `<g>` and filled `<path>` elements with solid hexadecimal fills and supported path commands. It rejects scripts, external resources, embedded images, text, gradients, filters, transforms, strokes and other SVG features that the exporter cannot represent.
 5. **TGS packaging:** SVG path geometry is converted to native Lottie shape paths. Group-level fill and fill-rule inheritance are preserved, adjacent paths are grouped only when their paint attributes match, and only a verified full-canvas background rectangle is removed.
 6. **Validation and preview:** the result is gzip-compressed and checked against Telegram's TGS constraints. The preview uses the exported TGS bytes. If a vector trace cannot fit under 64 KB, the app keeps the SVG and WebP exports available and explains why no TGS was made.
 
@@ -33,8 +33,8 @@ The interface follows Telegram theme parameters and safe-area insets, uses the n
 
 ## Development
 
-\`\`\`sh
+```sh
 npm install
 npm run typecheck
 npm run build
-\`\`\`
+```
