@@ -315,8 +315,8 @@ export default function App() {
   }
 
   async function choose(next: File) {
-    if (!['image/png', 'image/jpeg', 'image/svg+xml', 'application/xml', 'text/xml'].includes(next.type) &&
-        !/\\.(?:png|jpe?g|svg|xml)$/i.test(next.name)) {
+    const extensionAllowed = /\.(?:png|jpe?g|svg|xml)$/i.test(next.name)
+    if (!['image/png', 'image/jpeg', 'image/svg+xml', 'application/xml', 'text/xml'].includes(next.type) && !extensionAllowed) {
       setError('Choose a PNG, JPEG, SVG or SVG-based XML file.')
       return
     }
@@ -328,15 +328,24 @@ export default function App() {
       setError('Files are limited to 4 MB.')
       return
     }
-    setFile(next)
-    try {
-      const previewFile = isSvgDocument(next)
-        ? new Blob([await next.text()], { type: 'image/svg+xml' })
-        : next
-      setSourceUrl(URL.createObjectURL(previewFile))
-    } catch {
-      setSourceUrl(URL.createObjectURL(next))
+
+    let previewFile: Blob = next
+    if (isSvgDocument(next)) {
+      try {
+        const source = await next.text()
+        if (!/<svg\b/i.test(source) || /<!DOCTYPE|<!ENTITY/i.test(source)) {
+          setError('This XML file does not contain a supported SVG document.')
+          return
+        }
+        previewFile = new Blob([source], { type: 'image/svg+xml' })
+      } catch {
+        setError('The SVG/XML file could not be read.')
+        return
+      }
     }
+
+    setFile(next)
+    setSourceUrl(URL.createObjectURL(previewFile))
     clearResult()
     setError('')
     setNotice('')
