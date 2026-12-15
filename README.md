@@ -8,7 +8,7 @@ A Telegram Mini App that converts PNG/JPEG artwork into a static WebP export and
 - The TGS exporter maps supported SVG path geometry into native Lottie shape paths, including cubic/quadratic curves and elliptical arcs.
 - TGS JSON is marked as a TGS document, gzip-compressed, and checked against core Telegram sticker constraints before it is returned.
 - The UI previews the actual exported TGS file using the TGS player, not the intermediate SVG.
-- Static WebP is rendered from the original raster source to avoid compounding vectorization loss.
+- Static WebP is rendered from the same cleaned SVG geometry as TGS, so the static and animated-format previews use matching artwork and transparent background handling.
 
 ## Telegram formats
 
