@@ -1,22 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDownToLine, Check, ChevronDown, FileImage, LoaderCircle, RefreshCw, ShieldCheck, Sparkles, Upload, X } from 'lucide-react'
+import {
+  ArrowDownToLine, Check, FileCode2, FileImage, ImagePlus, Info,
+  LoaderCircle, RefreshCw, ShieldCheck, X
+} from 'lucide-react'
 
-type Options = {
-  preset: 'poster' | 'photo' | 'bw'
-  mode: 'spline' | 'polygon' | 'pixel'
-  clustering: 'watershed' | 'color-cluster'
-  watershedDetail: number
-  colorPrecision: number
-  maxColors: number
-  filterSpeckle: number
-  pathPrecision: number
-  removeBackground: boolean
-}
+// @ts-ignore The package ships the TGS player as a separate ESM bundle.
+import '@lottiefiles/lottie-player/dist/tgs-player.esm.js'
+
 type TelegramWebApp = {
   version?: string
   platform?: string
   colorScheme?: 'light' | 'dark'
   themeParams?: Record<string, string>
+  safeAreaInset?: { top?: number; right?: number; bottom?: number; left?: number }
+  contentSafeAreaInset?: { top?: number; right?: number; bottom?: number; left?: number }
   ready?: () => void
   expand?: () => void
   isVersionAtLeast?: (version: string) => boolean
@@ -30,17 +27,35 @@ type TelegramWebApp = {
 }
 declare global { interface Window { Telegram?: { WebApp?: TelegramWebApp } } }
 
-const defaults: Options = { preset: 'poster', mode: 'spline', clustering: 'watershed', watershedDetail: 176, colorPrecision: 8, maxColors: 64, filterSpeckle: 0, pathPrecision: 4, removeBackground: true }
-const bytes = (n: number) => n < 1024 ? n + ' B' : (n / 1024).toFixed(1) + ' KB'
 const themeVars: Record<string, string> = {
-  bg_color: '--tg-theme-bg-color', text_color: '--tg-theme-text-color', hint_color: '--tg-theme-hint-color',
-  link_color: '--tg-theme-link-color', button_color: '--tg-theme-button-color', button_text_color: '--tg-theme-button-text-color',
-  secondary_bg_color: '--tg-theme-secondary-bg-color', header_bg_color: '--tg-theme-header-bg-color',
-  bottom_bar_bg_color: '--tg-theme-bottom-bar-bg-color', accent_text_color: '--tg-theme-accent-text-color',
-  section_bg_color: '--tg-theme-section-bg-color', section_header_text_color: '--tg-theme-section-header-text-color',
-  section_separator_color: '--tg-theme-section-separator-color', subtitle_text_color: '--tg-theme-subtitle-text-color',
+  bg_color: '--tg-theme-bg-color',
+  text_color: '--tg-theme-text-color',
+  hint_color: '--tg-theme-hint-color',
+  link_color: '--tg-theme-link-color',
+  button_color: '--tg-theme-button-color',
+  button_text_color: '--tg-theme-button-text-color',
+  secondary_bg_color: '--tg-theme-secondary-bg-color',
+  header_bg_color: '--tg-theme-header-bg-color',
+  bottom_bar_bg_color: '--tg-theme-bottom-bar-bg-color',
+  accent_text_color: '--tg-theme-accent-text-color',
+  section_bg_color: '--tg-theme-section-bg-color',
+  section_header_text_color: '--tg-theme-section-header-text-color',
+  section_separator_color: '--tg-theme-section-separator-color',
+  subtitle_text_color: '--tg-theme-subtitle-text-color',
   destructive_text_color: '--tg-theme-destructive-text-color',
+  section_footnote_text_color: '--tg-theme-section-footnote-text-color',
+  card_bg_color: '--tg-theme-card-bg-color',
 }
+
+function setInsets(prefix: string, values?: TelegramWebApp['safeAreaInset']) {
+  if (!values) return
+  const root = document.documentElement
+  for (const side of ['top', 'right', 'bottom', 'left'] as const) {
+    const value = values[side]
+    if (typeof value === 'number') root.style.setProperty(`--tg-${prefix}-${side}`, `${value}px`)
+  }
+}
+
 function applyTelegramTheme(tg?: TelegramWebApp) {
   if (!tg) return
   const root = document.documentElement
@@ -50,29 +65,48 @@ function applyTelegramTheme(tg?: TelegramWebApp) {
   })
   root.dataset.telegramTheme = tg.colorScheme || 'dark'
   root.style.colorScheme = tg.colorScheme || 'dark'
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', tg.themeParams?.secondary_bg_color || '#191a20')
+  setInsets('safe-area-inset', tg.safeAreaInset)
+  setInsets('content-safe-area-inset', tg.contentSafeAreaInset)
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', tg.themeParams?.secondary_bg_color || tg.themeParams?.bg_color || '#18181b')
   tg.setHeaderColor?.('secondary_bg_color')
   tg.setBackgroundColor?.('secondary_bg_color')
   tg.setBottomBarColor?.('secondary_bg_color')
 }
 
-async function renderWebp(svg: string): Promise<Blob> {
-  const sourceUrl = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
+function fileBaseName(file: File) {
+  return (file.name.replace(/\.[^.]+$/, '') || 'telegram-sticker').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 60)
+}
+
+function bytes(value: number) {
+  return value < 1024 ? `${value} B` : `${(value / 1024).toFixed(1)} KB`
+}
+
+async function renderWebp(file: File): Promise<Blob> {
+  const sourceUrl = URL.createObjectURL(file)
   try {
     const image = new Image()
     image.src = sourceUrl
     await image.decode()
+    const scale = Math.min(512 / image.naturalWidth, 512 / image.naturalHeight)
+    const width = Math.max(1, Math.round(image.naturalWidth * scale))
+    const height = Math.max(1, Math.round(image.naturalHeight * scale))
     const canvas = document.createElement('canvas')
-    canvas.width = 512
-    canvas.height = 512
-    const context = canvas.getContext('2d')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d', { alpha: true })
     if (!context) throw new Error('WebP canvas is not available on this device.')
-    context.clearRect(0, 0, 512, 512)
-    context.drawImage(image, 0, 0, 512, 512)
-    const output = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('This browser could not encode a WebP sticker.')), 'image/webp', 0.92)
-    })
-    return output
+    context.clearRect(0, 0, width, height)
+    context.imageSmoothingEnabled = true
+    context.imageSmoothingQuality = 'high'
+    context.drawImage(image, 0, 0, width, height)
+
+    for (const quality of [0.96, 0.92, 0.88, 0.84]) {
+      const output = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('This browser could not encode WebP.')), 'image/webp', quality)
+      })
+      if (output.size <= 512 * 1024) return output
+    }
+    throw new Error('This image cannot fit Telegram’s 512 KB static-sticker limit without reducing quality further.')
   } finally {
     URL.revokeObjectURL(sourceUrl)
   }
@@ -89,25 +123,66 @@ async function uploadExport(blob: Blob, name: string, type: string): Promise<str
   return result.url as string
 }
 
+function TgsPreview({ src }: { src: string }) {
+  const mount = useRef<HTMLDivElement>(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    const host = mount.current
+    if (!host) return
+    setError('')
+    const player = document.createElement('tgs-player') as HTMLElement
+    player.setAttribute('src', src)
+    player.setAttribute('autoplay', '')
+    player.setAttribute('loop', '')
+    player.setAttribute('mode', 'normal')
+    player.setAttribute('strict', '')
+    player.style.display = 'block'
+    player.style.width = '100%'
+    player.style.height = '100%'
+    const onError = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail
+      setError(Array.isArray(detail) ? detail.join(' · ') : 'The TGS preview could not be rendered.')
+    }
+    player.addEventListener('error', onError)
+    host.replaceChildren(player)
+    return () => {
+      player.removeEventListener('error', onError)
+      host.replaceChildren()
+    }
+  }, [src])
+
+  return (
+    <div className="tgs-preview-wrap">
+      <div className="tgs-player-mount" ref={mount} />
+      {error && <div className="preview-warning">{error}</div>}
+    </div>
+  )
+}
+
 export default function App() {
   const picker = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
-  const [source, setSource] = useState('')
+  const [sourceUrl, setSourceUrl] = useState('')
   const [svg, setSvg] = useState('')
+  const [tgsBlob, setTgsBlob] = useState<Blob | null>(null)
+  const [webpBlob, setWebpBlob] = useState<Blob | null>(null)
   const [tgsUrl, setTgsUrl] = useState('')
-  const [svgDownloadUrl, setSvgDownloadUrl] = useState('')
   const [webpUrl, setWebpUrl] = useState('')
+  const [svgUrl, setSvgUrl] = useState('')
   const [tgsSize, setTgsSize] = useState(0)
   const [pathCount, setPathCount] = useState(0)
-  const [options, setOptions] = useState(defaults)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [drag, setDrag] = useState(false)
-  const [advanced, setAdvanced] = useState(false)
   const [notice, setNotice] = useState('')
+  const [dragging, setDragging] = useState(false)
+  const [previewMode, setPreviewMode] = useState<'tgs' | 'webp' | 'svg'>('tgs')
   const tg = window.Telegram?.WebApp
-  const svgUrl = useMemo(() => svg ? URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })) : '', [svg])
-  const change = <K extends keyof Options>(key: K, value: Options[K]) => setOptions(old => ({ ...old, [key]: value }))
+
+  const svgPreviewUrl = useMemo(() => svg ? URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })) : '', [svg])
+  const tgsPreviewUrl = useMemo(() => tgsBlob ? URL.createObjectURL(tgsBlob) : '', [tgsBlob])
+  const webpPreviewUrl = useMemo(() => webpBlob ? URL.createObjectURL(webpBlob) : '', [webpBlob])
+  const baseName = file ? fileBaseName(file) : 'telegram-sticker'
 
   useEffect(() => {
     applyTelegramTheme(tg)
@@ -115,68 +190,103 @@ export default function App() {
     tg?.expand?.()
     const update = () => applyTelegramTheme(tg)
     tg?.onEvent?.('themeChanged', update)
-    return () => tg?.offEvent?.('themeChanged', update)
+    tg?.onEvent?.('safeAreaChanged', update)
+    tg?.onEvent?.('contentSafeAreaChanged', update)
+    return () => {
+      tg?.offEvent?.('themeChanged', update)
+      tg?.offEvent?.('safeAreaChanged', update)
+      tg?.offEvent?.('contentSafeAreaChanged', update)
+    }
   }, [tg])
 
-  useEffect(() => () => { if (source) URL.revokeObjectURL(source) }, [source])
-  useEffect(() => () => { if (svgUrl) URL.revokeObjectURL(svgUrl) }, [svgUrl])
+  useEffect(() => () => { if (sourceUrl) URL.revokeObjectURL(sourceUrl) }, [sourceUrl])
+  useEffect(() => () => { if (svgPreviewUrl) URL.revokeObjectURL(svgPreviewUrl) }, [svgPreviewUrl])
+  useEffect(() => () => { if (tgsPreviewUrl) URL.revokeObjectURL(tgsPreviewUrl) }, [tgsPreviewUrl])
+  useEffect(() => () => { if (webpPreviewUrl) URL.revokeObjectURL(webpPreviewUrl) }, [webpPreviewUrl])
 
-  function choose(next: File) {
-    if (!['image/png', 'image/jpeg'].includes(next.type)) { setError('Please choose a PNG or JPEG image.'); return }
-    if (next.size > 4 * 1024 * 1024) { setError('Images are limited to 4 MB.'); return }
-    setFile(next)
-    setSource(URL.createObjectURL(next))
+  function clearResult() {
     setSvg('')
+    setTgsBlob(null)
+    setWebpBlob(null)
     setTgsUrl('')
-    setSvgDownloadUrl('')
     setWebpUrl('')
+    setSvgUrl('')
     setTgsSize(0)
     setPathCount(0)
+    setPreviewMode('tgs')
+  }
+
+  function choose(next: File) {
+    if (!['image/png', 'image/jpeg'].includes(next.type)) {
+      setError('Choose a PNG or JPEG image.')
+      return
+    }
+    if (next.size > 4 * 1024 * 1024) {
+      setError('Images are limited to 4 MB.')
+      return
+    }
+    setFile(next)
+    setSourceUrl(URL.createObjectURL(next))
+    clearResult()
     setError('')
     setNotice('')
   }
 
   async function convert() {
     if (!file) return
-    setBusy(true); setError(''); setNotice('')
-    setSvg(''); setTgsUrl(''); setSvgDownloadUrl(''); setWebpUrl('')
+    setBusy(true)
+    setError('')
+    setNotice('')
+    clearResult()
     try {
       const response = await fetch('/api/vectorize', {
         method: 'POST',
-        headers: { 'Content-Type': file.type, 'X-Trace-Options': JSON.stringify(options) },
+        headers: { 'Content-Type': file.type, 'X-Trace-Options': JSON.stringify({ removeBackground: false }) },
         body: file,
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Sticker conversion failed.')
+
+      const binary = Uint8Array.from(atob(result.tgs), char => char.charCodeAt(0))
+      const nextTgsBlob = new Blob([binary], { type: 'application/x-tgsticker' })
       setSvg(result.svg)
+      setTgsBlob(nextTgsBlob)
       setTgsSize(result.tgsBytes)
       setPathCount(result.paths)
-      const binary = Uint8Array.from(atob(result.tgs), char => char.charCodeAt(0))
-      const tgsBlob = new Blob([binary.buffer as ArrayBuffer], { type: 'application/x-tgsticker' })
-      const baseName = (file.name.replace(/\.[^.]+$/, '') || 'telegram-sticker').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 60)
-      const tgsLink = await uploadExport(tgsBlob, baseName + '.tgs', 'application/x-tgsticker')
+
+      const nextWebpBlob = await renderWebp(file)
+      setWebpBlob(nextWebpBlob)
+
+      const tgsLink = await uploadExport(nextTgsBlob, baseName + '.tgs', 'application/x-tgsticker')
       setTgsUrl(tgsLink)
-      let message = 'Telegram-ready TGS prepared.'
+
+      try {
+        const webpLink = await uploadExport(nextWebpBlob, baseName + '.webp', 'image/webp')
+        setWebpUrl(webpLink)
+      } catch {
+        setNotice('The previews are ready, but the WebP download could not be hosted.')
+      }
+
       try {
         const svgLink = await uploadExport(new Blob([result.svg], { type: 'image/svg+xml' }), baseName + '.svg', 'image/svg+xml')
-        setSvgDownloadUrl(svgLink)
-      } catch { message += ' The editable SVG source is too large to host.' }
-      try {
-        const webpBlob = await renderWebp(result.svg)
-        const webpLink = await uploadExport(webpBlob, baseName + '.webp', 'image/webp')
-        setWebpUrl(webpLink)
-      } catch { message += ' Static WebP export is unavailable in this browser.' }
-      setNotice(message + ' SVG is the editable source; use TGS or WebP for Telegram stickers.')
+        setSvgUrl(svgLink)
+      } catch {
+        setNotice('The previews are ready. The editable SVG source is too large to host.')
+      }
+      setPreviewMode('tgs')
+      if (!notice) setNotice('The TGS preview below is rendered from the exact exported .tgs file.')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to convert this image.')
-    } finally { setBusy(false) }
+    } finally {
+      setBusy(false)
+    }
   }
 
   function download(url: string, fileName: string) {
     if (!url) return
     if (tg?.downloadFile && (!tg.isVersionAtLeast || tg.isVersionAtLeast('8.0'))) {
       tg.downloadFile({ url, file_name: fileName }, accepted => {
-        setNotice(accepted ? fileName + ' download accepted by Telegram.' : 'Download cancelled.')
+        setNotice(accepted ? `${fileName} download accepted by Telegram.` : 'Download cancelled.')
       })
       return
     }
@@ -186,92 +296,122 @@ export default function App() {
 
   function reset() {
     const run = () => {
-      setSvg(''); setTgsUrl(''); setSvgDownloadUrl(''); setWebpUrl(''); setTgsSize(0); setPathCount(0)
-      setOptions(defaults); setError(''); setNotice('')
+      setFile(null)
+      setSourceUrl('')
+      clearResult()
+      setError('')
+      setNotice('')
     }
-    if (tg?.showPopup) tg.showPopup({
-      title: 'Start a new conversion?',
-      message: 'Your current sticker preview will be cleared.',
-      buttons: [{ id: 'cancel', text: 'Keep it' }, { id: 'reset', type: 'destructive', text: 'Start over' }],
-    }, id => { if (id === 'reset') run() })
-    else if (window.confirm('Clear the current sticker and start over?')) run()
+    if (tg?.showPopup) {
+      tg.showPopup({
+        title: 'Start a new sticker?',
+        message: 'Your current image and previews will be cleared.',
+        buttons: [{ id: 'cancel', text: 'Keep image' }, { id: 'reset', type: 'destructive', text: 'Start over' }],
+      }, id => { if (id === 'reset') run() })
+    } else if (window.confirm('Clear the current image and start over?')) run()
   }
 
-  const baseName = (file?.name.replace(/\.[^.]+$/, '') || 'telegram-sticker').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 60)
+  const hasResults = Boolean(svg && tgsPreviewUrl && webpPreviewUrl)
 
-  return <main className="shell">
-    <header className="topbar">
-      <a className="brand" href="#"><span className="brand-mark"><Sparkles size={19}/></span><span>Telegram <b>Sticker Studio</b></span></a>
-      <div className="top-meta"><i/> VECTOR WORKSPACE <span className="version">BETA</span></div>
-    </header>
-
-    <section className="intro">
-      <div className="eyebrow"><i/> BUILT AROUND TELEGRAM STICKER SPECS</div>
-      <h1>Artwork in.<br/><span>Sticker out.</span></h1>
-      <p>Turn PNG and JPEG artwork into a real vector TGS file.<br className="desktop-break"/> Export a Telegram-ready sticker, not an SVG renamed as TGS.</p>
-    </section>
-
-    <section className="workspace">
-      <div className="workspace-head">
-        <div><span className="step">01</span><div><h2>Your artwork</h2><p>Choose a PNG or JPEG image to trace.</p></div></div>
-        <span className="privacy"><ShieldCheck size={15}/> Processed on this app</span>
-      </div>
-      {!file ? (
-        <button className={'dropzone' + (drag ? ' dragging' : '')} onClick={() => picker.current?.click()}
-          onDragOver={e => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
-          onDrop={e => { e.preventDefault(); setDrag(false); const f = e.dataTransfer.files[0]; if (f) choose(f) }}>
-          <span className="upload-icon"><Upload size={25}/></span>
-          <strong>Choose your artwork</strong><span>or <u>browse files</u></span><small>PNG or JPG · Up to 4 MB</small>
-        </button>
-      ) : (
-        <div className="loaded-file">
-          <div className="source-preview"><img src={source} alt="Uploaded artwork"/></div>
-          <div className="file-details"><span className="file-type"><FileImage size={14}/> SOURCE IMAGE</span><strong>{file.name}</strong><span>{bytes(file.size)} · {file.type.split('/')[1].toUpperCase()}</span><button className="text-button" onClick={() => picker.current?.click()}>Replace image</button></div>
-          <button className="icon-button remove" aria-label="Remove image" onClick={() => { setFile(null); setSource(''); setSvg(''); setTgsUrl(''); setSvgDownloadUrl(''); setWebpUrl('') }}><X size={18}/></button>
+  return (
+    <main className="app-shell">
+      <header className="app-header">
+        <div className="app-brand">
+          <span className="brand-icon"><FileImage size={21} /></span>
+          <div><strong>Sticker Studio</strong><span>PNG · JPEG · TGS · WebP</span></div>
         </div>
+        <span className="header-pill"><ShieldCheck size={14} /> Private</span>
+      </header>
+
+      <section className="surface upload-surface">
+        <div className="section-title">
+          <div><h1>Create a sticker</h1><p>Choose an image. We’ll prepare Telegram formats automatically.</p></div>
+          <span className="section-index">01</span>
+        </div>
+
+        {!file ? (
+          <button
+            className={`upload-zone${dragging ? ' is-dragging' : ''}`}
+            onClick={() => picker.current?.click()}
+            onDragOver={event => { event.preventDefault(); setDragging(true) }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={event => { event.preventDefault(); setDragging(false); const next = event.dataTransfer.files[0]; if (next) choose(next) }}
+          >
+            <span className="upload-symbol"><ImagePlus size={25} /></span>
+            <strong>Choose image</strong>
+            <span>Tap to browse your files</span>
+            <small>PNG or JPG · Up to 4 MB</small>
+          </button>
+        ) : (
+          <div className="selected-file">
+            <div className="selected-thumb"><img src={sourceUrl} alt="Selected artwork" /></div>
+            <div className="selected-meta">
+              <strong>{file.name}</strong>
+              <span>{bytes(file.size)} · {file.type.split('/')[1].toUpperCase()}</span>
+              <button className="inline-action" onClick={() => picker.current?.click()}>Replace image</button>
+            </div>
+            <button className="round-icon-button" aria-label="Remove image" onClick={() => { setFile(null); setSourceUrl(''); clearResult(); setError(''); setNotice('') }}><X size={18} /></button>
+          </div>
+        )}
+
+        <input ref={picker} type="file" accept="image/png,image/jpeg" hidden onChange={event => { const next = event.target.files?.[0]; if (next) choose(next); event.currentTarget.value = '' }} />
+
+        <button className="primary-pill" disabled={!file || busy} onClick={convert}>
+          {busy ? <><LoaderCircle className="spin" size={19} /> Creating sticker…</> : <><ImagePlus size={19} /> Create sticker</>}
+        </button>
+        <p className="action-hint">Automatic illustration profile · No sliders or manual tracing setup</p>
+        {error && <div className="message error-message">{error}</div>}
+      </section>
+
+      {hasResults && (
+        <section className="surface result-surface">
+          <div className="section-title result-title">
+            <div><h2>Your exports</h2><p>The previews below show the generated files, not just the source trace.</p></div>
+            <span className="valid-pill"><Check size={14} /> TGS ready</span>
+          </div>
+
+          <div className="preview-tabs" role="tablist" aria-label="Sticker preview format">
+            <button className={previewMode === 'tgs' ? 'active' : ''} onClick={() => setPreviewMode('tgs')}>TGS</button>
+            <button className={previewMode === 'webp' ? 'active' : ''} onClick={() => setPreviewMode('webp')}>WebP</button>
+            <button className={previewMode === 'svg' ? 'active' : ''} onClick={() => setPreviewMode('svg')}>SVG source</button>
+          </div>
+
+          <div className="preview-stage">
+            {previewMode === 'tgs' && <TgsPreview src={tgsPreviewUrl} />}
+            {previewMode === 'webp' && <img className="image-preview" src={webpPreviewUrl} alt="Generated static WebP sticker" />}
+            {previewMode === 'svg' && <img className="image-preview" src={svgPreviewUrl} alt="Generated editable SVG vector source" />}
+          </div>
+          <div className="preview-caption">
+            {previewMode === 'tgs' && <><strong>Animated sticker · .tgs</strong><span>Rendered from the exact gzipped Lottie file that will be downloaded.</span></>}
+            {previewMode === 'webp' && <><strong>Static sticker · .webp</strong><span>Rendered directly from your original image to preserve its pixels and transparency.</span></>}
+            {previewMode === 'svg' && <><strong>Editable vector source · .svg</strong><span>For editing in vector software. Telegram sticker bots do not accept SVG uploads.</span></>}
+          </div>
+
+          <div className="export-stats">
+            <div><strong>{bytes(tgsSize)}</strong><span>TGS FILE</span></div>
+            <div><strong>{pathCount.toLocaleString()}</strong><span>VECTOR PATHS</span></div>
+            <div><strong>512 px</strong><span>LONGEST EDGE</span></div>
+          </div>
+
+          <div className="download-list">
+            <button className="download-pill primary-download" disabled={!tgsUrl} onClick={() => download(tgsUrl, baseName + '.tgs')}>
+              <span><FileImage size={19} /><span><strong>Download TGS</strong><small>Animated Telegram sticker</small></span></span><ArrowDownToLine size={19} />
+            </button>
+            <button className="download-pill" disabled={!webpUrl} onClick={() => download(webpUrl, baseName + '.webp')}>
+              <span><FileImage size={19} /><span><strong>Download WebP</strong><small>Static, source-faithful image</small></span></span><ArrowDownToLine size={19} />
+            </button>
+            <button className="download-pill" disabled={!svgUrl} onClick={() => download(svgUrl, baseName + '.svg')}>
+              <span><FileCode2 size={19} /><span><strong>Download SVG source</strong><small>Editable vector · not a sticker format</small></span></span><ArrowDownToLine size={19} />
+            </button>
+          </div>
+
+          <div className="info-note"><Info size={17} /><span>Use <b>TGS</b> for animated sticker upload, or <b>WebP</b> for a static sticker. SVG is only the editable source file.</span></div>
+          {notice && <p className="status-note">{notice}</p>}
+          <button className="reset-pill" onClick={reset}><RefreshCw size={16} /> Create another sticker</button>
+        </section>
       )}
-      <input ref={picker} type="file" accept="image/png,image/jpeg" hidden onChange={e => { const f = e.target.files?.[0]; if (f) choose(f); e.currentTarget.value = '' }}/>
-    </section>
 
-    <section className="workspace settings">
-      <div className="workspace-head"><div><span className="step">02</span><div><h2>Sticker settings</h2><p>Balance artwork detail with Telegram’s file limit.</p></div></div><span className="engine-tag">VTRACER</span></div>
-      <div className="setting-grid">
-        <label className="field"><span>Artwork type</span><select value={options.preset} onChange={e => change('preset', e.target.value as Options['preset'])}><option value="poster">Illustration / sticker</option><option value="photo">Photograph</option><option value="bw">Black & white</option></select></label>
-        <label className="field"><span>Curve style</span><select value={options.mode} onChange={e => change('mode', e.target.value as Options['mode'])}><option value="spline">Smooth curves</option><option value="polygon">Polygon edges</option><option value="pixel">Pixel accurate</option></select><small>Controls how traced boundaries are drawn.</small></label>
-        <label className="field"><span>Tracing method</span><select value={options.clustering} onChange={e => change('clustering', e.target.value as Options['clustering'])}><option value="watershed">Boundary-aware (recommended)</option><option value="color-cluster">Group similar colours</option></select><small>Boundary-aware tracing is better at keeping small separate regions.</small></label>
-      </div>
-      <div className="slider-row"><div><label>Colour detail</label><strong>{options.colorPrecision}/8</strong></div><input type="range" min="1" max="8" value={options.colorPrecision} onChange={e => change('colorPrecision', Number(e.target.value))}/><p>Higher precision keeps subtle colour differences, including small eye details.</p></div>
-      <div className="slider-row"><div><label>Maximum colours</label><strong>{options.maxColors}</strong></div><input type="range" min="4" max="64" step="4" value={options.maxColors} onChange={e => change('maxColors', Number(e.target.value))}/><p>More colours preserve separate shades, but increase the TGS file size.</p></div>
-      {options.clustering === 'watershed' && <div className="slider-row"><div><label>Region detail</label><strong>{options.watershedDetail}/255</strong></div><input type="range" min="32" max="255" step="1" value={options.watershedDetail} onChange={e => change('watershedDetail', Number(e.target.value))}/><p>Higher values split the artwork into finer colour regions. This can recover tiny features but creates more paths.</p></div>}
-      <label className="toggle-row"><input type="checkbox" checked={options.removeBackground} onChange={e => change('removeBackground', e.target.checked)}/><span><b>Remove solid background</b><small>Removes a full-canvas background shape and keeps the sticker transparent.</small></span></label>
-      <button className="advanced-toggle" onClick={() => setAdvanced(v => !v)}>{advanced ? 'Hide' : 'Show'} advanced controls <ChevronDown size={16} className={advanced ? 'rotated' : ''}/></button>
-      {advanced && <div className="advanced-grid">
-        <label className="field"><span>Speckle filter</span><input type="number" min="0" max="32" value={options.filterSpeckle} onChange={e => change('filterSpeckle', Math.max(0, Math.min(32, Number(e.target.value))))}/><small>Removes tiny isolated regions. Use 0 to protect small eyes, highlights and line details.</small></label>
-        <label className="field"><span>Path precision</span><input type="number" min="1" max="8" value={options.pathPrecision} onChange={e => change('pathPrecision', Math.max(1, Math.min(8, Number(e.target.value))))}/><small>Decimal precision used for SVG coordinates. Higher values preserve more geometry.</small></label>
-      </div>}
-      <button className="primary-button" disabled={!file || busy} onClick={convert}>{busy ? <><LoaderCircle className="spin" size={19}/> Building Telegram sticker…</> : <><Sparkles size={19}/> Create Telegram sticker</>}</button>
-      <p className="button-note">High-detail trace · 512 × 512 · 60 FPS · 3-second loop · 64 KB TGS limit</p>
-      {error && <div className="error-message">{error}</div>}
-    </section>
-
-    {svg && <section className="workspace result">
-      <div className="workspace-head"><div><span className="step done"><Check size={16}/></span><div><h2>Your sticker is ready</h2><p>Send the TGS file to Telegram. SVG is only the editable source.</p></div></div><span className="ready-tag">TGS READY</span></div>
-      <div className="compare-grid">
-        <div className="compare-panel"><div className="panel-label">ORIGINAL</div><div className="checker"><img src={source} alt="Original artwork"/></div></div>
-        <div className="compare-panel"><div className="panel-label">VECTOR PREVIEW</div><div className="checker"><img src={svgUrl} alt="Transparent vector artwork"/></div></div>
-      </div>
-      <div className="result-stats">
-        <div><strong>{pathCount.toLocaleString()}</strong><span>VECTOR SHAPES</span></div>
-        <div><strong>{bytes(tgsSize)}</strong><span>TGS FILE SIZE</span></div>
-        <div><strong>512²</strong><span>STICKER CANVAS</span></div>
-      </div>
-      <button className="download-button" disabled={!tgsUrl} onClick={() => download(tgsUrl, baseName + '.tgs')}><ArrowDownToLine size={20}/> Download animated TGS</button>
-      <button className="secondary-download" disabled={!webpUrl} onClick={() => download(webpUrl, baseName + '.webp')}><ArrowDownToLine size={18}/> Download static WebP sticker</button>
-      <button className="secondary-download source-download" disabled={!svgDownloadUrl} onClick={() => download(svgDownloadUrl, baseName + '.svg')}><ArrowDownToLine size={17}/> Download editable SVG source</button>
-      {notice && <p className="button-note download-note">{notice}</p>}
-      <button className="reset-button" onClick={reset}><RefreshCw size={15}/> Start another conversion</button>
-    </section>}
-
-    <footer><span>TELEGRAM STICKER STUDIO</span><span>Real vector shapes · Native TGS export</span></footer>
-  </main>
+      <footer className="app-footer"><span>Sticker Studio</span><span>Telegram Mini App</span></footer>
+    </main>
+  )
 }
