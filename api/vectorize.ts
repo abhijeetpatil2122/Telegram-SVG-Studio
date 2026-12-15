@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node'
 import * as vtracer from '@visioncortex/vtracer'
 import { PNG } from 'pngjs'
 import { FlatSVG } from '@amandaghassaei/flat-svg'
+import { colord } from 'colord'
 import { createTelegramTgs, isFullCanvasSvgPath } from './lib/sticker.js'
 
 export const config = { api: { bodyParser: false } }
@@ -183,7 +184,7 @@ function normalizeImportedSvg(source: string, removeBackground: boolean): string
   catch (error) { throw new Error(error instanceof Error ? error.message : 'The SVG/XML document could not be parsed.') }
 
   if (flat.unsupportedElements.length) {
-    const tags = [...new Set(flat.unsupportedElements.map(item => item.tagName))]
+    const tags = [...new Set(flat.unsupportedElements.map(item => item.tagName || 'unknown'))]
     throw new Error('This SVG uses unsupported elements (' + tags.join(', ') + '). Convert text to paths and remove embedded images or references first.')
   }
   if (flat.containsClipPaths || flat.paths.some(path => {
@@ -205,21 +206,24 @@ function normalizeImportedSvg(source: string, removeBackground: boolean): string
   for (const path of flat.paths) {
     const props = path.properties as Record<string, unknown>
     if (props.display === 'none' || props.visibility === 'hidden') continue
-    const fill = String(props.fill ?? '#000000').trim()
+    const rawFill = String(props.fill ?? '#000000').trim()
     const stroke = String(props.stroke ?? 'none').trim()
     const opacity = Number(props.opacity ?? 1)
-    const fillOpacity = Number(props.fillOpacity ?? 1)
-    const strokeOpacity = Number(props.strokeOpacity ?? 1)
+    const fillOpacity = Number(props['fill-opacity'] ?? 1)
+    const strokeOpacity = Number(props['stroke-opacity'] ?? 1)
     if (stroke !== 'none' && strokeOpacity > 0) {
       throw new Error('This SVG contains strokes. Convert strokes to filled outlines before TGS export; stroke expansion is not yet supported.')
     }
     if (opacity < 0.999 || fillOpacity < 0.999) {
       throw new Error('This SVG uses partial opacity. Convert it to opaque, solid fills before TGS export.')
     }
-    if (fill === 'none') continue
-    if (!/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(fill)) {
-      throw new Error('SVG/XML to TGS currently supports solid hexadecimal fills only. Convert named colours, gradients or CSS paints to hex fills first.')
+    if (rawFill === 'none') continue
+    const colorInput = rawFill.toLowerCase() === 'currentcolor' ? String(props.color ?? '#000000') : rawFill
+    const parsedColor = colord(colorInput)
+    if (!parsedColor.isValid() || parsedColor.alpha() < 0.999) {
+      throw new Error('SVG/XML to TGS currently requires opaque, solid fills. Convert gradients, transparency or unsupported CSS paint to flat colours first.')
     }
+    const fill = parsedColor.toHex()
     const d = String(props.d || '')
     if (!d) continue
     paths.push('<path d="' + d.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '" fill="' + fill + '"/>')
