@@ -1,50 +1,40 @@
-# Telegram SVG Studio
+# Telegram Sticker Studio
 
-A focused PNG/JPEG-to-real-SVG workspace for Telegram sticker creators.
+A Telegram Mini App that converts PNG/JPEG artwork into a static WebP export and a motionless TGS vector sticker.
 
-## Current scope
+## Conversion pipeline
 
-- Upload PNG or JPEG artwork.
-- Trace it into actual SVG vector paths with VTracer (no embedded bitmap).
-- Tune colour detail, curve fitting, speckle filtering and path precision.
-- Compare the source and vector output.
-- Download the SVG and inspect its path structure.
+- VTracer 1.0.0-alpha.4 traces the raster source into SVG paths.
+- The TGS exporter maps supported SVG path geometry into native Lottie shape paths, including cubic/quadratic curves and elliptical arcs.
+- TGS JSON is marked as a TGS document, gzip-compressed, and checked against core Telegram sticker constraints before it is returned.
+- The UI previews the actual exported TGS file using the TGS player, not the intermediate SVG.
+- Static WebP is rendered from the original raster source to avoid compounding vectorization loss.
 
-The SVG is a vector reconstruction, not a mathematically lossless conversion: raster pixels do not contain vector geometry. Fidelity controls balance visual similarity and output complexity.
+## Telegram formats
 
-## Stack
+- **TGS** — animated sticker container (our export is motionless); gzipped Lottie JSON, 512×512, 60 FPS, up to 3 seconds, under 64 KB.
+- **WebP** — static sticker image. Telegram's sticker import documentation requires a transparent layer, a maximum file size of 512 KB, and one side at 512 px.
+- **SVG** — editable vector source only. Telegram sticker import does not accept SVG.
 
-- React 19 + TypeScript + Vite 8
-- VTracer WebAssembly engine (@visioncortex/vtracer)
-- Vercel Node.js Function for conversion
+An input PNG/JPEG without transparency remains opaque in the source-faithful WebP export. The app does not automatically erase an opaque background because naïve background removal can delete dark outlines and facial details.
+
+## Bodymovin-TG
+
+Telegram's `bodymovin-extension` is an After Effects extension for authoring and exporting TGS animations. It is not a PNG/JPEG vectorization library and cannot be used as a serverless raster-to-sticker converter directly. Our static artwork exporter instead generates a constrained Lottie shape document and validates it before packaging.
+
+## Mini App
+
+- Uses Telegram theme parameters and safe-area insets.
+- Uses mobile-first, separate rounded surfaces and pill actions.
+- Includes separate TGS, WebP and SVG preview modes.
+- TGS preview is generated from the same bytes offered for download.
 
 ## Development
 
-Run npm install, then npm run dev.
+```sh
+npm install
+npm run typecheck
+npm run build
+```
 
-## Deploy
-
-Vercel serves the Vite app as static output and the api/vectorize.ts Node.js function handles conversion. No API keys or external services are required.
-
-
-## High-detail tracing and Telegram output
-
-The app uses the latest published Node/WASM package, `@visioncortex/vtracer` 1.0.0-alpha.4. The default illustration profile uses boundary-aware watershed segmentation, stacked regions, zero speckle filtering, maximum colour budget, and smooth curves to protect small marks.
-
-The TGS exporter keeps cubic and quadratic SVG curves as native Lottie Bézier handles, supports SVG elliptical arcs, preserves path draw order, and does not silently increase polygon simplification to squeeze artwork under Telegram's size limit. If a detailed result exceeds Telegram's 64 KB TGS limit, conversion reports that limit rather than silently deleting detail.
-
-### Settings
-
-- **Artwork type:** Poster is for flat illustrations and sticker art; Photo is for photographs; Black & white is for monochrome artwork.
-- **Curve style:** Smooth curves fit rounded edges; Polygon uses angular segments; Pixel follows raster boundaries more literally.
-- **Tracing method:** Boundary-aware (watershed) separates regions along image boundaries; colour grouping merges similar colours into broader regions.
-- **Region detail:** Higher values preserve smaller colour regions but increase geometry and output size.
-- **Colour detail:** Higher precision distinguishes closer shades.
-- **Maximum colours:** The palette budget. Higher values preserve more distinct fills but can increase TGS size.
-- **Speckle filter:** Removes tiny isolated regions. Set to 0 when small eyes, highlights, or thin marks matter.
-- **Path precision:** Decimal precision in traced SVG coordinates. Higher values retain more coordinate detail.
-- **Remove solid background:** Removes a detected full-canvas background region. It cannot reliably separate a foreground outline that is physically merged with the same background colour.
-
-### Telegram format note
-
-SVG is an editable vector source, not a Telegram sticker upload format. Telegram sticker uploads use static PNG/WEBP, animated TGS, or VP9 WEBM video. Sending an SVG directly to a Telegram sticker bot that expects one of those formats will be rejected; convert it to TGS or WebP first.
+The Vercel Node.js function at `api/vectorize.ts` performs raster tracing and TGS generation; `api/export.ts` hosts downloadable files.
