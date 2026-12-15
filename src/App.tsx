@@ -4,9 +4,6 @@ import {
   LoaderCircle, RefreshCw, ShieldCheck, X
 } from 'lucide-react'
 
-// @ts-ignore The package ships the TGS player as a separate ESM bundle.
-import '@lottiefiles/lottie-player/dist/tgs-player.esm.js'
-
 type TelegramWebApp = {
   version?: string
   platform?: string
@@ -130,11 +127,22 @@ async function uploadExport(blob: Blob, name: string, type: string): Promise<str
 
 function TgsPreview({ src }: { src: string }) {
   const mount = useRef<HTMLDivElement>(null)
+  const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
+    let active = true
+    // Load the heavy Lottie renderer only when the user opens a TGS preview.
+    // @ts-ignore The package exposes its TGS web component through this ESM file.
+    import('@lottiefiles/lottie-player/dist/tgs-player.esm.js')
+      .then(() => { if (active) setReady(true) })
+      .catch(() => { if (active) setError('The TGS preview renderer could not be loaded.') })
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
     const host = mount.current
-    if (!host) return
+    if (!host || !ready || !src) return
     setError('')
     const player = document.createElement('tgs-player') as HTMLElement
     player.setAttribute('src', src)
@@ -147,7 +155,7 @@ function TgsPreview({ src }: { src: string }) {
     player.style.height = '100%'
     const onError = (event: Event) => {
       const detail = (event as CustomEvent<unknown>).detail
-      setError(Array.isArray(detail) ? detail.join(' · ') : 'The TGS preview could not be rendered.')
+      setError(Array.isArray(detail) && detail.length ? detail.join(' · ') : 'The TGS preview could not be rendered.')
     }
     player.addEventListener('error', onError)
     host.replaceChildren(player)
@@ -155,11 +163,12 @@ function TgsPreview({ src }: { src: string }) {
       player.removeEventListener('error', onError)
       host.replaceChildren()
     }
-  }, [src])
+  }, [src, ready])
 
   return (
     <div className="tgs-preview-wrap">
       <div className="tgs-player-mount" ref={mount} />
+      {!ready && !error && <div className="preview-loading">Loading TGS preview…</div>}
       {error && <div className="preview-warning">{error}</div>}
     </div>
   )
@@ -396,7 +405,7 @@ export default function App() {
             {previewMode === 'svg' && <img className="image-preview" src={svgPreviewUrl} alt="Generated editable SVG vector source" />}
           </div>
           <div className="preview-caption">
-            {previewMode === 'tgs' && <><strong>Animated sticker · .tgs</strong><span>Rendered from the exact gzipped Lottie file that will be downloaded.</span></>}
+            {previewMode === 'tgs' && <><strong>Animated sticker · .tgs</strong><span>Rendered from the exact .tgs bytes offered for download. Telegram uses its own renderer, so minor differences are possible.</span></>}
             {previewMode === 'webp' && <><strong>Static image · .webp</strong><span>Rendered directly from your original pixels. Existing transparency is preserved, but an opaque background is not removed automatically.</span></>}
             {previewMode === 'svg' && <><strong>Editable vector source · .svg</strong><span>For editing in vector software. Telegram sticker bots do not accept SVG uploads.</span></>}
           </div>
