@@ -1,8 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import * as vtracer from '@visioncortex/vtracer'
 import { PNG } from 'pngjs'
-import { FlatSVG } from '@amandaghassaei/flat-svg'
-import { colord } from 'colord'
+import { parse as parseSvg } from 'svg-parser'
+import svgpath from 'svgpath'
 import { createTelegramTgs, isFullCanvasSvgPath } from './lib/sticker.js'
 
 export const config = { api: { bodyParser: false } }
@@ -185,67 +185,236 @@ function protectedEmojiPalette(rgba: Buffer, width: number, height: number): str
   return [...chosen.values()].map(hexColor)
 }
 
+type SvgNode = {
+  type: string
+  tagName?: string
+  properties?: Record<string, unknown>
+  children?: SvgNode[]
+  value?: string
+}
+
+type SvgStyle = {
+  fill: string
+  fillRule: 'nonzero' | 'evenodd'
+  stroke: string
+  strokeWidth: number
+  opacity: number
+  fillOpacity: number
+  strokeOpacity: number
+  color: string
+  display: string
+  visibility: string
+}
+
+function parseSvgNumber(value: unknown, fallback = 0): number {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : fallback
+  const parsed = Number.parseFloat(String(value ?? ''))
+  return Number.isFinite(parsed) ? parsed : fallback
+}
+
+function parseSvgOpacity(value: string | number | undefined, fallback = 1): number {
+  if (value === undefined) return fallback
+  const text = String(value).trim()
+  const number = Number.parseFloat(text)
+  if (!Number.isFinite(number)) return fallback
+  return Math.max(0, Math.min(1, text.endsWith('%') ? number / 100 : number))
+}
+
+function svgStyle(properties: Record<string, unknown>, inherited: SvgStyle): SvgStyle {
+  const result = { ...inherited }
+  const style = typeof properties.style === 'string' ? properties.style : ''
+  const declarations: Record<string, string> = {}
+  for (const part of style.split(';')) {
+    const split = part.indexOf(':')
+    if (split > 0) declarations[part.slice(0, split).trim().toLowerCase()] = part.slice(split + 1).trim()
+  }
+  const get = (key: string) => {
+    const direct = properties[key]
+    return direct === undefined ? declarations[key] : String(direct)
+  }
+  const fill = get('fill')
+  const fillRule = get('fill-rule')
+  const stroke = get('stroke')
+  const strokeWidth = get('stroke-width')
+  const opacity = get('opacity')
+  const fillOpacity = get('fill-opacity')
+  const strokeOpacity = get('stroke-opacity')
+  const color = get('color')
+  const display = get('display')
+  const visibility = get('visibility')
+  if (fill !== undefined) result.fill = String(fill)
+  if (fillRule !== undefined) result.fillRule = String(fillRule).toLowerCase() === 'evenodd' ? 'evenodd' : 'nonzero'
+  if (stroke !== undefined) result.stroke = String(stroke)
+  if (strokeWidth !== undefined) result.strokeWidth = parseSvgNumber(strokeWidth, result.strokeWidth)
+  if (opacity !== undefined) result.opacity = parseSvgOpacity(opacity, result.opacity)
+  if (fillOpacity !== undefined) result.fillOpacity = parseSvgOpacity(fillOpacity, result.fillOpacity)
+  if (strokeOpacity !== undefined) result.strokeOpacity = parseSvgOpacity(strokeOpacity, result.strokeOpacity)
+  if (color !== undefined) result.color = String(color)
+  if (display !== undefined) result.display = String(display)
+  if (visibility !== undefined) result.visibility = String(visibility)
+  return result
+}
+
+const SVG_NAMED_COLORS: Record<string, string> = {
+  black:'#000000', white:'#ffffff', red:'#ff0000', green:'#008000', blue:'#0000ff',
+  yellow:'#ffff00', orange:'#ffa500', gold:'#ffd700', tomato:'#ff6347', pink:'#ffc0cb',
+  purple:'#800080', violet:'#ee82ee', magenta:'#ff00ff', cyan:'#00ffff', aqua:'#00ffff',
+  lime:'#00ff00', navy:'#000080', teal:'#008080', olive:'#808000', maroon:'#800000',
+  gray:'#808080', grey:'#808080', silver:'#c0c0c0', coral:'#ff7f50', brown:'#a52a2a',
+  crimson:'#dc143c', indigo:'#4b0082', khaki:'#f0e68c', beige:'#f5f5dc',
+}
+
+function normalizeSvgPaint(value: string, currentColor: string): string | null {
+  const normalized = value.trim().toLowerCase()
+  if (normalized === 'none' || normalized === 'transparent') return null
+  if (normalized === 'currentcolor') return normalizeSvgPaint(currentColor, '#000000')
+  if (/^#[0-9a-f]{6}$/i.test(normalized)) return normalized
+  if (/^#[0-9a-f]{3}$/i.test(normalized)) return '#' + normalized.slice(1).split('').map(part => part + part).join('')
+  const rgb = normalized.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/)
+  if (rgb) {
+    if (rgb[4] !== undefined && Number(rgb[4]) < 0.999) throw new Error('SVG/XML uses transparent paint. Convert it to opaque solid fills first.')
+    const parts = [rgb[1], rgb[2], rgb[3]].map(part => Math.max(0, Math.min(255, Math.round(Number(part)))))
+    return '#' + parts.map(part => part.toString(16).padStart(2, '0')).join('')
+  }
+  const named = SVG_NAMED_COLORS[normalized]
+  if (named) return named
+  throw new Error('SVG/XML to TGS supports hexadecimal, RGB and common named solid colours. Unsupported colour: ' + value + '.')
+}
+
+function svgShapePath(node: SvgNode): string {
+  const p = node.properties || {}
+  const n = (key: string) => parseSvgNumber(p[key])
+  switch (node.tagName) {
+    case 'path': return String(p.d || '')
+    case 'circle': {
+      const cx = n('cx'), cy = n('cy'), r = n('r')
+      if (r <= 0) return ''
+      return 'M ' + (cx + r) + ' ' + cy + ' A ' + r + ' ' + r + ' 0 1 0 ' + (cx - r) + ' ' + cy +
+        ' A ' + r + ' ' + r + ' 0 1 0 ' + (cx + r) + ' ' + cy + ' Z'
+    }
+    case 'ellipse': {
+      const cx = n('cx'), cy = n('cy'), rx = n('rx'), ry = n('ry')
+      if (rx <= 0 || ry <= 0) return ''
+      return 'M ' + (cx + rx) + ' ' + cy + ' A ' + rx + ' ' + ry + ' 0 1 0 ' + (cx - rx) + ' ' + cy +
+        ' A ' + rx + ' ' + ry + ' 0 1 0 ' + (cx + rx) + ' ' + cy + ' Z'
+    }
+    case 'rect': {
+      const x = n('x'), y = n('y'), width = n('width'), height = n('height')
+      if (width <= 0 || height <= 0) return ''
+      const rx = Math.min(width / 2, Math.max(0, n('rx', n('ry'))))
+      const ry = Math.min(height / 2, Math.max(0, n('ry', rx)))
+      if (!rx || !ry) return 'M ' + x + ' ' + y + ' H ' + (x + width) + ' V ' + (y + height) + ' H ' + x + ' Z'
+      return 'M ' + (x + rx) + ' ' + y + ' H ' + (x + width - rx) + ' A ' + rx + ' ' + ry + ' 0 0 1 ' + (x + width) + ' ' + (y + ry) +
+        ' V ' + (y + height - ry) + ' A ' + rx + ' ' + ry + ' 0 0 1 ' + (x + width - rx) + ' ' + (y + height) +
+        ' H ' + (x + rx) + ' A ' + rx + ' ' + ry + ' 0 0 1 ' + x + ' ' + (y + height - ry) +
+        ' V ' + (y + ry) + ' A ' + rx + ' ' + ry + ' 0 0 1 ' + (x + rx) + ' ' + y + ' Z'
+    }
+    case 'polygon':
+    case 'polyline': {
+      const points = String(p.points || '').trim().split(/[\s,]+/).filter(Boolean).map(Number)
+      if (points.length < 6 || points.length % 2) return ''
+      let d = 'M ' + points[0] + ' ' + points[1]
+      for (let i = 2; i < points.length; i += 2) d += ' L ' + points[i] + ' ' + points[i + 1]
+      return d + ' Z'
+    }
+    case 'line':
+      throw new Error('SVG/XML contains a line element. The TGS exporter currently supports filled geometry, not strokes; convert the line to an outlined path.')
+    default: return ''
+  }
+}
+
 function normalizeImportedSvg(source: string, removeBackground: boolean): string {
-  const svg = source.replace(/^\uFEFF/, '').trim().replace(/^<\?xml[^?]*\?>\s*/i, '')
-  if (!/<svg\b/i.test(svg) || /<!DOCTYPE|<!ENTITY|<\?xml-stylesheet/i.test(svg)) {
+  const xml = source.replace(/^\uFEFF/, '').trim()
+  if (!xml || /<!DOCTYPE|<!ENTITY|<\?xml-stylesheet/i.test(xml)) {
     throw new Error('Choose a valid, self-contained SVG/XML document.')
   }
 
-  let flat: FlatSVG
-  try { flat = new FlatSVG(svg, { preserveArcs: false }) }
+  let tree: { children?: SvgNode[] }
+  try { tree = parseSvg(xml) as { children?: SvgNode[] } }
   catch (error) { throw new Error(error instanceof Error ? error.message : 'The SVG/XML document could not be parsed.') }
 
-  if (flat.unsupportedElements.length) {
-    const tags = [...new Set(flat.unsupportedElements.map(item => item.tagName || 'unknown'))]
-    throw new Error('This SVG uses unsupported elements (' + tags.join(', ') + '). Convert text to paths and remove embedded images or references first.')
+  const root = tree.children?.filter(node => node.type === 'element')
+  if (!root || root.length !== 1 || root[0].tagName !== 'svg') {
+    throw new Error('XML input must contain exactly one SVG root element.')
   }
-  if (flat.containsClipPaths || flat.paths.some(path => {
-    const element = flat.elements[path.sourceElementIndex]
-    return Boolean(element?.clipPaths?.length || element?.masks?.length || element?.filters?.length)
-  })) {
-    throw new Error('This SVG uses clip paths, masks or filters that cannot be represented by the current Telegram TGS exporter.')
-  }
-  if (flat.defs.some(def => ['linearGradient', 'radialGradient', 'pattern', 'clipPath', 'mask', 'filter'].includes(def.tagName))) {
-    throw new Error('This SVG uses gradients, patterns or effects. Convert those paints to solid fills before TGS export.')
-  }
-
-  const [minX, minY, width, height] = flat.viewBox
+  const svgRoot = root[0]
+  const rootProps = svgRoot.properties || {}
+  const viewBoxParts = String(rootProps.viewBox || '').trim().split(/[\s,]+/).map(Number)
+  const viewBox = viewBoxParts.length === 4 && viewBoxParts.every(Number.isFinite)
+    ? viewBoxParts as [number, number, number, number]
+    : [0, 0, parseSvgNumber(rootProps.width, 512), parseSvgNumber(rootProps.height, 512)] as [number, number, number, number]
+  const [minX, minY, width, height] = viewBox
   if (![minX, minY, width, height].every(Number.isFinite) || width <= 0 || height <= 0) {
-    throw new Error('The SVG/XML viewBox is invalid.')
+    throw new Error('The SVG/XML viewBox or root dimensions are invalid.')
   }
 
-  const paths: string[] = []
-  for (const path of flat.paths) {
-    const props = path.properties as Record<string, unknown>
-    if (props.display === 'none' || props.visibility === 'hidden') continue
-    const rawFill = String(props.fill ?? '#000000').trim()
-    const stroke = String(props.stroke ?? 'none').trim()
-    const opacity = Number(props.opacity ?? 1)
-    const fillOpacity = Number(props['fill-opacity'] ?? 1)
-    const strokeOpacity = Number(props['stroke-opacity'] ?? 1)
-    if (stroke !== 'none' && strokeOpacity > 0) {
-      throw new Error('This SVG contains strokes. Convert strokes to filled outlines before TGS export; stroke expansion is not yet supported.')
-    }
-    if (opacity < 0.999 || fillOpacity < 0.999) {
-      throw new Error('This SVG uses partial opacity. Convert it to opaque, solid fills before TGS export.')
-    }
-    if (rawFill === 'none') continue
-    const colorInput = rawFill.toLowerCase() === 'currentcolor' ? String(props.color ?? '#000000') : rawFill
-    const parsedColor = colord(colorInput)
-    if (!parsedColor.isValid() || parsedColor.alpha() < 0.999) {
-      throw new Error('SVG/XML to TGS currently requires opaque, solid fills. Convert gradients, transparency or unsupported CSS paint to flat colours first.')
-    }
-    const fill = parsedColor.toHex()
-    const d = String(props.d || '')
-    if (!d) continue
-    paths.push('<path d="' + d.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '" fill="' + fill + '"/>')
+  const defaultStyle: SvgStyle = {
+    fill: '#000000', fillRule: 'nonzero', stroke: 'none', strokeWidth: 1,
+    opacity: 1, fillOpacity: 1, strokeOpacity: 1, color: '#000000',
+    display: 'inline', visibility: 'visible',
   }
-  if (!paths.length) throw new Error('The SVG/XML document contains no supported solid-filled vector paths.')
+  const output: string[] = []
+  let geometryCount = 0
+  const walk = (node: SvgNode, inheritedStyle: SvgStyle, transforms: string[]) => {
+    if (node.type !== 'element' || !node.tagName) return
+    const name = node.tagName
+    if (['title', 'desc', 'metadata'].includes(name)) return
+    if (['defs', 'style', 'script', 'image', 'text', 'use', 'foreignObject', 'symbol', 'clipPath', 'mask', 'filter', 'linearGradient', 'radialGradient', 'pattern'].includes(name)) {
+      throw new Error('SVG/XML contains unsupported element <' + name + '>. Convert text to paths and remove images, filters, gradients, masks and clipping effects first.')
+    }
+    if (!['svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'polygon', 'polyline', 'line'].includes(name)) {
+      throw new Error('SVG/XML contains unsupported element <' + name + '>.')
+    }
 
+    const props = node.properties || {}
+    for (const key of Object.keys(props)) {
+      if (/^on/i.test(key) || ['href', 'xlink:href'].includes(key.toLowerCase())) {
+        throw new Error('SVG/XML external references and event attributes are not supported.')
+      }
+    }
+    const style = svgStyle(props, inheritedStyle)
+    if (style.display === 'none' || style.visibility === 'hidden') return
+    if (style.opacity < 0.999 || style.fillOpacity < 0.999) {
+      throw new Error('SVG/XML uses partial opacity. Convert it to opaque, solid fills before TGS export.')
+    }
+    if (style.stroke !== 'none' && style.strokeOpacity > 0 && style.strokeWidth > 0) {
+      throw new Error('SVG/XML contains strokes. Convert strokes to filled outlines before TGS export.')
+    }
+
+    const nextTransforms = [...transforms]
+    if (typeof props.transform === 'string') nextTransforms.push(props.transform)
+    if (name === 'svg' || name === 'g') {
+      for (const child of node.children || []) walk(child, style, nextTransforms)
+      return
+    }
+
+    let d = svgShapePath(node)
+    if (!d) return
+    try {
+      const path = svgpath(d)
+      if (nextTransforms.length) path.transform(nextTransforms.join(' '))
+      d = path.round(2).toString()
+    } catch (error) {
+      throw new Error('SVG/XML path or transform could not be converted: ' + (error instanceof Error ? error.message : 'unsupported geometry'))
+    }
+    const color = normalizeSvgPaint(style.fill, style.color)
+    if (!color) return
+    const fillRule = style.fillRule === 'evenodd' ? 'evenodd' : 'nonzero'
+    output.push('<path d="' + d.replace(/&/g, '&amp;').replace(/"/g, '&quot;') +
+      '" fill="' + color + '" fill-rule="' + fillRule + '"/>')
+    geometryCount++
+    if (geometryCount > 5000) throw new Error('SVG/XML contains too many vector shapes for a Telegram sticker (maximum 5,000 source shapes).')
+  }
+
+  // Root children are traversed in source paint order. Every ancestor transform
+  // and inherited paint style is applied before a leaf becomes a standalone path.
+  walk(svgRoot, defaultStyle, [])
+  if (!output.length) throw new Error('The SVG/XML document contains no supported solid-filled vector geometry.')
   const svgOut = '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="' +
-    [minX, minY, width, height].join(' ') + '">' + paths.join('') + '</svg>'
+    [minX, minY, width, height].join(' ') + '">' + output.join('') + '</svg>'
   return normalizeSvg(svgOut, removeBackground)
 }
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST to submit an image.' })
