@@ -49,19 +49,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (typeof raw === 'string') {
       try { supplied = JSON.parse(raw) as Record<string, unknown> } catch { return res.status(400).json({ error: 'Invalid vector settings.' }) }
     }
-    const presets = ['poster', 'photo', 'bw']
-    const modes = ['spline', 'polygon', 'pixel']
     const options: vtracer.Options = {
-      preset: presets.includes(String(supplied.preset)) ? supplied.preset as vtracer.Options['preset'] : 'poster',
-      mode: modes.includes(String(supplied.mode)) ? supplied.mode as vtracer.Options['mode'] : 'spline',
-      clustering: supplied.clustering === 'color-cluster' ? 'color-cluster' : 'watershed',
+      // A calm, illustration-first profile. Avoid watershed's aggressive region
+      // splitting here: the output must stay compact enough for Telegram.
+      preset: 'poster',
+      mode: 'spline',
+      clustering: 'color-cluster',
       hierarchical: 'stacked',
-      watershedDetail: Math.max(0, Math.min(255, Number(supplied.watershedDetail ?? 176))),
-      colorPrecision: Math.max(1, Math.min(8, Number(supplied.colorPrecision ?? 8))),
-      maxColors: Math.max(4, Math.min(64, Number(supplied.maxColors ?? 64))),
-      filterSpeckle: Math.max(0, Math.min(32, Number(supplied.filterSpeckle ?? 0))),
-      pathPrecision: Math.max(1, Math.min(8, Number(supplied.pathPrecision ?? 4))),
-      simplify: 1,
+      colorPrecision: 8,
+      maxColors: 48,
+      filterSpeckle: 0,
+      pathPrecision: 4,
       optimize: 1,
     }
     const output = vtracer.convertBuffer(buffer, options)
@@ -69,7 +67,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       console.error('VTracer returned an empty or non-string result', { resultType: typeof output, bytes: buffer.length })
       return res.status(422).json({ error: 'The vectorizer returned an empty result. Try another image or different vector settings.' })
     }
-    const removeBackground = supplied.removeBackground !== false
+    const removeBackground = supplied.removeBackground === true
     const svg = normalizeSvg(output, removeBackground)
     if (!/<svg(?:\s|>)/i.test(svg) || /<image\b/i.test(svg) || !/<(?:path|polygon|polyline|rect|circle|ellipse)\b/i.test(svg)) {
       return res.status(422).json({ error: 'The vectorizer did not return valid editable vector geometry.' })
@@ -81,7 +79,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       tgsBytes: sticker.buffer.byteLength,
       paths: sticker.pathCount,
       simplification: sticker.tolerance,
-      tracing: { clustering: options.clustering, watershedDetail: options.watershedDetail, maxColors: options.maxColors, filterSpeckle: options.filterSpeckle },
+      tracing: { preset: options.preset, clustering: options.clustering, maxColors: options.maxColors, filterSpeckle: options.filterSpeckle },
       canvas: '512x512',
       fps: 60,
       duration: 3,
