@@ -283,7 +283,7 @@ function normalizeSvgPaint(value: string, currentColor: string): string | null {
 
 function svgShapePath(node: SvgNode): string {
   const p = node.properties || {}
-  const n = (key: string) => parseSvgNumber(p[key])
+  const n = (key: string, fallback = 0) => parseSvgNumber(p[key], fallback)
   switch (node.tagName) {
     case 'path': return String(p.d || '')
     case 'circle': {
@@ -368,8 +368,8 @@ function normalizeImportedSvg(source: string, removeBackground: boolean): string
 
     const props = node.properties || {}
     for (const key of Object.keys(props)) {
-      if (/^on/i.test(key) || ['href', 'xlink:href'].includes(key.toLowerCase())) {
-        throw new Error('SVG/XML external references and event attributes are not supported.')
+      if (/^on/i.test(key) || ['href', 'xlink:href', 'class'].includes(key.toLowerCase())) {
+        throw new Error('SVG/XML external references, CSS classes and event attributes are not supported. Use inline presentation attributes or styles.')
       }
     }
     const style = svgStyle(props, inheritedStyle)
