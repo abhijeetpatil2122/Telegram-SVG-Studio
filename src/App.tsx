@@ -637,8 +637,8 @@ export default function App() {
             <div className="info-sheet-block">
               <h3>Three output formats</h3>
               <div className="info-format-row"><span className="info-format-icon"><FileImage size={18} /></span><div><strong>TGS · Animated vector sticker</strong><p>For clean illustrations and logos. More tiny shapes mean a larger file, and Telegram enforces the 64 KB limit.</p></div></div>
-              <div className="info-format-row"><span className="info-format-icon"><ImagePlus size={18} /></span><div><strong>WebP · Static sticker</strong><p>Rendered from the original image or SVG, preserving transparency. Best when the exact detail matters more than vector scaling.</p></div></div>
-              <div className="info-format-row"><span className="info-format-icon"><FileCode2 size={18} /></span><div><strong>SVG · Editable vector source</strong><p>Upload SVG or XML-formatted SVG directly. Groups and transforms are flattened; common vector primitives become paths. Solid fills are supported. Text, embedded images, strokes, gradients, filters and clipping effects are not yet supported.</p></div></div>
+              <div className="info-format-row"><span className="info-format-icon"><ImagePlus size={18} /></span><div><strong>WebP · Static sticker</strong><p>Rendered from the original image or SVG/XML source, preserving transparency. Best when the exact detail matters more than vector scaling.</p></div></div>
+              <div className="info-format-row"><span className="info-format-icon"><FileCode2 size={18} /></span><div><strong>SVG/XML · Editable vector source</strong><p>Upload SVG or XML-formatted SVG directly. Groups and transforms are flattened; circles, ellipses, rectangles, lines, polygons and paths become vectors. Hex, RGB and named solid colours are normalized. Text, embedded images, strokes, gradients, masks, filters and clipping effects are not yet supported.</p></div></div>
             </div>
             <div className="info-sheet-block">
               <h3>Better source artwork</h3>
