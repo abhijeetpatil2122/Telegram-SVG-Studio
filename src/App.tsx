@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowDownToLine, Check, FileCode2, FileImage, ImagePlus, Info,
+  ArrowDownToLine, FileCode2, FileImage, ImagePlus, Info,
   LoaderCircle, RefreshCw, X
 } from 'lucide-react'
 
@@ -79,15 +79,41 @@ function bytes(value: number) {
   return value < 1024 ? `${value} B` : `${(value / 1024).toFixed(1)} KB`
 }
 
-async function renderWebp(file: File): Promise<{ blob: Blob; hasTransparency: boolean }> {
-  const sourceUrl = URL.createObjectURL(file)
+async function renderWebp(file: File): Promise<{ blob: Blob; hasTransparency: boolean; hasInteriorTransparency: boolean }> {
+  let previewSource: Blob = file
+  let sourceWidth = 0
+  let sourceHeight = 0
+
+  if (file.type === 'image/svg+xml') {
+    const source = await file.text()
+    const root = source.match(/<svg\b([^>]*)>/i)
+    const viewBox = root?.[1].match(/\bviewBox\s*=\s*["']([^"']+)["']/i)?.[1]?.trim().split(/[ ,]+/).map(Number)
+    const width = Number(root?.[1].match(/\bwidth\s*=\s*["']([\d.]+)/i)?.[1])
+    const height = Number(root?.[1].match(/\bheight\s*=\s*["']([\d.]+)/i)?.[1])
+    sourceWidth = Number.isFinite(width) && width > 0 ? width : viewBox?.length === 4 ? viewBox[2] : 512
+    sourceHeight = Number.isFinite(height) && height > 0 ? height : viewBox?.length === 4 ? viewBox[3] : 512
+
+    // Add intrinsic dimensions when an SVG has only a viewBox, so browser
+    // image decoding uses the vector's actual ratio instead of 300×150.
+    if (root && (!Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0)) {
+      const attrs = root[1]
+        .replace(/\swidth\s*=\s*["'][^"']*["']/i, '')
+        .replace(/\sheight\s*=\s*["'][^"']*["']/i, '')
+      const adjusted = '<svg' + attrs + ' width="' + sourceWidth + '" height="' + sourceHeight + '">'
+      previewSource = new Blob([source.replace(root[0], adjusted)], { type: 'image/svg+xml' })
+    }
+  }
+
+  const sourceUrl = URL.createObjectURL(previewSource)
   try {
     const image = new Image()
     image.src = sourceUrl
     await image.decode()
-    const scale = Math.min(512 / image.naturalWidth, 512 / image.naturalHeight)
-    const width = Math.max(1, Math.round(image.naturalWidth * scale))
-    const height = Math.max(1, Math.round(image.naturalHeight * scale))
+    if (!sourceWidth) sourceWidth = image.naturalWidth
+    if (!sourceHeight) sourceHeight = image.naturalHeight
+    const scale = Math.min(512 / sourceWidth, 512 / sourceHeight)
+    const width = Math.max(1, Math.round(sourceWidth * scale))
+    const height = Math.max(1, Math.round(sourceHeight * scale))
     const canvas = document.createElement('canvas')
     canvas.width = width
     canvas.height = height
@@ -98,19 +124,39 @@ async function renderWebp(file: File): Promise<{ blob: Blob; hasTransparency: bo
     context.imageSmoothingQuality = 'high'
     context.drawImage(image, 0, 0, width, height)
 
-    // Static WebP is a raster export, so use the original pixels rather than
-    // rasterizing the traced SVG (which can lose detail and appear soft).
     const pixels = context.getImageData(0, 0, width, height).data
     let hasTransparency = false
-    for (let index = 3; index < pixels.length; index += 4) {
-      if (pixels[index] < 255) { hasTransparency = true; break }
+    let minX = width, minY = height, maxX = -1, maxY = -1
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const alpha = pixels[(y * width + x) * 4 + 3]
+        if (alpha < 255) hasTransparency = true
+        if (alpha > 0) {
+          minX = Math.min(minX, x); minY = Math.min(minY, y)
+          maxX = Math.max(maxX, x); maxY = Math.max(maxY, y)
+        }
+      }
+    }
+    // Transparent pixels inside the visible-pixel bounds are retained too.
+    // This catches accidental holes (for example, a black eye erased during
+    // a previous background-removal step) without guessing their replacement.
+    let hasInteriorTransparency = false
+    if (maxX > minX && maxY > minY) {
+      for (let y = minY + 1; y < maxY && !hasInteriorTransparency; y++) {
+        for (let x = minX + 1; x < maxX; x++) {
+          if (pixels[(y * width + x) * 4 + 3] === 0) {
+            hasInteriorTransparency = true
+            break
+          }
+        }
+      }
     }
 
     for (const quality of [0.98, 0.96, 0.93, 0.90, 0.86]) {
       const output = await new Promise<Blob>((resolve, reject) => {
         canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('This browser could not encode WebP.')), 'image/webp', quality)
       })
-      if (output.size <= 512 * 1024) return { blob: output, hasTransparency }
+      if (output.size <= 512 * 1024) return { blob: output, hasTransparency, hasInteriorTransparency }
     }
     throw new Error('This image cannot fit Telegram’s 512 KB static-sticker limit.')
   } finally {
@@ -192,12 +238,12 @@ export default function App() {
   const [profileName, setProfileName] = useState('')
   const [tgsError, setTgsError] = useState('')
   const [webpHasTransparency, setWebpHasTransparency] = useState(false)
+  const [hasInteriorTransparency, setHasInteriorTransparency] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [dragging, setDragging] = useState(false)
-  const [previewMode, setPreviewMode] = useState<'tgs' | 'webp' | 'svg'>('tgs')
   const tg = window.Telegram?.WebApp
 
   const svgPreviewUrl = useMemo(() => svg ? URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })) : '', [svg])
@@ -256,12 +302,12 @@ export default function App() {
     setProfileName('')
     setTgsError('')
     setWebpHasTransparency(false)
-    setPreviewMode('tgs')
+    setHasInteriorTransparency(false)
   }
 
   function choose(next: File) {
-    if (!['image/png', 'image/jpeg'].includes(next.type)) {
-      setError('Choose a PNG or JPEG image.')
+    if (!['image/png', 'image/jpeg', 'image/svg+xml'].includes(next.type)) {
+      setError('Choose a PNG, JPEG or SVG image.')
       return
     }
     if (next.size > 4 * 1024 * 1024) {
@@ -283,9 +329,7 @@ export default function App() {
     clearResult()
 
     const messages: string[] = []
-    let hasTgs = false
-    let hasWebp = false
-    let hasSvg = false
+    let hasOutput = false
 
     // Make the static export independently of vector tracing. A detailed image
     // can still produce a useful source-faithful WebP when TGS exceeds 64 KB.
@@ -293,15 +337,13 @@ export default function App() {
       const webp = await renderWebp(file)
       setWebpBlob(webp.blob)
       setWebpHasTransparency(webp.hasTransparency)
-      hasWebp = true
+      setHasInteriorTransparency(webp.hasInteriorTransparency)
+      hasOutput = true
       try {
         const webpLink = await uploadExport(webp.blob, baseName + '.webp', 'image/webp')
         setWebpUrl(webpLink)
       } catch {
         messages.push('The WebP preview is ready, but its download could not be hosted.')
-      }
-      if (!webp.hasTransparency) {
-        messages.push('This source has no transparent pixels. The WebP keeps the original background and may not be accepted as a Telegram static sticker; Telegram requires transparency.')
       }
     } catch (webpError) {
       messages.push(webpError instanceof Error ? webpError.message : 'Static WebP export is unavailable.')
@@ -321,7 +363,7 @@ export default function App() {
         setTgsError(result.error || 'TGS conversion was unavailable.')
       } else if (typeof result.svg === 'string' && result.svg.length) {
         setSvg(result.svg)
-        hasSvg = true
+        hasOutput = true
         setPathCount(result.paths || 0)
         setProfileName(result.profile || 'Detailed')
 
@@ -330,7 +372,6 @@ export default function App() {
           const nextTgsBlob = new Blob([binary], { type: 'application/x-tgsticker' })
           setTgsBlob(nextTgsBlob)
           setTgsSize(result.tgsBytes || nextTgsBlob.size)
-          hasTgs = true
 
           try {
             const tgsLink = await uploadExport(nextTgsBlob, baseName + '.tgs', 'application/x-tgsticker')
@@ -361,10 +402,8 @@ export default function App() {
       setTgsError(reason)
     }
 
-    setPreviewMode(hasTgs ? 'tgs' : hasWebp ? 'webp' : hasSvg ? 'svg' : 'tgs')
-    setNotice(messages.length ? messages.join(' ') : hasTgs
-      ? 'The TGS preview is rendered from the exact exported .tgs file.'
-      : 'The available source exports are ready.')
+    if (!hasOutput && messages.length) setError(messages[0])
+    setNotice(messages.filter(message => message.includes('download could not be hosted')).join(' '))
     setBusy(false)
   }
   function download(url: string, fileName: string) {
@@ -403,7 +442,7 @@ export default function App() {
       <header className="app-header">
         <div className="app-brand">
           <span className="brand-icon"><FileImage size={21} /></span>
-          <div><strong>Sticker Studio</strong><span>PNG · JPEG · TGS · WebP</span></div>
+          <div><strong>Sticker Studio</strong><span>PNG · JPEG · SVG · TGS · WebP</span></div>
         </div>
         <button className="header-info-button" onClick={() => setInfoOpen(true)} aria-label="How it works and file limits">
           <Info size={17} /><span>How it works</span>
@@ -412,7 +451,7 @@ export default function App() {
 
       <section className="surface upload-surface">
         <div className="section-title">
-          <div><h1>Create a sticker</h1><p>Choose an image. We’ll prepare Telegram formats automatically.</p></div>
+          <div><h1>Create a sticker</h1><p>Drop in artwork and prepare Telegram sticker files.</p></div>
           <span className="section-index">01</span>
         </div>
 
@@ -427,7 +466,7 @@ export default function App() {
             <span className="upload-symbol"><ImagePlus size={25} /></span>
             <strong>Choose image</strong>
             <span>Tap to browse your files</span>
-            <small>PNG or JPG · Up to 4 MB</small>
+            <small>PNG · JPG · SVG · Up to 4 MB</small>
           </button>
         ) : (
           <div className="selected-file">
@@ -441,61 +480,78 @@ export default function App() {
           </div>
         )}
 
-        <input ref={picker} type="file" accept="image/png,image/jpeg" hidden onChange={event => { const next = event.target.files?.[0]; if (next) choose(next); event.currentTarget.value = '' }} />
+        <input ref={picker} type="file" accept="image/png,image/jpeg,image/svg+xml" hidden onChange={event => { const next = event.target.files?.[0]; if (next) choose(next); event.currentTarget.value = '' }} />
 
         <button className="primary-pill" disabled={!file || busy} onClick={convert}>
           {busy ? <><LoaderCircle className="spin" size={19} /> Creating sticker…</> : <><ImagePlus size={19} /> Create sticker</>}
         </button>
-        <p className="action-hint">Automatic illustration profile · No sliders or manual tracing setup</p>
+        <p className="action-hint">Transparent artwork gives the cleanest vector sticker.</p>
         {error && <div className="message error-message">{error}</div>}
       </section>
 
       {hasResults && (
-        <section className="surface result-surface">
-          <div className="section-title result-title">
-            <div><h2>Your exports</h2><p>Each preview shows the file that will be downloaded.</p></div>
-            <span className="valid-pill">{tgsPreviewUrl ? <><Check size={14} /> TGS ready</> : <><Info size={14} /> TGS unavailable</>}</span>
+        <>
+          <div className="exports-heading">
+            <div><h2>Your files</h2><p>Each format has its own preview and download.</p></div>
+            <button className="new-file-pill" onClick={reset}><RefreshCw size={15} /> New</button>
           </div>
 
-          <div className="preview-tabs" role="tablist" aria-label="Sticker preview format">
-            {tgsPreviewUrl && <button className={previewMode === 'tgs' ? 'active' : ''} onClick={() => setPreviewMode('tgs')}>TGS</button>}
-            {webpPreviewUrl && <button className={previewMode === 'webp' ? 'active' : ''} onClick={() => setPreviewMode('webp')}>WebP</button>}
-            {svgPreviewUrl && <button className={previewMode === 'svg' ? 'active' : ''} onClick={() => setPreviewMode('svg')}>SVG source</button>}
-          </div>
-
-          <div className="preview-stage">
-            {previewMode === 'tgs' && tgsPreviewUrl && <TgsPreview src={tgsPreviewUrl} />}
-            {previewMode === 'webp' && <img className="image-preview" src={webpPreviewUrl} alt="Generated static WebP sticker" decoding="async" />}
-            {previewMode === 'svg' && <img className="image-preview" src={svgPreviewUrl} alt="Generated editable SVG vector source" decoding="async" />}
-          </div>
-          <div className="preview-caption">
-            {previewMode === 'tgs' && <><strong>Animated sticker · .tgs</strong><span>Rendered from the exact .tgs bytes offered for download. Telegram uses its own renderer, so minor differences are possible.</span></>}
-            {previewMode === 'webp' && <><strong>Static raster copy · .webp</strong><span>Encoded from your original image to keep fine details sharp. {webpHasTransparency ? 'The source transparency is preserved.' : 'The source is opaque, so its background is preserved; Telegram requires transparency for static stickers.'}</span></>}
-            {previewMode === 'svg' && <><strong>Editable vector source · .svg</strong><span>For editing in vector software. Telegram sticker bots do not accept SVG uploads.</span></>}
-          </div>
-
-          <div className="export-stats">
-            <div><strong>{tgsPreviewUrl ? bytes(tgsSize) : '—'}</strong><span>TGS FILE</span></div>
-            <div><strong>{pathCount.toLocaleString()}</strong><span>VECTOR PATHS</span></div>
-            <div><strong>{profileName || 'Auto'}</strong><span>TRACE PROFILE</span></div>
-          </div>
-
-          <div className="download-list">
-            <button className="download-pill primary-download" disabled={!tgsUrl} onClick={() => tgsUrl && download(tgsUrl, baseName + '.tgs')}>
-              <span><FileImage size={19} /><span><strong>{tgsUrl ? 'Download TGS' : 'TGS unavailable'}</strong><small>{tgsUrl ? 'Motionless animated Telegram sticker' : tgsError || 'This artwork exceeds Telegram’s 64 KB limit.'}</small></span></span>
-              {tgsUrl && <ArrowDownToLine size={19} />}
+          <section className="format-card">
+            <header className="format-header">
+              <div className="format-heading">
+                <span className="format-icon"><FileImage size={19} /></span>
+                <div><h3>Animated sticker</h3><p>TGS · Telegram vector format</p></div>
+              </div>
+              <span className={`format-status ${tgsPreviewUrl ? 'is-ready' : 'is-warning'}`}>{tgsPreviewUrl ? 'Ready' : 'Unavailable'}</span>
+            </header>
+            <div className="format-preview">
+              {tgsPreviewUrl ? <TgsPreview src={tgsPreviewUrl} /> : <div className="preview-placeholder">{tgsError || 'A TGS file could not be created for this artwork.'}</div>}
+            </div>
+            <p className="format-meta">{tgsPreviewUrl ? `${bytes(tgsSize)} · ${pathCount.toLocaleString()} paths · ${profileName || 'Auto profile'}` : 'TGS must fit within Telegram’s 64 KB vector limit.'}</p>
+            <button className="download-pill is-primary" disabled={!tgsUrl} onClick={() => tgsUrl && download(tgsUrl, baseName + '.tgs')}>
+              <span><strong>{tgsUrl ? 'Download TGS' : 'TGS download unavailable'}</strong><small>{tgsUrl ? 'Ready to add to a sticker pack' : tgsError || 'No compatible TGS export was produced.'}</small></span>
+              <ArrowDownToLine size={19} />
             </button>
-            <button className="download-pill" disabled={!webpUrl} onClick={() => download(webpUrl, baseName + '.webp')}>
-              <span><FileImage size={19} /><span><strong>Download WebP</strong><small>{webpHasTransparency ? 'Static image · source transparency retained' : 'Original raster copy · opaque background retained'}</small></span></span><ArrowDownToLine size={19} />
+          </section>
+
+          <section className="format-card">
+            <header className="format-header">
+              <div className="format-heading">
+                <span className="format-icon"><ImagePlus size={19} /></span>
+                <div><h3>Static sticker</h3><p>WebP · Original raster quality</p></div>
+              </div>
+              <span className={`format-status ${webpPreviewUrl ? 'is-ready' : 'is-warning'}`}>{webpPreviewUrl ? 'Ready' : 'Unavailable'}</span>
+            </header>
+            <div className="format-preview">
+              {webpPreviewUrl ? <img className="image-preview" src={webpPreviewUrl} alt="Static WebP output preview" decoding="async" /> : <div className="preview-placeholder">The static WebP export could not be created.</div>}
+            </div>
+            <p className="format-meta">{!webpHasTransparency ? 'Opaque source · original background retained; Telegram requires transparency.' : hasInteriorTransparency ? 'The source has transparent cutouts inside the artwork. Those pixels stay transparent in WebP and TGS.' : 'Source transparency preserved · static sticker ready'}</p>
+            <button className="download-pill" disabled={!webpUrl} onClick={() => webpUrl && download(webpUrl, baseName + '.webp')}>
+              <span><strong>{webpUrl ? 'Download WebP' : 'WebP download unavailable'}</strong><small>Static image · up to 512 KB</small></span>
+              <ArrowDownToLine size={19} />
             </button>
-            <button className="download-pill" disabled={!svgUrl} onClick={() => download(svgUrl, baseName + '.svg')}>
-              <span><FileCode2 size={19} /><span><strong>Download SVG source</strong><small>Editable vector · not a sticker format</small></span></span><ArrowDownToLine size={19} />
+          </section>
+
+          <section className="format-card">
+            <header className="format-header">
+              <div className="format-heading">
+                <span className="format-icon"><FileCode2 size={19} /></span>
+                <div><h3>Vector artwork</h3><p>SVG · Editable source</p></div>
+              </div>
+              <span className={`format-status ${svgPreviewUrl ? 'is-ready' : 'is-warning'}`}>{svgPreviewUrl ? 'Ready' : 'Unavailable'}</span>
+            </header>
+            <div className="format-preview">
+              {svgPreviewUrl ? <img className="image-preview" src={svgPreviewUrl} alt="Editable SVG output preview" decoding="async" /> : <div className="preview-placeholder">The editable SVG source could not be created.</div>}
+            </div>
+            <p className="format-meta">Scalable vector source · not a Telegram upload format</p>
+            <button className="download-pill" disabled={!svgUrl} onClick={() => svgUrl && download(svgUrl, baseName + '.svg')}>
+              <span><strong>{svgUrl ? 'Download SVG' : 'SVG download unavailable'}</strong><small>Editable paths · use SVG input to create TGS too</small></span>
+              <ArrowDownToLine size={19} />
             </button>
-          </div>
-          <div className="info-note"><Info size={17} /><span>{tgsPreviewUrl ? <>Use <b>TGS</b> for the vector sticker, or transparent <b>WebP</b> for a static sticker.</> : <>This artwork was too complex for the TGS file-size limit. Its SVG and source WebP are still available.</>} SVG is the editable vector source, not a Telegram sticker format.</span></div>
-          {notice && <p className="status-note">{notice}</p>}
-          <button className="reset-pill" onClick={reset}><RefreshCw size={16} /> Create another sticker</button>
-        </section>
+          </section>
+
+          {notice && <p className="status-note" role="status">{notice}</p>}
+        </>
       )}
 
       <footer className="app-footer"><span>Sticker Studio</span><button onClick={() => setInfoOpen(true)}>Formats & limits</button></footer>
@@ -513,40 +569,27 @@ export default function App() {
             </div>
 
             <div className="info-sheet-block">
-              <h3>File limits</h3>
+              <h3>Telegram limits</h3>
               <div className="info-limit-grid">
-                <div><strong>4 MB</strong><span>PNG/JPEG input</span></div>
-                <div><strong>64 KB</strong><span>Animated TGS</span></div>
+                <div><strong>4 MB</strong><span>Input image</span></div>
+                <div><strong>64 KB</strong><span>TGS file</span></div>
                 <div><strong>512 KB</strong><span>Static WebP</span></div>
               </div>
-              <p>TGS and WebP exports use a 512 px longest edge. Telegram TGS is limited to 60 FPS and 3 seconds. This app currently creates a still, motionless TGS loop.</p>
+              <p>TGS uses a 512 × 512 canvas at up to 60 FPS for no more than 3 seconds. This app exports a still loop. Static WebP needs transparency and one side exactly 512 px.</p>
             </div>
-
             <div className="info-sheet-block">
-              <h3>Choose the right format</h3>
-              <div className="info-format-row">
-                <span className="info-format-icon"><FileImage size={18} /></span>
-                <div><strong>TGS · Animated sticker</strong><p>Vector artwork inside a gzipped Lottie file. Best for clean logos, icons and illustrations. Must stay below 64 KB.</p></div>
-              </div>
-              <div className="info-format-row">
-                <span className="info-format-icon"><ImagePlus size={18} /></span>
-                <div><strong>WebP · Static image</strong><p>Raster copy of the original artwork, with transparency preserved when present. Telegram requires a transparent background and a file no larger than 512 KB for static stickers.</p></div>
-              </div>
-              <div className="info-format-row">
-                <span className="info-format-icon"><FileCode2 size={18} /></span>
-                <div><strong>SVG · Editable source</strong><p>Scalable vector artwork for editing. Telegram sticker bots do not accept SVG as a sticker upload.</p></div>
-              </div>
+              <h3>Three separate outputs</h3>
+              <div className="info-format-row"><span className="info-format-icon"><FileImage size={18} /></span><div><strong>TGS · Animated vector sticker</strong><p>For clean illustrations and logos. More tiny shapes mean a larger file, and Telegram enforces the 64 KB limit.</p></div></div>
+              <div className="info-format-row"><span className="info-format-icon"><ImagePlus size={18} /></span><div><strong>WebP · Static sticker</strong><p>Rendered from the original image or SVG, preserving transparency. Best when the exact detail matters more than vector scaling.</p></div></div>
+              <div className="info-format-row"><span className="info-format-icon"><FileCode2 size={18} /></span><div><strong>SVG · Editable vector source</strong><p>SVG can also be uploaded directly for TGS conversion when it uses filled paths, solid hexadecimal colours and supported path commands. Gradients, filters, text and embedded images are not supported.</p></div></div>
             </div>
-
             <div className="info-sheet-block">
-              <h3>Tips for better TGS results</h3>
+              <h3>Better source artwork</h3>
               <ul>
-                <li>Use a clear illustration, logo or emoji with distinct colour regions.</li>
-                <li>Prefer transparent PNG artwork or a single, flat full-canvas background.</li>
-                <li>Photos, gradients, JPEG noise, tiny text and fine textures create too many vector points.</li>
-                <li>The app tries several quality profiles automatically. It keeps the best profile that fits Telegram’s 64 KB limit.</li>
+                <li>Use PNG or SVG with a real transparent background.</li>
+                <li>Keep important marks, eyes and small details opaque in the source alpha channel.</li>
+                <li>Prefer flat colours and clear edges. Photos, gradients and noisy textures can exceed the TGS limit.</li>
               </ul>
-              <p>Vector tracing is not pixel-perfect: subtle colours and tiny details may be simplified. For photographic or highly detailed artwork, use the original-pixel WebP. When the source is opaque, its background is retained and Telegram may not accept it as a sticker until transparency is added.</p>
             </div>
 
             <button className="info-sheet-done" onClick={() => setInfoOpen(false)}>Got it</button>

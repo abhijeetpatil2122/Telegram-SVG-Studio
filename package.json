@@ -10,12 +10,13 @@
     "typecheck": "tsc -b --pretty"
   },
   "dependencies": {
-    "@visioncortex/vtracer": "1.0.0-alpha.4",
+    "@visioncortex/vtracer": "1.0.0",
     "lucide-react": "^0.468.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "@vercel/blob": "^2.0.0",
-    "@lottiefiles/lottie-player": "2.0.12"
+    "@lottiefiles/lottie-player": "2.0.12",
+    "pngjs": "^7.0.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^5.1.1",
@@ -24,6 +25,7 @@
     "@types/react-dom": "^19.0.0",
     "@vercel/node": "^5.5.0",
     "typescript": "~5.9.3",
-    "vite": "^8.0.0"
+    "vite": "^8.0.0",
+    "@types/pngjs": "^6.0.5"
   }
 }
