@@ -178,15 +178,15 @@ function parseColor(color: string): number[] {
 }
 
 function readSvgAttribute(attrs: string, name: string): string | undefined {
-  return attrs.match(new RegExp('\\\\b' + name + '=["\\\\']([^"\\\\']*)["\\\\']', 'i'))?.[1]
+  return attrs.match(new RegExp("\\b" + name + "=[\"']([^\"']*)[\"']", "i"))?.[1]
 }
 
 function readStyleValue(style: string, name: string): string | undefined {
-  return style.match(new RegExp('(?:^|;)\\\\s*' + name + '\\\\s*:\\\\s*([^;]+)', 'i'))?.[1]?.trim()
+  return style.match(new RegExp("(?:^|;)\\s*" + name + "\\s*:\\s*([^;]+)", "i"))?.[1]?.trim()
 }
 
 function extractSvg(svg: string) {
-  const root = svg.match(/<svg\\b([^>]*)>/i)?.[1] || ''
+  const root = svg.match(/<svg\b([^>]*)>/i)?.[1] || ''
   if (!root) throw new Error('The vectorizer output does not contain an SVG root element.')
   const viewBoxText = readSvgAttribute(root, 'viewBox')
   const viewBox = viewBoxText?.trim().split(/[ ,]+/).map(Number)
@@ -201,22 +201,21 @@ function extractSvg(svg: string) {
   const stack: Array<{ fill: string; fillRule: string }> = [{ fill: inheritedRootFill, fillRule: inheritedRootRule }]
   const paths: VectorPath[] = []
 
-  // VTracer's optimized SVG groups consecutive same-colour paths as
-  // <g fill="#..."><path .../></g>. Resolve inherited paint attributes instead
-  // of incorrectly treating every path without a local fill as black.
-  for (const token of svg.matchAll(/<\\/g\\s*>|<g\\b[^>]*>|<path\\b[^>]*>/gi)) {
+  // VTracer can group consecutive same-colour paths under <g fill="#...">.
+  // Resolve inherited paint instead of silently rendering every path black.
+  for (const token of svg.matchAll(/<\/g\s*>|<g\b[^>]*>|<path\b[^>]*>/gi)) {
     const tag = token[0]
-    if (/^<\\/g/i.test(tag)) {
+    if (/^<\/g/i.test(tag)) {
       if (stack.length > 1) stack.pop()
       continue
     }
-    const attrs = tag.slice(tag.indexOf(' ') + 1, -1)
+    const attrs = tag.replace(/^<\/?(?:g|path)\b/i, '').replace(/\/?>$/, '')
     const style = readSvgAttribute(attrs, 'style') || ''
-    if (/^<g\\b/i.test(tag)) {
+    if (/^<g\b/i.test(tag)) {
       const parent = stack[stack.length - 1]
       const fill = readSvgAttribute(attrs, 'fill') || readStyleValue(style, 'fill') || parent.fill
       const fillRule = readSvgAttribute(attrs, 'fill-rule') || readStyleValue(style, 'fill-rule') || parent.fillRule
-      if (!/\\/\\s*>$/.test(tag)) stack.push({ fill, fillRule })
+      if (!/\/\s*>$/.test(tag)) stack.push({ fill, fillRule })
       continue
     }
 
