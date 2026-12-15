@@ -69,8 +69,9 @@ function parsePath(d: string): ShapePath[] {
     return relative ? [x + px, y + py] : [px, py]
   }
   const flush = (closed = false) => {
-    if (path.v.length > 1 && Math.hypot(path.v[0][0] - path.v[path.v.length - 1][0], path.v[0][1] - path.v[path.v.length - 1][1]) < 0.0001) {
+    if (closed && path.v.length > 1 && Math.hypot(path.v[0][0] - path.v[path.v.length - 1][0], path.v[0][1] - path.v[path.v.length - 1][1]) < 0.0001) {
       const last = path.v.length - 1
+      path.i[0] = path.i[last]
       path.v.pop(); path.i.pop(); path.o.pop()
     }
     path.c = closed
@@ -199,13 +200,21 @@ function extractSvg(svg: string) {
   return { minX, minY, width, height, paths }
 }
 
-function isFullCanvasBackground(path: VectorPath, width: number, height: number): boolean {
-  try {
-    const points = parsePath(path.d).flatMap(shape => shape.v)
-    if (!points.length) return false
-    const xs = points.map(p => p[0]), ys = points.map(p => p[1])
-    return Math.min(...xs) <= 1 && Math.min(...ys) <= 1 && Math.max(...xs) >= width - 1 && Math.max(...ys) >= height - 1
-  } catch { return false }
+function isFullCanvasRectangle(shape: ShapePath, minX: number, minY: number, width: number, height: number): boolean {
+  if (!shape.c || shape.v.length !== 4) return false
+  const corners: Point[] = [
+    [minX, minY],
+    [minX + width, minY],
+    [minX + width, minY + height],
+    [minX, minY + height],
+  ]
+  const matches = new Set<number>()
+  for (const point of shape.v) {
+    const index = corners.findIndex(corner => Math.abs(point[0] - corner[0]) <= 1 && Math.abs(point[1] - corner[1]) <= 1)
+    if (index < 0 || matches.has(index)) return false
+    matches.add(index)
+  }
+  return matches.size === 4
 }
 
 function makeLottie(groups: Array<{ color: string; paths: ShapePath[] }>) {
@@ -219,7 +228,7 @@ function makeLottie(groups: Array<{ color: string; paths: ShapePath[] }>) {
     nm: color, np: paths.length + 2, cix: 2, bm: 0, ix: index + 1, mn: 'ADBE Vector Group', hd: false,
   }))
   return {
-    v: '5.7.4', fr: 60, ip: 0, op: 180, w: 512, h: 512, nm: 'Telegram Sticker', ddd: 0, assets: [],
+    tgs: 1, v: '5.5.2', fr: 60, ip: 0, op: 180, w: 512, h: 512, nm: 'Telegram Sticker', ddd: 0, assets: [],
     layers: [{
       ddd: 0, ind: 1, ty: 4, nm: 'Sticker Artwork', sr: 1,
       ks: { o: { a: 0, k: 100 }, r: { a: 0, k: 0 }, p: { a: 0, k: [256, 256, 0] }, a: { a: 0, k: [256, 256, 0] }, s: { a: 0, k: [100, 100, 100] } },
@@ -230,15 +239,18 @@ function makeLottie(groups: Array<{ color: string; paths: ShapePath[] }>) {
 
 export function createTelegramTgs(svg: string, removeBackground = true) {
   const parsed = extractSvg(svg)
-  const sources = removeBackground && isFullCanvasBackground(parsed.paths[0], parsed.width, parsed.height) ? parsed.paths.slice(1) : parsed.paths
   const scale = 512 / Math.max(parsed.width, parsed.height)
   const offsetX = (512 - parsed.width * scale) / 2 - parsed.minX * scale
   const offsetY = (512 - parsed.height * scale) / 2 - parsed.minY * scale
   const groups: Array<{ color: string; paths: ShapePath[] }> = []
   let pathCount = 0, vertexCount = 0
-  for (const source of sources) {
+  for (let sourceIndex = 0; sourceIndex < parsed.paths.length; sourceIndex++) {
+    const source = parsed.paths[sourceIndex]
     const color = source.fill.trim().toUpperCase()
     for (const shape of parsePath(source.d)) {
+      // Never discard an entire colour path based only on its bounding box:
+      // it may contain the background plus detached facial details in one SVG path.
+      if (removeBackground && sourceIndex === 0 && isFullCanvasRectangle(shape, parsed.minX, parsed.minY, parsed.width, parsed.height)) continue
       const vertices = shape.v.map(([x, y]) => [Math.round((x * scale + offsetX) * 100) / 100, Math.round((y * scale + offsetY) * 100) / 100] as Point)
       if (vertices.length < 3) continue
       const transformed: ShapePath = {
