@@ -237,6 +237,114 @@ function makeLottie(groups: Array<{ color: string; paths: ShapePath[] }>) {
   }
 }
 
+type JsonRecord = Record<string, any>
+
+function isRecord(value: unknown): value is JsonRecord {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value)
+}
+
+function validateStaticValue(prop: unknown, where: string, arrayLength?: number) {
+  if (!isRecord(prop) || prop.a !== 0 || !('k' in prop) || 'x' in prop) {
+    throw new Error('Invalid TGS property at ' + where + '.')
+  }
+  const value = prop.k
+  if (arrayLength === undefined) {
+    if (!isFiniteNumber(value)) throw new Error('Invalid TGS numeric value at ' + where + '.')
+  } else if (!Array.isArray(value) || value.length !== arrayLength || !value.every(isFiniteNumber)) {
+    throw new Error('Invalid TGS vector value at ' + where + '.')
+  }
+}
+
+function validateTgsTransform(transform: unknown, where: string) {
+  if (!isRecord(transform)) throw new Error('Missing TGS transform at ' + where + '.')
+  validateStaticValue(transform.a, where + '.a', 2)
+  validateStaticValue(transform.p, where + '.p', where.endsWith('.layer') ? 3 : 2)
+  validateStaticValue(transform.s, where + '.s', where.endsWith('.layer') ? 3 : 2)
+  validateStaticValue(transform.r, where + '.r')
+  validateStaticValue(transform.o, where + '.o')
+}
+
+function validateTgsShape(item: unknown, where: string) {
+  if (!isRecord(item) || typeof item.ty !== 'string') throw new Error('Invalid TGS shape at ' + where + '.')
+  if (!['gr', 'sh', 'fl', 'tr'].includes(item.ty)) {
+    throw new Error('Unsupported TGS shape type "' + item.ty + '" at ' + where + '.')
+  }
+
+  if (item.ty === 'gr') {
+    if (!Array.isArray(item.it) || item.it.length < 3 || item.it[item.it.length - 1]?.ty !== 'tr') {
+      throw new Error('Invalid TGS shape group at ' + where + '.')
+    }
+    item.it.forEach((child: unknown, index: number) => validateTgsShape(child, where + '.it[' + index + ']'))
+    return
+  }
+
+  if (item.ty === 'sh') {
+    const path = item.ks?.k
+    if (item.ks?.a !== 0 || !isRecord(path) || typeof path.c !== 'boolean') {
+      throw new Error('Invalid TGS path data at ' + where + '.')
+    }
+    for (const key of ['v', 'i', 'o']) {
+      if (!Array.isArray(path[key]) || !path[key].every((point: unknown) =>
+        Array.isArray(point) && point.length === 2 && point.every(isFiniteNumber)
+      )) throw new Error('Invalid TGS path coordinates at ' + where + '.' + key + '.')
+    }
+    if (path.v.length < 3 || path.i.length !== path.v.length || path.o.length !== path.v.length) {
+      throw new Error('Mismatched TGS path vertex and tangent arrays at ' + where + '.')
+    }
+    return
+  }
+
+  if (item.ty === 'fl') {
+    const color = item.c?.k
+    if (item.c?.a !== 0 || !Array.isArray(color) || color.length !== 4 ||
+        !color.every((value: unknown) => isFiniteNumber(value) && value >= 0 && value <= 1)) {
+      throw new Error('Invalid TGS fill colour at ' + where + '.')
+    }
+    validateStaticValue(item.o, where + '.o')
+    if (item.o.k < 0 || item.o.k > 100) throw new Error('Invalid TGS fill opacity at ' + where + '.')
+    return
+  }
+
+  validateTgsTransform(item, where)
+}
+
+function validateTelegramTgs(document: unknown) {
+  if (!isRecord(document)) throw new Error('TGS document must be a JSON object.')
+  if (document.tgs !== 1) throw new Error('TGS marker is missing.')
+  if (document.ddd !== 0) throw new Error('TGS must not use 3D layers.')
+  if (document.fr !== 60) throw new Error('Telegram TGS must use 60 FPS.')
+  if (document.w !== 512 || document.h !== 512) throw new Error('Telegram TGS canvas must be 512 × 512.')
+  if (document.ip !== 0 || !isFiniteNumber(document.op) || document.op <= 0 || document.op > 180) {
+    throw new Error('Telegram TGS duration must be between 1 and 180 frames.')
+  }
+  if (!Array.isArray(document.assets) || document.assets.length !== 0) {
+    throw new Error('Telegram TGS output must not contain external or embedded assets.')
+  }
+  if (!Array.isArray(document.layers) || document.layers.length === 0) {
+    throw new Error('TGS output must contain at least one shape layer.')
+  }
+  if ('markers' in document) throw new Error('TGS output must not contain markers.')
+
+  document.layers.forEach((layer: unknown, index: number) => {
+    const where = 'layers[' + index + ']'
+    if (!isRecord(layer) || layer.ty !== 4 || layer.ddd !== 0 || layer.ao !== 0) {
+      throw new Error('TGS output contains an unsupported layer at ' + where + '.')
+    }
+    if (layer.hasMask || Array.isArray(layer.masksProperties) || (Array.isArray(layer.ef) && layer.ef.length)) {
+      throw new Error('TGS layers cannot contain masks or effects.')
+    }
+    validateTgsTransform(layer.ks, where + '.layer')
+    if (!Array.isArray(layer.shapes) || layer.shapes.length === 0) {
+      throw new Error('TGS shape layer is empty at ' + where + '.')
+    }
+    layer.shapes.forEach((shape: unknown, shapeIndex: number) => validateTgsShape(shape, where + '.shapes[' + shapeIndex + ']'))
+  })
+}
+
 export function createTelegramTgs(svg: string, removeBackground = true) {
   const parsed = extractSvg(svg)
   const scale = 512 / Math.max(parsed.width, parsed.height)
@@ -267,7 +375,9 @@ export function createTelegramTgs(svg: string, removeBackground = true) {
     }
   }
   if (!pathCount || vertexCount > 24000) throw new Error('This artwork contains more vector detail than a Telegram sticker can safely contain. Try a lower detail setting or use the static WebP export.')
-  const zipped = gzipSync(Buffer.from(JSON.stringify(makeLottie(groups)), 'utf8'), { level: 9 })
+  const lottie = makeLottie(groups)
+  validateTelegramTgs(lottie)
+  const zipped = gzipSync(Buffer.from(JSON.stringify(lottie), 'utf8'), { level: 9 })
   if (zipped.byteLength > 64 * 1024) throw new Error('The detailed TGS is ' + Math.ceil(zipped.byteLength / 1024) + ' KB, above Telegram’s 64 KB limit. Reduce the colour count slightly or use static WebP to preserve every pixel.')
   return { buffer: zipped, pathCount, tolerance: 0 }
 }
