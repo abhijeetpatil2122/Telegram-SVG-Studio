@@ -81,7 +81,7 @@ function bytes(value: number) {
   return value < 1024 ? `${value} B` : `${(value / 1024).toFixed(1)} KB`
 }
 
-async function renderWebp(file: File): Promise<Blob> {
+async function renderWebp(file: File): Promise<{ blob: Blob; hasTransparency: boolean }> {
   const sourceUrl = URL.createObjectURL(file)
   try {
     const image = new Image()
@@ -99,12 +99,17 @@ async function renderWebp(file: File): Promise<Blob> {
     context.imageSmoothingEnabled = true
     context.imageSmoothingQuality = 'high'
     context.drawImage(image, 0, 0, width, height)
+    const pixels = context.getImageData(0, 0, width, height).data
+    let hasTransparency = false
+    for (let index = 3; index < pixels.length; index += 4) {
+      if (pixels[index] < 255) { hasTransparency = true; break }
+    }
 
     for (const quality of [0.96, 0.92, 0.88, 0.84]) {
       const output = await new Promise<Blob>((resolve, reject) => {
         canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('This browser could not encode WebP.')), 'image/webp', quality)
       })
-      if (output.size <= 512 * 1024) return output
+      if (output.size <= 512 * 1024) return { blob: output, hasTransparency }
     }
     throw new Error('This image cannot fit Telegram’s 512 KB static-sticker limit without reducing quality further.')
   } finally {
@@ -254,27 +259,36 @@ export default function App() {
       setTgsSize(result.tgsBytes)
       setPathCount(result.paths)
 
-      const nextWebpBlob = await renderWebp(file)
-      setWebpBlob(nextWebpBlob)
-
-      const tgsLink = await uploadExport(nextTgsBlob, baseName + '.tgs', 'application/x-tgsticker')
-      setTgsUrl(tgsLink)
+      const messages: string[] = []
 
       try {
-        const webpLink = await uploadExport(nextWebpBlob, baseName + '.webp', 'image/webp')
-        setWebpUrl(webpLink)
+        const tgsLink = await uploadExport(nextTgsBlob, baseName + '.tgs', 'application/x-tgsticker')
+        setTgsUrl(tgsLink)
       } catch {
-        setNotice('The previews are ready, but the WebP download could not be hosted.')
+        messages.push('The TGS preview is ready, but its download could not be hosted.')
+      }
+
+      try {
+        const webp = await renderWebp(file)
+        setWebpBlob(webp.blob)
+        const webpLink = await uploadExport(webp.blob, baseName + '.webp', 'image/webp')
+        setWebpUrl(webpLink)
+        if (!webp.hasTransparency) {
+          messages.push('This source image has no transparent pixels. The WebP keeps its background; use a transparent PNG for a cut-out sticker.')
+        }
+      } catch (webpError) {
+        messages.push(webpError instanceof Error ? webpError.message : 'Static WebP export is unavailable.')
       }
 
       try {
         const svgLink = await uploadExport(new Blob([result.svg], { type: 'image/svg+xml' }), baseName + '.svg', 'image/svg+xml')
         setSvgUrl(svgLink)
       } catch {
-        setNotice('The previews are ready. The editable SVG source is too large to host.')
+        messages.push('The editable SVG is available in the preview but could not be hosted for download.')
       }
+
       setPreviewMode('tgs')
-      if (!notice) setNotice('The TGS preview below is rendered from the exact exported .tgs file.')
+      setNotice(messages.length ? messages.join(' ') : 'The TGS preview is rendered from the exact exported .tgs file.')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to convert this image.')
     } finally {
@@ -311,7 +325,7 @@ export default function App() {
     } else if (window.confirm('Clear the current image and start over?')) run()
   }
 
-  const hasResults = Boolean(svg && tgsPreviewUrl && webpPreviewUrl)
+  const hasResults = Boolean(svg && tgsPreviewUrl)
 
   return (
     <main className="app-shell">
@@ -372,7 +386,7 @@ export default function App() {
 
           <div className="preview-tabs" role="tablist" aria-label="Sticker preview format">
             <button className={previewMode === 'tgs' ? 'active' : ''} onClick={() => setPreviewMode('tgs')}>TGS</button>
-            <button className={previewMode === 'webp' ? 'active' : ''} onClick={() => setPreviewMode('webp')}>WebP</button>
+            {webpPreviewUrl && <button className={previewMode === 'webp' ? 'active' : ''} onClick={() => setPreviewMode('webp')}>WebP</button>}
             <button className={previewMode === 'svg' ? 'active' : ''} onClick={() => setPreviewMode('svg')}>SVG source</button>
           </div>
 
@@ -383,7 +397,7 @@ export default function App() {
           </div>
           <div className="preview-caption">
             {previewMode === 'tgs' && <><strong>Animated sticker · .tgs</strong><span>Rendered from the exact gzipped Lottie file that will be downloaded.</span></>}
-            {previewMode === 'webp' && <><strong>Static sticker · .webp</strong><span>Rendered directly from your original image to preserve its pixels and transparency.</span></>}
+            {previewMode === 'webp' && <><strong>Static image · .webp</strong><span>Rendered directly from your original pixels. Existing transparency is preserved, but an opaque background is not removed automatically.</span></>}
             {previewMode === 'svg' && <><strong>Editable vector source · .svg</strong><span>For editing in vector software. Telegram sticker bots do not accept SVG uploads.</span></>}
           </div>
 
@@ -405,7 +419,7 @@ export default function App() {
             </button>
           </div>
 
-          <div className="info-note"><Info size={17} /><span>Use <b>TGS</b> for animated sticker upload, or <b>WebP</b> for a static sticker. SVG is only the editable source file.</span></div>
+          <div className="info-note"><Info size={17} /><span>Use <b>TGS</b> for animated sticker upload, or a transparent <b>WebP</b> for a static sticker. SVG is only the editable source file.</span></div>
           {notice && <p className="status-note">{notice}</p>}
           <button className="reset-pill" onClick={reset}><RefreshCw size={16} /> Create another sticker</button>
         </section>
