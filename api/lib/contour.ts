@@ -75,6 +75,8 @@ function findPalette(rgba: Buffer, width: number, height: number): { clusters: C
   if (!significant.length || significant.length > 24) return null
 
   let covered = 0
+  let distanceSum = 0
+  let farPixels = 0
   for (let i = 0; i < rgba.length; i += 4) {
     if (rgba[i + 3] < 128) continue
     let nearest = Infinity
@@ -82,13 +84,18 @@ function findPalette(rgba: Buffer, width: number, height: number): { clusters: C
       nearest = Math.min(nearest, distance(rgba[i], rgba[i + 1], rgba[i + 2], cluster))
     }
     if (nearest <= 46) covered++
+    distanceSum += Math.min(nearest, 80)
+    if (nearest > 22) farPixels++
   }
   let visibleCount = 0
   for (let i = 3; i < rgba.length; i += 4) if (rgba[i] >= 128) visibleCount++
   const coverage = covered / Math.max(1, visibleCount)
-  // Flat artwork is almost entirely explained by its palette. Gradients and
-  // photographs are not, and stay on the VTracer path.
-  if (coverage < 0.93) return null
+  const meanDistance = distanceSum / Math.max(1, visibleCount)
+  // Flat artwork is almost entirely explained by its palette, with pixels
+  // sitting on the ink colours (mean distance near zero). A gradient can
+  // pass a loose coverage test by banding, so it is rejected on distance:
+  // gradients and photographs stay on the VTracer path.
+  if (coverage < 0.93 || meanDistance > 7 || farPixels / Math.max(1, visibleCount) > 0.08) return null
   return { clusters: significant, coverage }
 }
 
@@ -308,9 +315,14 @@ export function traceFlatArtwork(
   const minArea = settings.minArea * scale * scale
 
   const borderTotal = 2 * width + 2 * height
+  // Aliased or highly detailed flat art can produce thousands of staircase
+  // vertices at the base tolerance; retry with a coarser tolerance so the
+  // outline stays smooth and the TGS stays small.
+  for (const epsilonScale of [1, 1.8, 3]) {
   const paths: Array<{ d: string; fill: string; area: number; vertices: number; loops: number }> = []
   let totalVertices = 0
   let totalLoops = 0
+  let overflow = false
 
   for (let c = 0; c < clusters.length; c++) {
     const cluster = clusters[c]
@@ -322,11 +334,11 @@ export function traceFlatArtwork(
     const loops = extractLoops(field, width, height)
       .filter(loop => loopArea(loop) >= minArea)
     if (!loops.length) continue
-    const simplified = loops.map(loop => simplifyLoop(loop, epsilon))
+    const simplified = loops.map(loop => simplifyLoop(loop, epsilon * epsilonScale))
     const vertices = simplified.reduce((sum, loop) => sum + loop.length, 0)
     totalVertices += vertices
     totalLoops += simplified.length
-    if (totalVertices > settings.maxVertices || totalLoops > 900) return null
+    if (totalVertices > settings.maxVertices || totalLoops > 900) { overflow = true; break }
     paths.push({
       d: simplified.map(loopToPath).join(''),
       fill: hex(cluster),
@@ -335,7 +347,9 @@ export function traceFlatArtwork(
       loops: simplified.length,
     })
   }
+  if (overflow) continue
   if (!paths.length) return null
+  if (totalVertices > 1100 && epsilonScale < 3 && quality !== 'detail') continue
 
   // Largest ink first so small details paint on top of the fills under them.
   paths.sort((a, b) => b.area - a.area)
@@ -349,4 +363,6 @@ export function traceFlatArtwork(
     vertices: totalVertices,
     loops: totalLoops,
   }
+  }
+  return null
 }
