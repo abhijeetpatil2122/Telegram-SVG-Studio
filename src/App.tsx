@@ -70,6 +70,7 @@ export default function App() {
   const picker = useRef<HTMLInputElement>(null)
   const mainActionRef = useRef<() => void>(() => undefined)
   const secondaryActionRef = useRef<() => void>(() => undefined)
+  const [buttonsLatched, setButtonsLatched] = useState(false)
   const createViewRef = useRef<HTMLDivElement>(null)
   const previewViewRef = useRef<HTMLDivElement>(null)
   const artworkRef = useRef<HTMLHeadingElement>(null)
@@ -431,12 +432,10 @@ export default function App() {
   // No SecondaryButton: secondary actions live in the interface itself.
   useEffect(() => {
     mainActionRef.current = () => {
-      if (view === 'preview' && result?.tgsBlob) {
+      if (file && !resultIsCurrent) {
+        void convert()
+      } else if (result?.tgsBlob) {
         void download(result.tgsBlob, `${baseName}.tgs`, 'application/x-tgsticker')
-      } else if (view === 'preview') {
-        setView('create')
-      } else if (resultIsCurrent) {
-        setView('preview')
       } else if (!file) {
         picker.current?.click()
       } else {
@@ -447,7 +446,7 @@ export default function App() {
 
   useEffect(() => {
     secondaryActionRef.current = () => {
-      if (view === 'preview' && result) reset()
+      if (result || file) reset()
     }
   })
 
@@ -470,14 +469,12 @@ export default function App() {
   useEffect(() => {
     const button = tg?.MainButton || tg?.BottomButton
     if (!insideTelegram || !button) return
-    // The native bottom button is only for the two real actions: creating
-    // and downloading the TGS. Choosing a file, viewing the preview and
-    // adjusting settings live in the interface and dock, with no button.
-    const showMain = Boolean(
-      busy || downloading ||
-      (view === 'create' && file && !resultIsCurrent) ||
-      (view === 'preview' && result?.tgsBlob),
-    )
+    // Once the native buttons appear they never hide again: hiding them
+    // resizes the Telegram WebView and the app visibly reloads/reflows.
+    // They stay across Create/Preview switches — Download TGS signals the
+    // result is ready, New artwork starts over, Create stays available.
+    if ((file || result) && !buttonsLatched) setButtonsLatched(true)
+    const showMain = Boolean(buttonsLatched || busy || downloading || file || result)
     if (!showMain) {
       button.hide()
     } else {
@@ -485,11 +482,13 @@ export default function App() {
         ? 'Preparing download…'
         : busy
           ? 'Creating sticker…'
-          : view === 'preview'
-            ? 'Download TGS'
-            : result
-              ? 'Create again'
-              : target === 'emoji' ? 'Create custom emoji' : 'Create sticker'
+          : file && !resultIsCurrent
+            ? result ? 'Create again' : target === 'emoji' ? 'Create custom emoji' : 'Create sticker'
+            : result?.tgsBlob
+              ? 'Download TGS'
+              : !file
+                ? 'Choose artwork'
+                : 'Create again'
       button.setParams({
         text,
         color: tg?.themeParams?.button_color,
@@ -501,24 +500,22 @@ export default function App() {
       if (busy || downloading) button.showProgress(false)
       else button.hideProgress()
     }
-    // SecondaryButton has exactly one appropriate job here: starting over
-    // from Preview, next to Download TGS. Everywhere else it stays hidden.
     const secondary = tg?.SecondaryButton
     if (secondary) {
-      if (view === 'preview' && result && !downloading && (!tg?.isVersionAtLeast || tg.isVersionAtLeast('7.10'))) {
+      if (showMain && (!tg?.isVersionAtLeast || tg.isVersionAtLeast('7.10'))) {
         secondary.setParams({
           text: 'New artwork',
           position: 'left',
           color: tg?.themeParams?.secondary_bg_color,
           text_color: tg?.themeParams?.accent_text_color || tg?.themeParams?.link_color,
-          is_active: !infoOpen,
+          is_active: !infoOpen && !downloading && Boolean(file || result),
           is_visible: true,
         })
       } else {
         secondary.hide()
       }
     }
-  }, [busy, downloading, file, infoOpen, insideTelegram, result, resultIsCurrent, target, tg, view])
+  }, [busy, buttonsLatched, downloading, file, infoOpen, insideTelegram, result, resultIsCurrent, target, tg, view])
 
   const previewUrl = previewFormat === 'webp' ? webpUrl : previewFormat === 'png' ? pngUrl : svgUrl
   const select = (action: () => void) => () => { action(); haptic(tg, 'selection') }
