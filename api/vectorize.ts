@@ -3,7 +3,7 @@ import * as vtracer from '@visioncortex/vtracer'
 import { PNG } from 'pngjs'
 import { parse as parseSvg } from 'svg-parser'
 import svgpath from 'svgpath'
-import { createTelegramTgs, isFullCanvasSvgPath, type MotionPreset } from './lib/sticker.js'
+import { createTelegramSvg, createTelegramTgs, isFullCanvasSvgPath, type MotionPreset } from './lib/sticker.js'
 import { traceFlatArtwork } from './lib/contour.js'
 
 export const config = { api: { bodyParser: false }, maxDuration: 60 }
@@ -680,7 +680,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST to submit an image.' })
   const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase()
-  if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/bmp', 'image/x-ms-bmp', 'image/svg+xml', 'application/xml', 'text/xml'].includes(type)) return res.status(415).json({ error: 'Choose a PNG, JPEG, WebP, GIF, BMP, SVG or SVG-based XML document.' })
+  if (!['image/png', 'image/svg+xml', 'application/xml', 'text/xml'].includes(type)) return res.status(415).json({ error: 'That file type is not supported. Choose a PNG or an SVG/XML file.' })
 
   try {
     const buffer = await readBody(req)
@@ -701,17 +701,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       ? Math.max(0, Math.min(0.2, supplied.padding))
       : 0.025
     const tgsOptions = { removeBackground, motion, padding }
+    // Downloaded SVG is always the Telegram-ready 512x512 path-only export,
+    // fitted with the same padding as the TGS.
+    const exportSvg = (source: string): string => {
+      try { return createTelegramSvg(source, tgsOptions) } catch { return source }
+    }
 
     const isPng = buffer.length > 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
-    const isJpeg = buffer.length > 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff
-    const isWebp = buffer.length > 12 && buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP'
     if (type === 'image/png' && !isPng) return res.status(422).json({ error: 'The uploaded file is not a valid PNG.' })
-    if (type === 'image/jpeg' && !isJpeg) return res.status(422).json({ error: 'The uploaded file is not a valid JPEG.' })
-    if (type === 'image/webp' && !isWebp) return res.status(422).json({ error: 'The uploaded file is not a valid WebP.' })
-    const isGif = buffer.length > 6 && ['GIF87a', 'GIF89a'].includes(buffer.toString('ascii', 0, 6))
-    const isBmp = buffer.length > 2 && buffer.toString('ascii', 0, 2) === 'BM'
-    if (type === 'image/gif' && !isGif) return res.status(422).json({ error: 'The uploaded file is not a valid GIF.' })
-    if ((type === 'image/bmp' || type === 'image/x-ms-bmp') && !isBmp) return res.status(422).json({ error: 'The uploaded file is not a valid BMP.' })
 
     if (['image/svg+xml', 'application/xml', 'text/xml'].includes(type)) {
       const svg = normalizeImportedSvg(buffer.toString('utf8'), removeBackground)
@@ -720,7 +717,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       try { sticker = createTelegramTgs(svg, tgsOptions) }
       catch (error) { tgsError = error instanceof Error ? error.message : 'SVG could not be packaged as TGS.' }
       return res.status(200).json({
-        svg,
+        svg: exportSvg(svg),
         tgs: sticker ? sticker.buffer.toString('base64') : null,
         tgsBytes: sticker?.buffer.byteLength || 0,
         paths: sticker?.pathCount || [...svg.matchAll(/<path\b/gi)].length,
@@ -754,7 +751,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           const svg = normalizeSvg(contour.svg, false)
           const sticker = createTelegramTgs(svg, tgsOptions)
           return res.status(200).json({
-            svg,
+            svg: exportSvg(svg),
             tgs: sticker.buffer.toString('base64'),
             tgsBytes: sticker.buffer.byteLength,
             tgsAvailable: true,
@@ -908,7 +905,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const smallest = sizes.length ? Math.min(...sizes) : null
       const sizeHint = smallest === null ? '' : ' Smallest attempt: approximately ' + smallest + ' KB.'
       return res.status(200).json({
-        svg: fallbackSvg,
+        svg: exportSvg(fallbackSvg),
         tgs: null,
         tgsBytes: 0,
         paths: fallbackPaths,
@@ -952,7 +949,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       pathPrecision: profile.pathPrecision, optimize: 2,
     }
     return res.status(200).json({
-      svg,
+      svg: exportSvg(svg),
       tgs: sticker.buffer.toString('base64'),
       tgsBytes: sticker.buffer.byteLength,
       tgsAvailable: true,
@@ -971,7 +968,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       motion,
       padding: sticker.padding,
       attempts: failures.length + 1,
-      inputFormat: type.replace('image/', '').replace('x-ms-', ''),
+      inputFormat: 'png',
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Vectorization failed.'

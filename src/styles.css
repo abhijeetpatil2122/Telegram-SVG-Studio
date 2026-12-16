@@ -894,3 +894,50 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; box-shadow: n
    needed) instead of taking the whole screen like the general guide. */
 .sheet-topic { max-height: min(82dvh, calc(100dvh - var(--safe-top) - 10px)); }
 @keyframes sheet-up { from { transform: translateY(48px); } }
+
+/* ── v2.5: slim blurred header, blue blurred dock ──
+   The header is only the centred name now, sitting below the notch and
+   Telegram's fullscreen controls, with the small blue line under it.
+   Content scrolling underneath blurs through the translucent bar. */
+.app-header {
+  justify-content: center;
+  padding:
+    calc(var(--safe-top) + 6px)
+    calc(16px + var(--safe-right))
+    7px
+    calc(16px + var(--safe-left));
+  background: color-mix(in srgb, var(--group) 72%, transparent);
+  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  border-bottom: 1.5px solid var(--accent);
+}
+.header-title strong { font-size: 15px; letter-spacing: -.2px; }
+.header-title span { font-size: 10.5px; }
+
+/* Guide button lives in the page now and scrolls with it. */
+.intro-group { position: relative; }
+.intro-help {
+  position: absolute;
+  top: 16px; right: 16px;
+  width: 38px; height: 38px; flex-basis: 38px;
+  color: var(--accent);
+}
+.intro-row h1 { padding-right: 44px; }
+
+/* Dock: blue-tinted glass to match the header blur and blue line. */
+.tab-bar {
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, color-mix(in srgb, var(--group) 82%, transparent));
+  backdrop-filter: blur(20px) saturate(1.6);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+}
+.tab-indicator {
+  background: color-mix(in srgb, var(--accent) 30%, var(--group-raised));
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+/* Unsupported-file and conversion errors use Telegram's destructive colour. */
+.error-message {
+  color: var(--tg-theme-destructive-text-color, var(--danger));
+  background: color-mix(in srgb, var(--tg-theme-destructive-text-color, var(--danger)) 14%, var(--group));
+}

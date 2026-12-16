@@ -14,13 +14,10 @@ This is Muse's separate-branch version of the original Telegram SVG Studio proje
 Inputs:
 
 - PNG
-- JPEG
-- WebP (animated uses the first frame)
-- GIF (first frame)
-- BMP
-- AVIF, ICO and HEIC/HEIF where the device browser can decode them
 - SVG
 - SVG-based XML
+
+Other file types are rejected with an error. Outputs are TGS, WebP, PNG and a Telegram-ready 512 x 512 path-only SVG.
 
 Source files may be up to 10 MB. Raster artwork is prepared in the browser (huge images downscaled, small icons upscaled for smoother tracing) so the tracing upload stays under 4 MB.
 

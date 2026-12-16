@@ -47,7 +47,7 @@ async function decodeImage(source: Blob): Promise<ImageBitmap | HTMLImageElement
     await image.decode()
     return image
   } catch {
-    throw new Error('This device could not decode that image format. Convert it to PNG, JPG or WebP and try again.')
+    throw new Error('This PNG could not be decoded. Try a different PNG file.')
   } finally {
     URL.revokeObjectURL(url)
   }
@@ -282,12 +282,7 @@ export async function prepareArtwork(
     }
   }
 
-  const animated = file.type === 'image/gif' || /\.gif$/i.test(file.name)
-  return prepareRasterBlob(
-    file,
-    options,
-    animated ? 'Animated source: first frame used' : undefined,
-  )
+  return prepareRasterBlob(file, options)
 }
 
 export async function renderStaticExport(

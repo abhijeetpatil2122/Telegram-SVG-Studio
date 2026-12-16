@@ -757,20 +757,28 @@ function applyGradientTransform(point: Point, transform?: string): Point {
   return [x, y]
 }
 
-export function createTelegramTgs(svg: string, options: boolean | TgsOptions = true) {
+const MOTION_MIN_PADDING: Record<MotionPreset, number> = {
+  still: 0, bounce: 0.05, pulse: 0.025, wiggle: 0.035, float: 0.035,
+}
+
+/**
+ * Parses SVG artwork and fits it onto the 512x512 Telegram canvas with the
+ * requested padding. Shared by the TGS exporter and the Telegram-ready SVG
+ * exporter so both files show the artwork at exactly the same size.
+ */
+function fitArtwork(svg: string, options: boolean | TgsOptions = true) {
   const settings: TgsOptions = typeof options === 'boolean' ? { removeBackground: options } : options
   const removeBackground = settings.removeBackground !== false
   const motion = settings.motion || 'still'
-  const requestedPadding = Number.isFinite(settings.padding) ? settings.padding! : 0.025
-  const padding = Math.max(motion === 'still' ? 0 : 0.055, Math.min(0.2, requestedPadding))
+  const requestedPadding = Number.isFinite(settings.padding) ? settings.padding! : 0.02
+  const padding = Math.max(MOTION_MIN_PADDING[motion], Math.min(0.12, requestedPadding))
   const parsed = extractSvg(svg)
 
   type ParsedSource = { source: VectorPath; shapes: ShapePath[] }
   const parsedSources: ParsedSource[] = []
-  let bounds = {
-    minX: parsed.minX, minY: parsed.minY,
-    maxX: parsed.minX + parsed.width, maxY: parsed.minY + parsed.height,
-  }
+  // Bounds from path vertices only: including Bezier control points
+  // overestimates the artwork and shrinks it inside the canvas.
+  const bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity }
   let sourceVertexCount = 0
 
   parsed.paths.forEach((source, sourceIndex) => {
@@ -784,22 +792,22 @@ export function createTelegramTgs(svg: string, options: boolean | TgsOptions = t
         throw new Error('This image contains too much vector geometry for a Telegram sticker. Try a smaller source image or use the static WebP export.')
       }
       shapes.push(shape)
-      for (let index = 0; index < shape.v.length; index++) {
-        const points: Point[] = [
-          shape.v[index],
-          add(shape.v[index], shape.i[index]),
-          add(shape.v[index], shape.o[index]),
-        ]
-        for (const [x, y] of points) {
-          bounds.minX = Math.min(bounds.minX, x); bounds.minY = Math.min(bounds.minY, y)
-          bounds.maxX = Math.max(bounds.maxX, x); bounds.maxY = Math.max(bounds.maxY, y)
-        }
+      for (const [x, y] of shape.v) {
+        bounds.minX = Math.min(bounds.minX, x); bounds.minY = Math.min(bounds.minY, y)
+        bounds.maxX = Math.max(bounds.maxX, x); bounds.maxY = Math.max(bounds.maxY, y)
       }
     }
     if (shapes.length) parsedSources.push({ source, shapes })
   })
 
-  if (!parsedSources.length) throw new Error('No usable vector artwork was produced from this image.')
+  if (!parsedSources.length || !Number.isFinite(bounds.minX)) {
+    throw new Error('No usable vector artwork was produced from this image.')
+  }
+  // Small allowance for curve bulge beyond the outermost vertices.
+  const bulgeX = (bounds.maxX - bounds.minX) * 0.004
+  const bulgeY = (bounds.maxY - bounds.minY) * 0.004
+  bounds.minX -= bulgeX; bounds.maxX += bulgeX
+  bounds.minY -= bulgeY; bounds.maxY += bulgeY
   const sourceWidth = Math.max(1, bounds.maxX - bounds.minX)
   const sourceHeight = Math.max(1, bounds.maxY - bounds.minY)
   const available = 512 * (1 - padding * 2)
@@ -879,6 +887,11 @@ export function createTelegramTgs(svg: string, options: boolean | TgsOptions = t
     }
   }
 
+  return { sourceGroups, motion, padding }
+}
+
+export function createTelegramTgs(svg: string, options: boolean | TgsOptions = true) {
+  const { sourceGroups, motion, padding } = fitArtwork(svg, options)
   const tolerances = [0, 0.15, 0.25, 0.35, 0.5, 0.65, 0.8, 0.95]
   let best: Buffer | null = null
   let bestTolerance = 0
@@ -920,6 +933,86 @@ export function createTelegramTgs(svg: string, options: boolean | TgsOptions = t
     motion,
     padding,
   }
+}
+
+
+function shapeToPathData(shape: ShapePath): string {
+  const fmt = (value: number) => String(Math.round(value * 100) / 100)
+  const count = shape.v.length
+  if (!count) return ''
+  let d = `M${fmt(shape.v[0][0])} ${fmt(shape.v[0][1])}`
+  const segments = shape.c ? count : count - 1
+  for (let index = 0; index < segments; index++) {
+    const current = shape.v[index]
+    const next = shape.v[(index + 1) % count]
+    const c1 = add(current, shape.o[index])
+    const c2 = add(next, shape.i[(index + 1) % count])
+    d += `C${fmt(c1[0])} ${fmt(c1[1])} ${fmt(c2[0])} ${fmt(c2[1])} ${fmt(next[0])} ${fmt(next[1])}`
+  }
+  return shape.c ? d + 'Z' : d
+}
+
+/**
+ * Telegram-ready SVG: exactly 512x512, path-only geometry already fitted to
+ * the canvas with the same padding as the TGS, no groups, transforms, text,
+ * images or external references. This is the shape SVG-to-TGS tools and
+ * Telegram's animation requirements expect.
+ */
+export function createTelegramSvg(svg: string, options: boolean | TgsOptions = true): string {
+  const { sourceGroups } = fitArtwork(svg, options)
+  const fmt = (value: number) => String(Math.round(value * 1000) / 1000)
+  const linecaps = ['', 'butt', 'round', 'square']
+  const linejoins = ['', 'miter', 'round', 'bevel']
+
+  const render = (tolerance: number): string => {
+    const defs: string[] = []
+    const paths: string[] = []
+    sourceGroups.forEach((group, groupIndex) => {
+      let fill = 'none'
+      if (group.gradient) {
+        const id = `g${groupIndex}`
+        const stops = group.gradient.stops.map(stop =>
+          `<stop offset="${fmt(stop.offset)}" stop-color="${stop.color}"${stop.opacity < 1 ? ` stop-opacity="${fmt(stop.opacity)}"` : ''}/>`,
+        ).join('')
+        if (group.gradient.type === 'linear') {
+          defs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${fmt(group.gradient.start[0])}" y1="${fmt(group.gradient.start[1])}" x2="${fmt(group.gradient.end[0])}" y2="${fmt(group.gradient.end[1])}">${stops}</linearGradient>`)
+        } else {
+          const radius = Math.hypot(group.gradient.end[0] - group.gradient.start[0], group.gradient.end[1] - group.gradient.start[1])
+          defs.push(`<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${fmt(group.gradient.start[0])}" cy="${fmt(group.gradient.start[1])}" r="${fmt(radius)}">${stops}</radialGradient>`)
+        }
+        fill = `url(#${id})`
+      } else if (group.fill) {
+        fill = group.fill
+      }
+      const attrs = [
+        `fill="${fill}"`,
+        group.fillOpacity < 1 ? `fill-opacity="${fmt(group.fillOpacity)}"` : '',
+        group.fillRule === 2 ? 'fill-rule="evenodd"' : '',
+        group.stroke && group.strokeWidth > 0 ? `stroke="${group.stroke}"` : '',
+        group.stroke && group.strokeWidth > 0 ? `stroke-width="${fmt(group.strokeWidth)}"` : '',
+        group.stroke && group.strokeOpacity < 1 ? `stroke-opacity="${fmt(group.strokeOpacity)}"` : '',
+        group.stroke && linecaps[group.strokeLinecap] ? `stroke-linecap="${linecaps[group.strokeLinecap]}"` : '',
+        group.stroke && linejoins[group.strokeLinejoin] ? `stroke-linejoin="${linejoins[group.strokeLinejoin]}"` : '',
+        group.stroke && group.strokeDasharray.length ? `stroke-dasharray="${group.strokeDasharray.map(fmt).join(' ')}"` : '',
+      ].filter(Boolean).join(' ')
+      for (const shape of group.shapes) {
+        const simplified = simplifyPolygon(shape, tolerance)
+        const d = shapeToPathData(simplified)
+        if (d) paths.push(`<path d="${d}" ${attrs}/>`)
+      }
+    })
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">` +
+      (defs.length ? `<defs>${defs.join('')}</defs>` : '') +
+      paths.join('') + '</svg>'
+  }
+
+  // Keep the file a sane size for other converters without losing the art.
+  let output = render(0)
+  for (const tolerance of [0.25, 0.5, 0.8, 1.2]) {
+    if (output.length <= 512 * 1024) break
+    output = render(tolerance)
+  }
+  return output
 }
 
 export function validateTelegramTgsBuffer(buffer: Buffer): Record<string, unknown> {

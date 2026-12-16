@@ -75,10 +75,11 @@ export default function App() {
   const [target, setTarget] = useState<ArtworkTarget>('sticker')
   const [quality, setQuality] = useState<Quality>('auto')
   const [motion, setMotion] = useState<Motion>('still')
-  const [padding, setPadding] = useState(4)
+  const [padding, setPadding] = useState(2)
   const [removeBackground, setRemoveBackground] = useState(true)
   const [tolerance, setTolerance] = useState(34)
   const [result, setResult] = useState<ConversionResult | null>(null)
+  const [resultSignature, setResultSignature] = useState('')
   const [previewFormat, setPreviewFormat] = useState<PreviewFormat>('tgs')
   const [previewBackground, setPreviewBackground] = useState<PreviewBackground>('checker')
   const [busy, setBusy] = useState(false)
@@ -112,7 +113,9 @@ export default function App() {
         if (settings.target) setTarget(settings.target)
         if (settings.quality) setQuality(settings.quality)
         if (settings.motion) setMotion(settings.motion)
-        if (typeof settings.padding === 'number') setPadding(settings.padding)
+        // Padding range narrowed to 0-10%: legacy large values made the
+        // artwork sit small in the TGS canvas, so migrate them back.
+        if (typeof settings.padding === 'number') setPadding(settings.padding > 10 ? 3 : Math.max(0, settings.padding))
         if (typeof settings.removeBackground === 'boolean') setRemoveBackground(settings.removeBackground)
         if (typeof settings.tolerance === 'number') setTolerance(settings.tolerance)
       } catch {
@@ -193,10 +196,10 @@ export default function App() {
   }, [infoOpen, view, tg])
 
   const choose = useCallback(async (next: File) => {
-    const extensionAllowed = /\.(?:png|jpe?g|webp|gif|bmp|avif|ico|heic|heif|svg|xml)$/i.test(next.name)
-    const typeAllowed = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/bmp', 'image/x-ms-bmp', 'image/avif', 'image/x-icon', 'image/vnd.microsoft.icon', 'image/heic', 'image/heif', 'image/svg+xml', 'application/xml', 'text/xml'].includes(next.type)
+    const extensionAllowed = /\.(?:png|svg|xml)$/i.test(next.name)
+    const typeAllowed = ['image/png', 'image/svg+xml', 'application/xml', 'text/xml'].includes(next.type)
     if (!typeAllowed && !extensionAllowed) {
-      setError('Choose a PNG, JPEG, WebP, GIF, BMP, AVIF, ICO, HEIC, SVG or SVG-based XML file.')
+      setError('That file type is not supported. Choose a PNG or an SVG/XML file.')
       haptic(tg, 'error')
       return
     }
@@ -229,8 +232,14 @@ export default function App() {
 
   useEffect(() => () => { if (sourceUrl) URL.revokeObjectURL(sourceUrl) }, [sourceUrl])
 
+  const currentSignature = file
+    ? [file.name, file.size, file.lastModified, target, quality, motion, padding, removeBackground, tolerance].join('|')
+    : ''
+  const resultIsCurrent = Boolean(result && resultSignature && resultSignature === currentSignature)
+
   const convert = useCallback(async () => {
     if (!file || busy) return
+    const signatureAtStart = [file.name, file.size, file.lastModified, target, quality, motion, padding, removeBackground, tolerance].join('|')
     setBusy(true)
     setError('')
     setNotice('')
@@ -330,6 +339,7 @@ export default function App() {
       attempts, engine, paletteCoverage,
       sourceNote: prepared.sourceNote || '',
     })
+    setResultSignature(signatureAtStart)
     setPreviewFormat(tgsBlob ? 'tgs' : webpBlob ? 'webp' : svg ? 'svg' : 'png')
     setNotice(messages.filter(Boolean).join(' '))
     setBusy(false)
@@ -404,6 +414,8 @@ export default function App() {
         void download(result.tgsBlob, `${baseName}.tgs`, 'application/x-tgsticker')
       } else if (view === 'preview') {
         setView('create')
+      } else if (resultIsCurrent) {
+        setView('preview')
       } else if (!file) {
         picker.current?.click()
       } else {
@@ -426,24 +438,34 @@ export default function App() {
   useEffect(() => {
     const button = tg?.MainButton || tg?.BottomButton
     if (!insideTelegram || !button) return
+    // The sheet is inside the WebView and cannot cover Telegram's native
+    // bottom button, so the button hides while any sheet is open.
+    if (infoOpen) {
+      button.hide()
+      return
+    }
     const text = busy
       ? 'Creating sticker…'
       : view === 'preview'
-        ? result?.tgsBlob ? 'Download TGS' : 'Back to create'
-        : !file
-          ? 'Choose artwork'
-          : target === 'emoji' ? 'Create custom emoji' : 'Create sticker'
+        ? result?.tgsBlob ? 'Download TGS' : 'Adjust settings'
+        : resultIsCurrent
+          ? 'View preview'
+          : !file
+            ? 'Choose artwork'
+            : result
+              ? 'Create again'
+              : target === 'emoji' ? 'Create custom emoji' : 'Create sticker'
     button.setParams({
       text,
       color: tg?.themeParams?.button_color,
       text_color: tg?.themeParams?.button_text_color,
-      is_active: !busy && !infoOpen,
+      is_active: !busy,
       is_visible: true,
-      has_shine_effect: Boolean(file && !busy && view === 'create'),
+      has_shine_effect: Boolean(file && !busy && view === 'create' && !resultIsCurrent),
     })
     if (busy) button.showProgress(false)
     else button.hideProgress()
-  }, [busy, file, infoOpen, insideTelegram, result, target, tg, view])
+  }, [busy, file, infoOpen, insideTelegram, result, resultIsCurrent, target, tg, view])
 
   const previewUrl = previewFormat === 'webp' ? webpUrl : previewFormat === 'png' ? pngUrl : svgUrl
   const select = (action: () => void) => () => { action(); haptic(tg, 'selection') }
@@ -460,24 +482,23 @@ export default function App() {
   return (
     <main className="app-shell">
       <header className="app-header">
-        <span className="header-circle brand-circle"><Sparkles size={20} /></span>
         <div className="header-title">
           <strong>StickerForge</strong>
           <span>{view === 'create' ? 'Telegram sticker studio' : 'Preview & download'}</span>
         </div>
-        <button className="header-circle" onClick={() => openHelp('guide')} aria-label="How StickerForge works">
-          <Info size={20} />
-        </button>
       </header>
 
       {view === 'create' && (
         <div className="view" key="create">
           <section className="group intro-group">
+            <button className="round-icon-button intro-help" onClick={() => openHelp('guide')} aria-label="How StickerForge works">
+              <Info size={19} />
+            </button>
             <div className="intro-row">
               <span className="intro-icon"><WandSparkles size={26} /></span>
               <div>
                 <h1>Artwork in. Sharp sticker out.</h1>
-                <p>Transparent PNGs, SVGs and other artwork become valid TGS, static WebP/PNG and editable vectors.</p>
+                <p>Transparent PNGs and SVGs become valid TGS, static WebP/PNG and editable vectors.</p>
               </div>
             </div>
             <div className="format-pills" aria-label="Telegram limits">
@@ -507,7 +528,7 @@ export default function App() {
                   <span className="upload-symbol"><ImagePlus size={28} /></span>
                   <strong>Choose image</strong>
                   <span>Tap to browse or drop artwork here</span>
-                  <small>PNG · JPG · WebP · GIF · BMP · AVIF · SVG · XML · up to 10 MB</small>
+                  <small>PNG · SVG · XML · up to 10 MB</small>
                 </button>
                 <button className="list-row action-row" onClick={() => void choose(sampleArtworkFile())}>
                   <span className="row-icon tint-violet"><Sparkles size={19} /></span>
@@ -531,7 +552,7 @@ export default function App() {
             )}
             <input
               ref={picker} type="file" hidden
-              accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,image/x-icon,image/heic,image/heif,image/svg+xml,application/xml,text/xml,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.ico,.heic,.heif,.svg,.xml"
+              accept="image/png,image/svg+xml,application/xml,text/xml,.png,.svg,.xml"
               onChange={event => {
                 const next = event.target.files?.[0]
                 if (next) void choose(next)
@@ -539,6 +560,7 @@ export default function App() {
               }}
             />
           </section>
+          {error && <div className="message error-message" role="alert"><TriangleAlert size={17} />{error}</div>}
 
           <h2 className="group-title">Create for</h2>
           <section className="group padded-group">
@@ -602,7 +624,7 @@ export default function App() {
               value={padding}
               display={`${padding}%`}
               min={0}
-              max={18}
+              max={10}
               onChange={setPadding}
             />
             <SliderRow
@@ -629,13 +651,16 @@ export default function App() {
             </button>
           </section>
 
-          {error && <div className="message error-message"><TriangleAlert size={17} />{error}</div>}
-
           {!insideTelegram && (
-            <button className="primary-pill" disabled={!file || busy} onClick={() => void convert()}>
+            <button
+              className="primary-pill" disabled={!file || busy}
+              onClick={() => resultIsCurrent ? setView('preview') : void convert()}
+            >
               {busy
                 ? <><LoaderCircle className="spin" size={19} /> Creating sticker…</>
-                : <><WandSparkles size={19} /> {target === 'emoji' ? 'Create custom emoji' : 'Create sticker'}</>}
+                : resultIsCurrent
+                  ? <><Eye size={19} /> View preview</>
+                  : <><WandSparkles size={19} /> {result ? 'Create again' : target === 'emoji' ? 'Create custom emoji' : 'Create sticker'}</>}
             </button>
           )}
         </div>
@@ -865,8 +890,8 @@ export default function App() {
               <div className="list-row align-start">
                 <span className="row-icon tint-blue"><WandSparkles size={19} /></span>
                 <span className="row-main">
-                  <strong>PNG/JPG/WebP/GIF/BMP/AVIF → SVG → TGS</strong>
-                  <small>Flat-colour art (including semi-transparent fills) is traced from its exact sub-pixel ink contours, so straight edges stay straight. Gradients and detailed art use adaptive tracing profiles until the TGS fits. Animated GIF/WebP uses its first frame.</small>
+                  <strong>PNG → SVG → TGS</strong>
+                  <small>Flat-colour art (including semi-transparent fills) is traced from its exact sub-pixel ink contours, so straight edges stay straight. Gradients and detailed art use adaptive tracing profiles until the TGS fits.</small>
                 </span>
               </div>
               <div className="list-row align-start">

@@ -1,6 +1,6 @@
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { createTelegramTgs, validateTelegramTgsBuffer, type MotionPreset } from '../api/lib/sticker.js'
+import { createTelegramSvg, createTelegramTgs, validateTelegramTgsBuffer, type MotionPreset } from '../api/lib/sticker.js'
 
 const solidSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M50 8a42 42 0 1 0 0 84 42 42 0 0 0 0-84z" fill="#229ed9"/><path d="M30 60 Q50 78 70 60" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round"/></svg>`
 const gradientSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="body" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs><path d="M36 12h28a24 24 0 0 1 24 24v28a24 24 0 0 1-24 24H36a24 24 0 0 1-24-24V36a24 24 0 0 1 24-24z" fill="url(#body)"/></svg>`
@@ -25,7 +25,7 @@ describe('Telegram TGS exporter', () => {
       const result = createTelegramTgs(solidSvg, { motion, padding: 0 })
       const parsed = validateTelegramTgsBuffer(result.buffer)
       expect(result.motion).toBe(motion)
-      expect(result.padding).toBeGreaterThanOrEqual(0.055)
+      expect(result.padding).toBeGreaterThanOrEqual(0.025)
       expect(parsed.op).toBe(120)
       const json = JSON.parse(gunzipSync(result.buffer).toString('utf8')) as {
         layers: Array<{ ks: Record<string, { a: number }> }>
@@ -33,6 +33,19 @@ describe('Telegram TGS exporter', () => {
       expect(Object.values(json.layers[0].ks).some(value => value.a === 1)).toBe(true)
     },
   )
+
+  it('exports a Telegram-ready 512x512 path-only SVG fitted like the TGS', () => {
+    const svg = createTelegramSvg(solidSvg, { motion: 'still', padding: 0.02 })
+    expect(svg).toContain('width="512" height="512" viewBox="0 0 512 512"')
+    expect(svg).not.toMatch(/transform=|<g[ >]|<text|<image/)
+    const coords = [...svg.matchAll(/d="([^"]+)"/g)]
+      .flatMap(match => match[1].match(/-?\d*\.?\d+/g) || [])
+      .map(Number)
+    expect(Math.min(...coords)).toBeGreaterThanOrEqual(0)
+    expect(Math.max(...coords)).toBeLessThanOrEqual(512)
+    // Artwork fills the canvas: with 2% padding the circle spans ~490px.
+    expect(Math.max(...coords) - Math.min(...coords)).toBeGreaterThan(460)
+  })
 
   it('preserves linear gradients as Lottie gradient fills', () => {
     const result = createTelegramTgs(gradientSvg, { motion: 'still', padding: 0.02 })
