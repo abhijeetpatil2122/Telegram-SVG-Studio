@@ -70,7 +70,6 @@ export default function App() {
   const picker = useRef<HTMLInputElement>(null)
   const mainActionRef = useRef<() => void>(() => undefined)
   const secondaryActionRef = useRef<() => void>(() => undefined)
-  const [buttonsLatched, setButtonsLatched] = useState(false)
   const createViewRef = useRef<HTMLDivElement>(null)
   const previewViewRef = useRef<HTMLDivElement>(null)
   const artworkRef = useRef<HTMLHeadingElement>(null)
@@ -469,12 +468,14 @@ export default function App() {
   useEffect(() => {
     const button = tg?.MainButton || tg?.BottomButton
     if (!insideTelegram || !button) return
-    // Once the native buttons appear they never hide again: hiding them
-    // resizes the Telegram WebView and the app visibly reloads/reflows.
-    // They stay across Create/Preview switches — Download TGS signals the
-    // result is ready, New artwork starts over, Create stays available.
-    if ((file || result) && !buttonsLatched) setButtonsLatched(true)
-    const showMain = Boolean(buttonsLatched || busy || downloading || file || result)
+    // Buttons follow the current action and hide when there is none.
+    // The app shell keeps a fixed height (see telegram.ts) so showing or
+    // hiding them does not reflow/reload the interface.
+    const showMain = Boolean(
+      busy || downloading ||
+      (file && !resultIsCurrent) ||
+      (view === 'preview' && result?.tgsBlob),
+    )
     if (!showMain) {
       button.hide()
     } else {
@@ -502,7 +503,7 @@ export default function App() {
     }
     const secondary = tg?.SecondaryButton
     if (secondary) {
-      if (showMain && (!tg?.isVersionAtLeast || tg.isVersionAtLeast('7.10'))) {
+      if (view === 'preview' && result && showMain && (!tg?.isVersionAtLeast || tg.isVersionAtLeast('7.10'))) {
         secondary.setParams({
           text: 'New artwork',
           position: 'left',
@@ -515,7 +516,7 @@ export default function App() {
         secondary.hide()
       }
     }
-  }, [busy, buttonsLatched, downloading, file, infoOpen, insideTelegram, result, resultIsCurrent, target, tg, view])
+  }, [busy, downloading, file, infoOpen, insideTelegram, result, resultIsCurrent, target, tg, view])
 
   const previewUrl = previewFormat === 'webp' ? webpUrl : previewFormat === 'png' ? pngUrl : svgUrl
   const select = (action: () => void) => () => { action(); haptic(tg, 'selection') }
@@ -1047,7 +1048,7 @@ export default function App() {
             </>)}
 
             <p className="sheet-debug">
-              {tg ? `viewport ${tg.viewportHeight ?? '-'} / stable ${tg.viewportStableHeight ?? '-'} · safe bottom ${tg.safeAreaInset?.bottom ?? '-'} · content bottom ${tg.contentSafeAreaInset?.bottom ?? '-'} · fullscreen ${String(tg.isFullscreen ?? '-')}` : 'browser mode'}
+              {tg ? `v2.9.6 · inner ${window.innerHeight} · viewport ${tg.viewportHeight ?? '-'} / stable ${tg.viewportStableHeight ?? '-'} · safe bottom ${tg.safeAreaInset?.bottom ?? '-'} · content bottom ${tg.contentSafeAreaInset?.bottom ?? '-'} · fullscreen ${String(tg.isFullscreen ?? '-')}` : 'browser mode'}
             </p>
             <button className="primary-pill sheet-done" onClick={() => setInfoOpen(false)}>Got it</button>
             </div>

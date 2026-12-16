@@ -177,6 +177,12 @@ export function applyTelegramTheme(tg?: TelegramWebApp) {
   setInsets('content-safe-area-inset', tg.contentSafeAreaInset)
   if (typeof tg.viewportStableHeight === 'number' && tg.viewportStableHeight > 0) {
     root.style.setProperty('--app-viewport-stable-height', `${tg.viewportStableHeight}px`)
+    // Fixed once: MainButton show/hide changes the viewport height, and a
+    // shell that follows it reflows like a reload. The shell keeps its
+    // first stable height; the dock formula accounts for the button.
+    if (!root.style.getPropertyValue('--app-shell-height')) {
+      root.style.setProperty('--app-shell-height', `${tg.viewportStableHeight}px`)
+    }
   }
   if (typeof tg.viewportHeight === 'number' && tg.viewportHeight > 0) {
     root.style.setProperty('--app-viewport-height', `${tg.viewportHeight}px`)

@@ -1147,3 +1147,8 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; box-shadow: n
     var(--tg-content-safe-area-inset-bottom, 0px) + 98px
   );
 }
+
+
+.app-shell {
+  height: var(--app-shell-height, 100dvh);
+}
