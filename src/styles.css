@@ -660,3 +660,23 @@ input[type="range"]::-moz-range-thumb {
     animation-iteration-count: 1 !important;
   }
 }
+
+/* Header stays readable over scrolling cards; sheet header stays pinned. */
+.app-header::before {
+  inset: -12px -16px -18px;
+  background: linear-gradient(to bottom, var(--app-bg) 68%, color-mix(in srgb, var(--app-bg) 72%, transparent) 86%, transparent);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  mask-image: linear-gradient(to bottom, #000 78%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 78%, transparent);
+}
+.sheet { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--hint) 45%, transparent) transparent; }
+.sheet::-webkit-scrollbar { width: 6px; }
+.sheet::-webkit-scrollbar-thumb { border-radius: 999px; background: color-mix(in srgb, var(--hint) 45%, transparent); }
+.sheet-grabber, .sheet-header {
+  position: sticky;
+  z-index: 2;
+  background: var(--app-bg);
+}
+.sheet-grabber { top: 0; box-shadow: 0 0 0 8px var(--app-bg); }
+.sheet-header { top: 22px; padding-bottom: 10px; }
