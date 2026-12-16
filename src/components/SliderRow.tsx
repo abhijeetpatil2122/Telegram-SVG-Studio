@@ -2,9 +2,10 @@ import type { CSSProperties, ReactNode } from 'react'
 
 /** Thin Telegram-style slider with a filled track and live value. */
 export function SliderRow({
-  icon, label, value, display, min, max, disabled, onChange,
+  icon, tint, label, value, display, min, max, disabled, onChange,
 }: {
   icon: ReactNode
+  tint: string
   label: string
   value: number
   display: string
@@ -16,7 +17,7 @@ export function SliderRow({
   const fill = ((value - min) / (max - min)) * 100
   return (
     <div className={`list-row slider-row${disabled ? ' is-disabled' : ''}`}>
-      <span className="row-icon">{icon}</span>
+      <span className={`row-icon tint-${tint}`}>{icon}</span>
       <div className="row-main">
         <div className="row-head">
           <strong>{label}</strong>

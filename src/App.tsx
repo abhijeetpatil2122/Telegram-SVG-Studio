@@ -618,6 +618,7 @@ export default function App() {
           <section className="group">
             <SliderRow
               icon={<Maximize2 size={19} />}
+              tint="cyan"
               label="Padding"
               value={padding}
               display={`${padding}%`}
@@ -627,6 +628,7 @@ export default function App() {
             />
             <SliderRow
               icon={<SlidersHorizontal size={19} />}
+              tint="amber"
               label="Background tolerance"
               value={tolerance}
               display={String(tolerance)}
@@ -640,7 +642,7 @@ export default function App() {
               aria-pressed={removeBackground}
               onClick={select(() => setRemoveBackground(value => !value))}
             >
-              <span className="row-icon tint-violet"><Scissors size={19} /></span>
+              <span className="row-icon tint-teal"><Scissors size={19} /></span>
               <span className="row-main">
                 <strong>Remove edge background</strong>
                 <small>Only colours connected to the image edges</small>
@@ -759,7 +761,7 @@ export default function App() {
                   disabled={!result.tgsBlob || Boolean(downloading)}
                   onClick={() => void download(result.tgsBlob, `${baseName}.tgs`, 'application/x-tgsticker')}
                 >
-                  <span className="row-icon"><Sparkles size={19} /></span>
+                  <span className="row-icon tint-blue"><Sparkles size={19} /></span>
                   <span className="row-main">
                     <strong>Download TGS</strong>
                     <small>{result.tgsBlob ? 'Animated vector · 512 × 512 · 60 FPS' : result.tgsError || 'TGS unavailable'}</small>
