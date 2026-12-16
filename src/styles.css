@@ -1083,3 +1083,16 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; box-shadow: n
   bottom: var(--dock-bottom, calc(var(--device-safe-bottom) + 12px));
   transition: bottom .28s cubic-bezier(.32, .72, .24, 1), transform .14s ease;
 }
+
+
+/* Dock pinning, corrected from device screenshots: Telegram's WebView
+   viewport already ends above the MainButton and the system navigation
+   bar, and safeAreaInset.bottom reports that navigation height again, so
+   adding it double-counts and floats the dock. Pin to the viewport bottom
+   with only the browser's own env() inset (iOS home indicator). */
+.tab-bar {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+}
+.view {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 96px);
+}

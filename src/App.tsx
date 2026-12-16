@@ -478,12 +478,6 @@ export default function App() {
       (view === 'create' && file && !resultIsCurrent) ||
       (view === 'preview' && result?.tgsBlob),
     )
-    document.documentElement.style.setProperty(
-      '--dock-bottom',
-      showMain && insideTelegram
-        ? 'calc(var(--device-safe-bottom) + 82px)'
-        : 'calc(var(--device-safe-bottom) + 12px)',
-    )
     if (!showMain) {
       button.hide()
     } else {
