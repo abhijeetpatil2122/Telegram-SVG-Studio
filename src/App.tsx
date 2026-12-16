@@ -84,6 +84,7 @@ export default function App() {
   const [dragging, setDragging] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
   const [sheetDrag, setSheetDrag] = useState(0)
+  const [helpTopic, setHelpTopic] = useState('limits')
   const sheetStart = useRef<number | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -188,6 +189,14 @@ export default function App() {
       tg?.BackButton?.hide()
     }
   }, [infoOpen, view, tg])
+
+  useEffect(() => {
+    if (!infoOpen) return
+    const timer = window.setTimeout(() => {
+      document.getElementById(`help-${helpTopic}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 380)
+    return () => window.clearTimeout(timer)
+  }, [helpTopic, infoOpen])
 
   const choose = useCallback(async (next: File) => {
     const extensionAllowed = /\.(?:png|jpe?g|webp|svg|xml)$/i.test(next.name)
@@ -556,7 +565,7 @@ export default function App() {
           </section>
 
           <h2 className="group-title with-help">Tracing quality
-            <button className="help-button" aria-label="About tracing quality" onClick={() => setInfoOpen(true)}><CircleHelp size={17} /></button>
+            <button className="help-button" aria-label="About tracing quality" onClick={() => { setHelpTopic('pipeline'); setInfoOpen(true) }}><CircleHelp size={17} /></button>
           </h2>
           <section className="group padded-group">
             <Segmented
@@ -569,7 +578,7 @@ export default function App() {
           </section>
 
           <h2 className="group-title with-help">TGS motion
-            <button className="help-button" aria-label="About tgs motion" onClick={() => setInfoOpen(true)}><CircleHelp size={17} /></button>
+            <button className="help-button" aria-label="About tgs motion" onClick={() => { setHelpTopic('limits'); setInfoOpen(true) }}><CircleHelp size={17} /></button>
           </h2>
           <section className="group padded-group">
             <div className="chip-row motion-row" role="group" aria-label="TGS motion preset">
@@ -586,7 +595,7 @@ export default function App() {
           </section>
 
           <h2 className="group-title with-help">Adjust
-            <button className="help-button" aria-label="About adjust" onClick={() => setInfoOpen(true)}><CircleHelp size={17} /></button>
+            <button className="help-button" aria-label="About adjust" onClick={() => { setHelpTopic('artwork'); setInfoOpen(true) }}><CircleHelp size={17} /></button>
           </h2>
           <section className="group">
             <SliderRow
@@ -684,7 +693,7 @@ export default function App() {
                 </div>
                 {(webpUrl || pngUrl) && (
                   <div className="scale-preview">
-                    <span>Emoji size check <button className="help-button inline" aria-label="About emoji size check" onClick={() => setInfoOpen(true)}><CircleHelp size={15} /></button></span>
+                    <span>Emoji size check <button className="help-button inline" aria-label="About emoji size check" onClick={() => { setHelpTopic('limits'); setInfoOpen(true) }}><CircleHelp size={15} /></button></span>
                     {[64, 40, 24].map(size => (
                       <img key={size} src={webpUrl || pngUrl} alt="" style={{ width: size, height: size }} />
                     ))}
@@ -720,7 +729,7 @@ export default function App() {
               </section>
 
               <h2 className="group-title with-help">Downloads
-            <button className="help-button" aria-label="About downloads" onClick={() => setInfoOpen(true)}><CircleHelp size={17} /></button>
+            <button className="help-button" aria-label="About downloads" onClick={() => { setHelpTopic('pack'); setInfoOpen(true) }}><CircleHelp size={17} /></button>
           </h2>
               <section className="download-stack">
                 <button
@@ -825,7 +834,7 @@ export default function App() {
               </button>
             </div>
 
-            <h3 className="group-title">Telegram limits</h3>
+            <h3 className="group-title" id="help-limits">Telegram limits</h3>
             <div className="group">
               <div className="list-row">
                 <span className="row-icon tint-blue"><Sparkles size={19} /></span>
@@ -844,7 +853,7 @@ export default function App() {
               </div>
             </div>
 
-            <h3 className="group-title">Conversion pipeline</h3>
+            <h3 className="group-title" id="help-pipeline">Conversion pipeline</h3>
             <div className="group">
               <div className="list-row align-start">
                 <span className="row-icon tint-blue"><WandSparkles size={19} /></span>
@@ -869,7 +878,7 @@ export default function App() {
               </div>
             </div>
 
-            <h3 className="group-title">Add downloads to a pack</h3>
+            <h3 className="group-title" id="help-pack">Add downloads to a pack</h3>
             <div className="group">
               <div className="list-row align-start">
                 <span className="row-icon tint-blue"><Sticker size={19} /></span>
@@ -880,7 +889,7 @@ export default function App() {
               </div>
             </div>
 
-            <h3 className="group-title">Better source artwork</h3>
+            <h3 className="group-title" id="help-artwork">Better source artwork</h3>
             <div className="group sheet-tips">
               <p><Check size={15} /> Transparent PNG or clean SVG traces best.</p>
               <p><Check size={15} /> Flat colours, bold shapes and clean edges stay sharp.</p>
