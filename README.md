@@ -2,7 +2,7 @@
 
 StickerForge is a Telegram Mini App for turning artwork into Telegram-ready stickers and custom emoji without Adobe Illustrator, After Effects or the Bodymovin-TG plugin.
 
-This is Muse's separate-branch version of the original Telegram SVG Studio project. It keeps the proven VTracer conversion core and rebuilds the product around native Telegram behaviour, motion presets, custom-emoji sizing, stronger SVG support and direct pack publishing.
+This is Muse's separate-branch version of the original Telegram SVG Studio project. It rebuilds the product around native Telegram behaviour, motion presets, custom-emoji sizing, stronger SVG support and direct pack publishing. Flat-colour artwork is traced from its exact sub-pixel ink contours; gradients and detailed art use VTracer.
 
 ## What it creates
 
@@ -48,7 +48,7 @@ Source files may be up to 10 MB. Raster artwork is prepared and downscaled in th
 3. Transparent margins are trimmed.
 4. Static WebP/PNG exports are rendered from the prepared pixels.
 5. The prepared PNG is sent to `/api/vectorize`.
-6. VTracer tries protected-palette, watershed/cutout and colour-cluster profiles from detailed to compact.
+6. Flat-colour PNGs (icons, logos, emoji) are traced from exact sub-pixel ink contours first, so straight edges stay straight and corners stay sharp. Other artwork uses VTracer protected-palette, watershed/cutout and colour-cluster profiles from detailed to compact, with gentler curve simplification and sharper corner thresholds.
 7. Each candidate SVG is converted to Telegram-safe Lottie shapes and gzipped.
 8. The first valid TGS under 64 KB wins. If none fits, the static and SVG outputs remain available.
 

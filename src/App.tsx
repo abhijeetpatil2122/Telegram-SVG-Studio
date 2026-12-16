@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDownToLine, BadgeCheck, Check, FileCode2, FileImage, Gauge, ImagePlus,
-  Info, LoaderCircle, PackageOpen, RefreshCw, Send, Smile, Sparkles, Sticker,
+  Home, Info, LoaderCircle, PackageOpen, RefreshCw, Send, Smile, Sparkles, Sticker,
   TriangleAlert, WandSparkles, X,
 } from 'lucide-react'
 import {
@@ -33,6 +33,8 @@ type ConversionResult = {
   backgroundRemoved: boolean
   trimmed: boolean
   attempts: number
+  engine: string
+  paletteCoverage: number
 }
 
 type AppConfig = { publishConfigured: boolean; botUsername: string | null; version: string }
@@ -129,6 +131,7 @@ export default function App() {
   const insideTelegram = isInsideTelegram(tg)
   const picker = useRef<HTMLInputElement>(null)
   const convertRef = useRef<() => void>(() => undefined)
+  const fileRef = useRef<File | null>(null)
 
   const [file, setFile] = useState<File | null>(null)
   const [sourceUrl, setSourceUrl] = useState('')
@@ -158,6 +161,7 @@ export default function App() {
   const [keywords, setKeywords] = useState('')
   const [needsRepainting, setNeedsRepainting] = useState(false)
   const [publishedUrl, setPublishedUrl] = useState('')
+  const [homeScreenStatus, setHomeScreenStatus] = useState('')
 
   const svgBlob = useMemo(
     () => result?.svg ? new Blob([result.svg], { type: 'image/svg+xml' }) : null,
@@ -170,7 +174,7 @@ export default function App() {
   const baseName = file ? fileBaseName(file) : 'telegram-sticker'
 
   useEffect(() => {
-    const saved = window.localStorage.getItem('stickerforge-settings')
+    const applySaved = (saved: string | null | undefined) => {
     if (!saved) return
     try {
       const settings = JSON.parse(saved) as Partial<{
@@ -186,30 +190,60 @@ export default function App() {
     } catch {
       // Ignore stale local settings.
     }
+    }
+    applySaved(window.localStorage.getItem('stickerforge-settings'))
+    // Telegram DeviceStorage (Bot API 9.0+) survives WebView cache clears.
+    try {
+      tg?.DeviceStorage?.getItem('stickerforge-settings', (error, value) => {
+        if (!error && value) applySaved(value)
+      })
+    } catch { /* localStorage already applied */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
-    window.localStorage.setItem('stickerforge-settings', JSON.stringify({
+    const serialized = JSON.stringify({
       target, quality, motion, padding, removeBackground, tolerance,
-    }))
-  }, [target, quality, motion, padding, removeBackground, tolerance])
+    })
+    window.localStorage.setItem('stickerforge-settings', serialized)
+    try { tg?.DeviceStorage?.setItem('stickerforge-settings', serialized) } catch { /* optional */ }
+  }, [target, quality, motion, padding, removeBackground, tolerance, tg])
 
   useEffect(() => {
     applyTelegramTheme(tg)
     tg?.ready?.()
     tg?.expand?.()
+    if (insideTelegram) {
+      try {
+        // Fullscreen studio (Bot API 8.0+): safe-area insets keep content
+        // clear of Telegram's floating controls and the device notch.
+        if (!tg?.isVersionAtLeast || tg.isVersionAtLeast('8.0')) tg?.requestFullscreen?.()
+        if (window.innerHeight >= window.innerWidth) tg?.lockOrientation?.()
+        // Sliders and sheets own vertical gestures; the header still closes.
+        tg?.disableVerticalSwipes?.()
+        tg?.checkHomeScreenStatus?.(status => setHomeScreenStatus(status))
+      } catch { /* older clients simply stay expanded */ }
+    }
     const update = () => applyTelegramTheme(tg)
+    const openGuide = () => setInfoOpen(true)
+    tg?.SettingsButton?.show()
+    tg?.SettingsButton?.onClick(openGuide)
     tg?.onEvent?.('themeChanged', update)
     tg?.onEvent?.('safeAreaChanged', update)
     tg?.onEvent?.('contentSafeAreaChanged', update)
     tg?.onEvent?.('viewportChanged', update)
+    tg?.onEvent?.('fullscreenChanged', update)
+    tg?.onEvent?.('homeScreenAdded', () => setHomeScreenStatus('added'))
     return () => {
+      tg?.SettingsButton?.offClick(openGuide)
+      tg?.SettingsButton?.hide()
       tg?.offEvent?.('themeChanged', update)
       tg?.offEvent?.('safeAreaChanged', update)
       tg?.offEvent?.('contentSafeAreaChanged', update)
       tg?.offEvent?.('viewportChanged', update)
+      tg?.offEvent?.('fullscreenChanged', update)
     }
-  }, [tg])
+  }, [insideTelegram, tg])
 
   useEffect(() => {
     let active = true
@@ -333,6 +367,8 @@ export default function App() {
     let profile = 'Auto'
     let tgsError = ''
     let attempts = 0
+    let engine = ''
+    let paletteCoverage = 0
     try {
       const response = await fetch('/api/vectorize', {
         method: 'POST',
@@ -352,6 +388,8 @@ export default function App() {
         vertices = Number(data.vertices || 0)
         profile = String(data.profile || 'Auto')
         attempts = Number(data.attempts || 0)
+        engine = String(data.engine || '')
+        paletteCoverage = Number(data.paletteCoverage || 0)
         tgsError = String(data.tgsError || '')
         if (typeof data.tgs === 'string' && data.tgs) {
           const binary = Uint8Array.from(atob(data.tgs), char => char.charCodeAt(0))
@@ -379,6 +417,8 @@ export default function App() {
       backgroundRemoved: prepared.backgroundRemoved,
       trimmed: prepared.trimmed,
       attempts,
+      engine,
+      paletteCoverage,
     })
     setPreviewFormat(tgsBlob ? 'tgs' : webpBlob ? 'webp' : svg ? 'svg' : 'png')
     setPublishFormat(tgsBlob ? 'animated' : 'static')
@@ -388,33 +428,62 @@ export default function App() {
   }, [busy, file, motion, padding, quality, removeBackground, target, tolerance, tg])
 
   useEffect(() => { convertRef.current = () => { void convert() } }, [convert])
+  const secondaryRef = useRef<() => void>(() => undefined)
+  useEffect(() => {
+    secondaryRef.current = () => {
+      if (!file) void choose(sampleArtworkFile())
+      else if (result) reset()
+    }
+  })
 
   useEffect(() => {
-    const button = tg?.MainButton || tg?.BottomButton
-    if (!insideTelegram || !button) return
-    const onClick = () => convertRef.current()
-    button.onClick(onClick)
+    const main = tg?.MainButton || tg?.BottomButton
+    const secondary = tg?.SecondaryButton
+    if (!insideTelegram || !main) return
+    const onMain = () => {
+      if (!fileRef.current) picker.current?.click()
+      else convertRef.current()
+    }
+    const onSecondary = () => secondaryRef.current()
+    main.onClick(onMain)
+    secondary?.onClick(onSecondary)
     return () => {
-      button.offClick(onClick)
-      button.hide()
+      main.offClick(onMain)
+      main.hide()
+      secondary?.offClick(onSecondary)
+      secondary?.hide()
     }
   }, [insideTelegram, tg])
 
   useEffect(() => {
-    const button = tg?.MainButton || tg?.BottomButton
-    if (!insideTelegram || !button) return
-    if (!file) {
-      button.hide()
-      return
-    }
-    button.setParams({
-      text: busy ? 'Creating sticker…' : result ? 'Create again' : 'Create sticker',
+    const main = tg?.MainButton || tg?.BottomButton
+    const secondary = tg?.SecondaryButton
+    if (!insideTelegram || !main) return
+    main.setParams({
+      text: busy
+        ? 'Creating sticker…'
+        : !file
+          ? 'Choose artwork'
+          : result
+            ? 'Create again'
+            : target === 'emoji' ? 'Create custom emoji' : 'Create sticker',
       is_active: !busy,
       is_visible: true,
+      has_shine_effect: Boolean(file && !busy),
     })
-    if (busy) button.showProgress(false)
-    else button.hideProgress()
-  }, [busy, file, insideTelegram, result, tg])
+    if (busy) main.showProgress(false)
+    else main.hideProgress()
+    if (secondary && (!file || result)) {
+      secondary.setParams({
+        text: !file ? 'Try sample' : 'New',
+        is_active: !busy,
+        is_visible: true,
+        position: 'left',
+      })
+    } else {
+      secondary?.hide()
+    }
+  }, [busy, file, insideTelegram, result, target, tg])
 
   async function download(blob: Blob | null, filename: string, contentType: string) {
     if (!blob || downloading) return
@@ -482,6 +551,7 @@ export default function App() {
       return
     }
     setPublishing(true)
+    try { tg?.hideKeyboard?.() } catch { /* optional */ }
     setError('')
     setNotice('')
     try {
@@ -536,6 +606,7 @@ export default function App() {
     }
   }
 
+  useEffect(() => { fileRef.current = file }, [file])
   const previewUrl = previewFormat === 'webp' ? webpUrl : previewFormat === 'png' ? pngUrl : svgUrl
   const publishBlob = result
     ? publishFormat === 'animated' ? result.tgsBlob : result.webpBlob || result.pngBlob
@@ -565,6 +636,17 @@ export default function App() {
           <span><strong>60 FPS</strong><small>Loop</small></span>
         </div>
       </section>
+
+      <ol className="step-bar" aria-label="Progress">
+        {['Artwork', 'Tune', 'Preview', 'Publish'].map((label, index) => {
+          const current = result ? 2 : file ? 1 : 0
+          return (
+            <li key={label} className={index < current ? 'is-done' : index === current ? 'is-current' : ''}>
+              <span>{index < current ? <Check size={13} /> : index + 1}</span>{label}
+            </li>
+          )
+        })}
+      </ol>
 
       <section className="surface">
         <div className="section-title">
@@ -757,6 +839,7 @@ export default function App() {
             {result.trimmed && <span><Check size={14} /> Transparent margins trimmed</span>}
             <span><Check size={14} /> {result.hasTransparency ? 'Transparency preserved' : 'No transparency detected'}</span>
             {result.attempts > 1 && <span><Check size={14} /> {result.attempts} tracing profiles checked</span>}
+            {result.engine === 'contour' && <span><Check size={14} /> Exact ink contours · {result.paletteCoverage}% palette match</span>}
           </div>
 
           <div className="download-heading">
@@ -874,7 +957,13 @@ export default function App() {
           </button>
 
           {publishedUrl && (
-            <a className="published-link" href={publishedUrl} target="_blank" rel="noreferrer">
+            <a className="published-link" href={publishedUrl} target="_blank" rel="noreferrer"
+              onClick={event => {
+                if (insideTelegram && tg?.openTelegramLink) {
+                  event.preventDefault()
+                  tg.openTelegramLink(publishedUrl)
+                }
+              }}>
               <BadgeCheck size={18} /> Open your Telegram pack
             </a>
           )}
@@ -887,7 +976,14 @@ export default function App() {
 
       <footer className="app-footer">
         <span>StickerForge{config?.version ? ` ${config.version}` : ''}</span>
-        <button onClick={() => setInfoOpen(true)}>Formats & limits</button>
+        <span className="footer-actions">
+          {insideTelegram && (homeScreenStatus === 'missed' || homeScreenStatus === 'unknown') && (
+            <button onClick={() => { try { tg?.addToHomeScreen?.() } catch { /* unsupported */ } }}>
+              <Home size={14} /> Add to home screen
+            </button>
+          )}
+          <button onClick={() => setInfoOpen(true)}>Formats & limits</button>
+        </span>
       </footer>
 
       {infoOpen && (
@@ -917,7 +1013,7 @@ export default function App() {
               <h3>Conversion pipeline</h3>
               <div className="info-format-row">
                 <span className="info-format-icon"><WandSparkles size={18} /></span>
-                <div><strong>PNG/JPG/WebP → SVG → TGS</strong><p>Artwork is prepared in your browser, traced with VTracer, then packaged as Telegram-safe Lottie shapes. Several profiles are tried until the TGS fits.</p></div>
+                <div><strong>PNG/JPG/WebP → SVG → TGS</strong><p>Flat-colour artwork is traced from its exact sub-pixel ink contours, so straight edges stay straight. Gradients and detailed art use VTracer profiles until the TGS fits, then everything is packaged as Telegram-safe Lottie shapes.</p></div>
               </div>
               <div className="info-format-row">
                 <span className="info-format-icon"><FileCode2 size={18} /></span>

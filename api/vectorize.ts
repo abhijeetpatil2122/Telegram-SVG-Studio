@@ -4,6 +4,7 @@ import { PNG } from 'pngjs'
 import { parse as parseSvg } from 'svg-parser'
 import svgpath from 'svgpath'
 import { createTelegramTgs, isFullCanvasSvgPath, type MotionPreset } from './lib/sticker.js'
+import { traceFlatArtwork } from './lib/contour.js'
 
 export const config = { api: { bodyParser: false }, maxDuration: 60 }
 const MAX_BYTES = 4 * 1024 * 1024
@@ -737,6 +738,49 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const png = type === 'image/png' ? preparePng(buffer) : null
     const emojiPalette = png ? protectedEmojiPalette(png.rgba, png.width, png.height) : []
 
+    // Flat-colour artwork (icons, logos, emoji) is traced from its exact
+    // sub-pixel ink contours first: straight edges stay straight and corners
+    // stay sharp, which a generic spline fitter cannot guarantee. Gradients
+    // and photographs return null here and use the VTracer ladder below.
+    if (type === 'image/png') {
+      try {
+        const decoded = PNG.sync.read(buffer)
+        const contour = traceFlatArtwork(decoded.data, decoded.width, decoded.height, quality, removeBackground)
+        if (contour) {
+          const svg = normalizeSvg(contour.svg, false)
+          const sticker = createTelegramTgs(svg, tgsOptions)
+          return res.status(200).json({
+            svg,
+            tgs: sticker.buffer.toString('base64'),
+            tgsBytes: sticker.buffer.byteLength,
+            tgsAvailable: true,
+            paths: sticker.pathCount,
+            vertices: sticker.vertexCount,
+            simplification: sticker.tolerance,
+            profile: 'Exact contour · flat colour',
+            engine: 'contour',
+            paletteCoverage: Math.round(contour.coverage * 1000) / 10,
+            tracing: { mode: 'contour', palette: contour.palette, loops: contour.loops },
+            canvas: '512x512',
+            fps: 60,
+            duration: motion === 'still' ? 3 : 2,
+            transparentBackground: removeBackground,
+            sourceHasTransparency: png?.hasTransparency || false,
+            paletteColors: contour.palette.length,
+            quality,
+            motion,
+            padding: sticker.padding,
+            attempts: 1,
+            inputFormat: 'png',
+          })
+        }
+      } catch (error) {
+        // A contour result that cannot fit TGS limits falls through to the
+        // VTracer ladder instead of failing the conversion.
+        console.warn('Exact contour trace did not produce a TGS; using VTracer ladder', error)
+      }
+    }
+
     // Automatically try progressively smaller tracing profiles. Curve
     // simplification is performed by VTracer before Lottie conversion.
     const profiles: Array<{
@@ -751,35 +795,40 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       hierarchical: 'stacked' | 'cutout'
       watershedDetail?: number
       palette?: string[]
+      cornerThreshold?: number
+      lengthThreshold?: number
+      spliceThreshold?: number
     }> = [
       ...(emojiPalette.length >= 2 ? [
         {
           name: 'Emoji · protected inks',
-          colorPrecision: 8, filterSpeckle: 0, pathPrecision: 2,
-          mode: 'pixel' as const, clustering: 'watershed' as const,
+          colorPrecision: 8, filterSpeckle: 0, simplify: 0.35, pathPrecision: 3,
+          mode: 'spline' as const, clustering: 'watershed' as const,
           hierarchical: 'cutout' as const, watershedDetail: 192,
+          cornerThreshold: 38, lengthThreshold: 3.5, spliceThreshold: 30,
           palette: emojiPalette,
         },
         {
           name: 'Emoji · smooth edges',
-          colorPrecision: 8, filterSpeckle: 0, pathPrecision: 2,
+          colorPrecision: 8, filterSpeckle: 0, pathPrecision: 3,
           mode: 'polygon' as const, clustering: 'watershed' as const,
           hierarchical: 'cutout' as const, watershedDetail: 192,
           palette: emojiPalette,
         },
         {
           name: 'Palette · protected inks',
-          colorPrecision: 8, filterSpeckle: 0, pathPrecision: 2,
+          colorPrecision: 8, filterSpeckle: 0, simplify: 0.5, pathPrecision: 3,
+          cornerThreshold: 38, lengthThreshold: 3.5, spliceThreshold: 30,
           mode: 'polygon' as const, clustering: 'color-cluster' as const,
           hierarchical: 'cutout' as const, palette: emojiPalette,
         },
       ] : []),
-      { name: 'Detailed', maxColors: 36, colorPrecision: 7, filterSpeckle: 0, simplify: 1.0, pathPrecision: 2, mode: 'spline', clustering: 'color-cluster', hierarchical: 'stacked' },
-      { name: 'Balanced', maxColors: 28, colorPrecision: 6, filterSpeckle: 1, simplify: 1.5, pathPrecision: 2, mode: 'spline', clustering: 'color-cluster', hierarchical: 'stacked' },
-      { name: 'Compact', maxColors: 20, colorPrecision: 6, filterSpeckle: 2, simplify: 2.0, pathPrecision: 2, mode: 'spline', clustering: 'color-cluster', hierarchical: 'stacked' },
-      { name: 'Small', maxColors: 14, colorPrecision: 5, filterSpeckle: 3, simplify: 2.5, pathPrecision: 1, mode: 'spline', clustering: 'color-cluster', hierarchical: 'stacked' },
-      { name: 'Small · polygon', maxColors: 12, colorPrecision: 5, filterSpeckle: 3, simplify: 2.5, pathPrecision: 1, mode: 'polygon', clustering: 'color-cluster', hierarchical: 'stacked' },
-      { name: 'Tiny', maxColors: 8, colorPrecision: 4, filterSpeckle: 5, simplify: 3.25, pathPrecision: 1, mode: 'polygon', clustering: 'color-cluster', hierarchical: 'stacked' },
+      { name: 'Detailed', maxColors: 40, colorPrecision: 7, filterSpeckle: 0, simplify: 0.45, pathPrecision: 3, mode: 'spline', clustering: 'color-cluster', hierarchical: 'stacked', cornerThreshold: 38, lengthThreshold: 3.5, spliceThreshold: 30 },
+      { name: 'Balanced', maxColors: 30, colorPrecision: 6, filterSpeckle: 1, simplify: 0.8, pathPrecision: 3, mode: 'spline', clustering: 'color-cluster', hierarchical: 'stacked', cornerThreshold: 42, lengthThreshold: 3.5, spliceThreshold: 34 },
+      { name: 'Compact', maxColors: 22, colorPrecision: 6, filterSpeckle: 2, simplify: 1.3, pathPrecision: 2, mode: 'spline', clustering: 'color-cluster', hierarchical: 'stacked', cornerThreshold: 46, lengthThreshold: 4, spliceThreshold: 38 },
+      { name: 'Small', maxColors: 16, colorPrecision: 5, filterSpeckle: 3, simplify: 1.8, pathPrecision: 2, mode: 'spline', clustering: 'color-cluster', hierarchical: 'stacked', cornerThreshold: 50, lengthThreshold: 4, spliceThreshold: 40 },
+      { name: 'Small · polygon', maxColors: 14, colorPrecision: 5, filterSpeckle: 3, simplify: 1.8, pathPrecision: 2, mode: 'polygon', clustering: 'color-cluster', hierarchical: 'stacked' },
+      { name: 'Tiny', maxColors: 10, colorPrecision: 4, filterSpeckle: 5, simplify: 2.6, pathPrecision: 1, mode: 'polygon', clustering: 'color-cluster', hierarchical: 'stacked' },
     ]
     const qualityStart = quality === 'balanced'
       ? Math.max(0, profiles.findIndex(profile => profile.name === 'Balanced'))
@@ -809,6 +858,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ...(profile.watershedDetail ? { watershedDetail: profile.watershedDetail } : {}),
         filterSpeckle: profile.filterSpeckle,
         ...(profile.simplify === undefined ? {} : { simplify: profile.simplify }),
+        ...(profile.cornerThreshold === undefined ? {} : { cornerThreshold: profile.cornerThreshold }),
+        ...(profile.lengthThreshold === undefined ? {} : { lengthThreshold: profile.lengthThreshold }),
+        ...(profile.spliceThreshold === undefined ? {} : { spliceThreshold: profile.spliceThreshold }),
         pathPrecision: profile.pathPrecision,
         optimize: 2,
       }
@@ -890,6 +942,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       ...(profile.watershedDetail ? { watershedDetail: profile.watershedDetail } : {}),
       filterSpeckle: profile.filterSpeckle,
       ...(profile.simplify === undefined ? {} : { simplify: profile.simplify }),
+      ...(profile.cornerThreshold === undefined ? {} : { cornerThreshold: profile.cornerThreshold }),
+      ...(profile.lengthThreshold === undefined ? {} : { lengthThreshold: profile.lengthThreshold }),
+      ...(profile.spliceThreshold === undefined ? {} : { spliceThreshold: profile.spliceThreshold }),
       pathPrecision: profile.pathPrecision, optimize: 2,
     }
     return res.status(200).json({

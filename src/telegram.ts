@@ -12,6 +12,9 @@ export type TelegramButton = {
     text_color?: string
     is_active?: boolean
     is_visible?: boolean
+    has_shine_effect?: boolean
+    position?: 'left' | 'right' | 'top' | 'bottom'
+    icon_custom_emoji_id?: string
   }) => void
   show: () => void
   hide: () => void
@@ -44,9 +47,20 @@ export type TelegramWebApp = {
   viewportHeight?: number
   viewportStableHeight?: number
   isExpanded?: boolean
+  isFullscreen?: boolean
+  isOrientationLocked?: boolean
+  isVerticalSwipesEnabled?: boolean
   ready?: () => void
   expand?: () => void
   close?: () => void
+  requestFullscreen?: () => void
+  exitFullscreen?: () => void
+  lockOrientation?: () => void
+  unlockOrientation?: () => void
+  addToHomeScreen?: () => void
+  checkHomeScreenStatus?: (callback?: (status: string) => void) => void
+  hideKeyboard?: () => void
+  showConfirm?: (message: string, callback?: (confirmed: boolean) => void) => void
   isVersionAtLeast?: (version: string) => boolean
   setHeaderColor?: (color: string) => void
   setBackgroundColor?: (color: string) => void
@@ -72,6 +86,23 @@ export type TelegramWebApp = {
   showAlert?: (message: string, callback?: () => void) => void
   MainButton?: TelegramButton
   BottomButton?: TelegramButton
+  SecondaryButton?: TelegramButton
+  SettingsButton?: {
+    isVisible?: boolean
+    show: () => void
+    hide: () => void
+    onClick: (callback: () => void) => void
+    offClick: (callback: () => void) => void
+  }
+  DeviceStorage?: {
+    setItem: (key: string, value: string, callback?: (error: string | null, success?: boolean) => void) => void
+    getItem: (key: string, callback: (error: string | null, value?: string) => void) => void
+    removeItem: (key: string, callback?: (error: string | null, success?: boolean) => void) => void
+  }
+  CloudStorage?: {
+    setItem: (key: string, value: string, callback?: (error: string | null, success?: boolean) => void) => void
+    getItem: (key: string, callback: (error: string | null, value?: string) => void) => void
+  }
   BackButton?: {
     show: () => void
     hide: () => void
