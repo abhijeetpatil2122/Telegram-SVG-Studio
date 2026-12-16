@@ -70,6 +70,18 @@ export default function App() {
   const picker = useRef<HTMLInputElement>(null)
   const mainActionRef = useRef<() => void>(() => undefined)
   const secondaryActionRef = useRef<() => void>(() => undefined)
+  const createViewRef = useRef<HTMLDivElement>(null)
+  const previewViewRef = useRef<HTMLDivElement>(null)
+  const artworkRef = useRef<HTMLHeadingElement>(null)
+
+  const scrollCreateToArtwork = useCallback(() => {
+    requestAnimationFrame(() => {
+      const viewEl = createViewRef.current
+      const target = artworkRef.current
+      if (!viewEl || !target) return
+      viewEl.scrollTo({ top: Math.max(0, target.offsetTop - 12), behavior: 'smooth' })
+    })
+  }, [])
 
   const [view, setView] = useState<View>('create')
   const [file, setFile] = useState<File | null>(null)
@@ -203,6 +215,7 @@ export default function App() {
     if (!typeAllowed && !extensionAllowed) {
       setError('That file type is not supported. Choose a PNG or an SVG/XML file.')
       haptic(tg, 'error')
+      scrollCreateToArtwork()
       return
     }
     if (next.size > 10 * 1024 * 1024) {
@@ -230,7 +243,8 @@ export default function App() {
     setError('')
     setNotice('')
     haptic(tg, 'selection')
-  }, [tg])
+    scrollCreateToArtwork()
+  }, [scrollCreateToArtwork, tg])
 
   useEffect(() => () => { if (sourceUrl) URL.revokeObjectURL(sourceUrl) }, [sourceUrl])
 
@@ -345,6 +359,7 @@ export default function App() {
     setPreviewFormat(tgsBlob ? 'tgs' : webpBlob ? 'webp' : svg ? 'svg' : 'png')
     setNotice(messages.filter(Boolean).join(' '))
     setBusy(false)
+    previewViewRef.current?.scrollTo({ top: 0 })
     setView('preview')
     haptic(tg, tgsBlob ? 'success' : 'warning')
   }, [busy, file, motion, padding, quality, removeBackground, target, tolerance, tg])
@@ -395,6 +410,7 @@ export default function App() {
       setResult(null)
       setError('')
       setNotice('')
+      createViewRef.current?.scrollTo({ top: 0 })
       setView('create')
     }
     if (tg?.showPopup) {
@@ -462,6 +478,12 @@ export default function App() {
       (view === 'create' && file && !resultIsCurrent) ||
       (view === 'preview' && result?.tgsBlob),
     )
+    document.documentElement.style.setProperty(
+      '--dock-bottom',
+      showMain && insideTelegram
+        ? 'calc(var(--device-safe-bottom) + 82px)'
+        : 'calc(var(--device-safe-bottom) + 12px)',
+    )
     if (!showMain) {
       button.hide()
     } else {
@@ -524,8 +546,11 @@ export default function App() {
         </div>
       </header>
 
-      {view === 'create' && (
-        <div className="view" key="create">
+      <div className="views">
+        <div
+          className={`view${view === 'create' ? '' : ' is-hidden'}`}
+          key="create" ref={createViewRef} aria-hidden={view !== 'create'}
+        >
           <section className="hero">
             <button className="round-icon-button intro-help" onClick={() => openHelp('guide')} aria-label="How StickerForge works">
               <Info size={19} />
@@ -539,7 +564,7 @@ export default function App() {
             </div>
           </section>
 
-          <h2 className="group-title">Artwork</h2>
+          <h2 className="group-title" ref={artworkRef}>Artwork</h2>
           <section className="group">
             {!file ? (
               <>
@@ -696,10 +721,11 @@ export default function App() {
             </button>
           )}
         </div>
-      )}
 
-      {view === 'preview' && (
-        <div className="view" key="preview">
+        <div
+          className={`view${view === 'preview' ? '' : ' is-hidden'}`}
+          key="preview" ref={previewViewRef} aria-hidden={view !== 'preview'}
+        >
           {!result ? (
             <section className="group empty-group">
               <span className="empty-icon"><Eye size={30} /></span>
@@ -844,7 +870,7 @@ export default function App() {
             </>
           )}
         </div>
-      )}
+      </div>
 
       <nav className="tab-bar" aria-label="StickerForge sections">
         <span

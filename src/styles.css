@@ -1049,3 +1049,37 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; box-shadow: n
   justify-content: center;
   margin-top: 10px;
 }
+
+/* ── v2.9: per-view scroll, dock near device navigation ──
+   Each view is its own scroll container and stays mounted, so Create and
+   Preview keep separate scroll positions and the hero animation does not
+   reload when switching. The dock sits just above the device navigation,
+   rising only while Telegram's MainButton is visible. */
+.app-shell {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+}
+.views {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.view {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding: 26px 0 calc(var(--dock-bottom, calc(var(--device-safe-bottom) + 12px)) + 92px);
+}
+.view::-webkit-scrollbar { display: none; }
+.view.is-hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+.tab-bar {
+  bottom: var(--dock-bottom, calc(var(--device-safe-bottom) + 12px));
+  transition: bottom .28s cubic-bezier(.32, .72, .24, 1), transform .14s ease;
+}

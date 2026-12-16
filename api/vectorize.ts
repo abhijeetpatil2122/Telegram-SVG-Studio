@@ -5,6 +5,7 @@ import { parse as parseSvg } from 'svg-parser'
 import svgpath from 'svgpath'
 import { createTelegramSvg, createTelegramTgs, isFullCanvasSvgPath, type MotionPreset } from './lib/sticker.js'
 import { traceFlatArtwork } from './lib/contour.js'
+import { scoreSvgAgainstSource } from './lib/score.js'
 
 export const config = { api: { bodyParser: false }, maxDuration: 60 }
 const MAX_BYTES = 4 * 1024 * 1024
@@ -743,14 +744,42 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // sub-pixel ink contours first: straight edges stay straight and corners
     // stay sharp, which a generic spline fitter cannot guarantee. Gradients
     // and photographs return null here and use the VTracer ladder below.
-    if (type === 'image/png') {
+    const decodedPng = type === 'image/png' ? PNG.sync.read(buffer) : null
+    // Complexity gate: photo-like inputs skip the tournament and go straight
+    // to the compact ladder instead of burning the time budget.
+    const sampledColours = new Set<number>()
+    if (decodedPng) {
+      const step = Math.max(1, Math.floor(decodedPng.width * decodedPng.height / 20000))
+      for (let i = 0; i < decodedPng.width * decodedPng.height; i += step) {
+        const o = i * 4
+        if (decodedPng.data[o + 3] < 16) continue
+        sampledColours.add((decodedPng.data[o] >> 4) << 8 | (decodedPng.data[o + 1] >> 4) << 4 | (decodedPng.data[o + 2] >> 4))
+      }
+    }
+    const photoLike = sampledColours.size > 900
+    const tournamentStart = Date.now()
+    type ContourCandidate = {
+      svg: string
+      sticker: ReturnType<typeof createTelegramTgs>
+      score: number
+      prefer: boolean
+      response: Record<string, unknown>
+    }
+    let contourCandidate: ContourCandidate | null = null
+    if (decodedPng && !photoLike) {
       try {
-        const decoded = PNG.sync.read(buffer)
+        const decoded = decodedPng
         const contour = traceFlatArtwork(decoded.data, decoded.width, decoded.height, quality, removeBackground)
         if (contour) {
           const svg = normalizeSvg(contour.svg, false)
           const sticker = createTelegramTgs(svg, tgsOptions)
-          return res.status(200).json({
+          contourCandidate = {
+            svg, sticker,
+            // Flat icons/logos: exact contours keep straight edges and sharp
+            // corners that a coarse pixel score cannot reward.
+            prefer: contour.palette.length <= 3,
+            score: scoreSvgAgainstSource(decoded, svg).err,
+            response: {
             svg: exportSvg(svg),
             tgs: sticker.buffer.toString('base64'),
             tgsBytes: sticker.buffer.byteLength,
@@ -773,7 +802,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             padding: sticker.padding,
             attempts: 1,
             inputFormat: 'png',
-          })
+            },
+          }
         }
       } catch (error) {
         // A contour result that cannot fit TGS limits falls through to the
@@ -825,6 +855,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         },
       ] : []),
       { name: 'Detailed', maxColors: 40, colorPrecision: 7, filterSpeckle: 0, simplify: 0.45, pathPrecision: 3, mode: 'spline', clustering: 'color-cluster', hierarchical: 'stacked', cornerThreshold: 38, lengthThreshold: 3.5, spliceThreshold: 30 },
+      { name: 'Polygon', maxColors: 40, colorPrecision: 7, filterSpeckle: 0, simplify: 0.45, pathPrecision: 3, mode: 'polygon', clustering: 'color-cluster', hierarchical: 'stacked' },
       { name: 'Balanced', maxColors: 30, colorPrecision: 6, filterSpeckle: 1, simplify: 0.8, pathPrecision: 3, mode: 'spline', clustering: 'color-cluster', hierarchical: 'stacked', cornerThreshold: 42, lengthThreshold: 3.5, spliceThreshold: 34 },
       { name: 'Compact', maxColors: 22, colorPrecision: 6, filterSpeckle: 2, simplify: 1.3, pathPrecision: 2, mode: 'spline', clustering: 'color-cluster', hierarchical: 'stacked', cornerThreshold: 46, lengthThreshold: 4, spliceThreshold: 38 },
       { name: 'Small', maxColors: 16, colorPrecision: 5, filterSpeckle: 3, simplify: 1.8, pathPrecision: 2, mode: 'spline', clustering: 'color-cluster', hierarchical: 'stacked', cornerThreshold: 50, lengthThreshold: 4, spliceThreshold: 40 },
@@ -845,9 +876,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       svg: string
       sticker: ReturnType<typeof createTelegramTgs>
       profile: typeof activeProfiles[number]
+      score?: number
     } | null = null
+    const tournamentNames = new Set(
+      contourCandidate ? ['Polygon', 'Detailed'] : ['Polygon', 'Detailed', 'Balanced'],
+    )
+    const tournamentOrder = ['Polygon', 'Detailed', 'Balanced']
+    // Tournament candidates run first (polygon was fastest and often best in
+    // the prototype); protected-ink watershed profiles stay in the ladder
+    // afterwards because they are slow.
+    const orderedProfiles = photoLike || !decodedPng
+      ? activeProfiles
+      : [
+          ...activeProfiles
+            .filter(profile => tournamentNames.has(profile.name))
+            .sort((a, b) => tournamentOrder.indexOf(a.name) - tournamentOrder.indexOf(b.name)),
+          ...activeProfiles.filter(profile => !tournamentNames.has(profile.name)),
+        ]
+    let tournamentDone = photoLike || !decodedPng
 
-    for (const profile of activeProfiles) {
+    for (const profile of orderedProfiles) {
       const options: vtracer.Options = {
         preset: 'poster',
         mode: profile.mode,
@@ -885,12 +933,34 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
 
         const sticker = createTelegramTgs(svg, tgsOptions)
+        if (!tournamentDone && tournamentNames.has(profile.name)) {
+          const score = scoreSvgAgainstSource(decodedPng!, svg).err
+          if (!selected || score < (selected.score ?? Infinity)) {
+            selected = { svg, sticker, profile, score }
+          }
+          const elapsed = Date.now() - tournamentStart
+          const remaining = orderedProfiles.slice(orderedProfiles.indexOf(profile) + 1)
+            .some(next => tournamentNames.has(next.name))
+          if (!remaining || elapsed > 7000) {
+            tournamentDone = true
+            break
+          }
+          continue
+        }
         selected = { svg, sticker, profile }
         break
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Conversion failed.'
         failures.push(profile.name + ': ' + message)
       }
+    }
+
+    if (contourCandidate && (!selected || contourCandidate.score <= (selected.score ?? Infinity) * (contourCandidate.prefer ? 1.15 : 1))) {
+      return res.status(200).json({
+        ...contourCandidate.response,
+        attempts: failures.length + 1,
+        tournamentScore: Math.round(contourCandidate.score * 100) / 100,
+      })
     }
 
     if (!selected) {
@@ -968,6 +1038,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       motion,
       padding: sticker.padding,
       attempts: failures.length + 1,
+      tournamentScore: selected.score === undefined ? undefined : Math.round(selected.score * 100) / 100,
       inputFormat: 'png',
     })
   } catch (error) {
