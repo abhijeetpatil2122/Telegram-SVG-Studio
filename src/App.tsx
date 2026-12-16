@@ -13,6 +13,7 @@ import { applyTelegramTheme, getTelegramWebApp, haptic, isInsideTelegram } from 
 import { fileBaseName, formatBytes } from './lib/format'
 import { Segmented } from './components/Segmented'
 import { SliderRow } from './components/SliderRow'
+import { HeroAnimation } from './components/HeroAnimation'
 import { TgsPreview } from './components/TgsPreview'
 
 type Quality = 'auto' | 'detail' | 'balanced' | 'compact'
@@ -488,17 +489,11 @@ export default function App() {
 
       {view === 'create' && (
         <div className="view" key="create">
-          <section className="group intro-group">
+          <section className="hero">
             <button className="round-icon-button intro-help" onClick={() => openHelp('guide')} aria-label="How StickerForge works">
               <Info size={19} />
             </button>
-            <div className="intro-row">
-              <span className="intro-icon"><WandSparkles size={26} /></span>
-              <div>
-                <h1>Artwork in. Sharp sticker out.</h1>
-                <p>Transparent PNGs and SVGs become valid TGS, static WebP/PNG and editable vectors.</p>
-              </div>
-            </div>
+            <HeroAnimation />
             <div className="format-pills" aria-label="Telegram limits">
               <span><strong>512²</strong> TGS canvas</span>
               <span><strong>64 KB</strong> max TGS</span>

@@ -171,3 +171,11 @@ muse/sticker-studio-v2
 Pushing that branch creates a Vercel Preview deployment. Production remains on `main` until the branch is deliberately merged/promoted.
 
 Deployment protection must stay disabled for Telegram WebView testing; otherwise Telegram opens a Vercel login page instead of the Mini App.
+
+
+## Hero animation
+
+The Create screen hero plays `public/assets/hero-animation.tgs`. Replace that
+file with any valid Telegram TGS (512 x 512, 60 FPS, looped, under 64 KB) and
+it is used automatically. Until the file exists, a bundled placeholder
+animation is shown.
