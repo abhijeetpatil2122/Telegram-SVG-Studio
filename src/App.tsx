@@ -1,19 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowDownToLine, BadgeCheck, Check, ChevronRight, Eraser, Eye, FileCode2,
+  ArrowDownToLine, BadgeCheck, Check, ChevronRight, Eye, FileCode2,
   FileImage, Gauge, ImagePlus, Info, LoaderCircle, Maximize2, RefreshCw,
+  CircleHelp, Image as ImageIcon, Scissors, SlidersHorizontal,
   Smile, Sparkles, Sticker, TriangleAlert, WandSparkles, X,
 } from 'lucide-react'
 import {
   isSvgDocument, prepareArtwork, renderStaticExport, sampleArtworkFile,
   type ArtworkTarget, type PreparedArtwork,
-} from './image'
-import { applyTelegramTheme, getTelegramWebApp, haptic, isInsideTelegram } from './telegram'
+} from './lib/image'
+import { applyTelegramTheme, getTelegramWebApp, haptic, isInsideTelegram } from './lib/telegram'
+import { fileBaseName, formatBytes } from './lib/format'
+import { Segmented } from './components/Segmented'
+import { SliderRow } from './components/SliderRow'
+import { TgsPreview } from './components/TgsPreview'
 
 type Quality = 'auto' | 'detail' | 'balanced' | 'compact'
 type Motion = 'still' | 'bounce' | 'pulse' | 'wiggle' | 'float'
 type PreviewFormat = 'tgs' | 'webp' | 'png' | 'svg'
-type PreviewBackground = 'checker' | 'dark' | 'light' | 'chat'
+type PreviewBackground = 'checker' | 'dark' | 'light'
 type View = 'create' | 'preview'
 
 type ConversionResult = {
@@ -50,146 +55,10 @@ const motionOptions: Array<{ value: Motion; label: string }> = [
   { value: 'float', label: 'Float' },
 ]
 
-function bytes(value: number): string {
-  if (!value) return '—'
-  return value < 1024 ? `${value} B` : `${(value / 1024).toFixed(1)} KB`
-}
-
-function fileBaseName(file: File): string {
-  return (file.name.replace(/\.[^.]+$/, '') || 'telegram-sticker')
-    .replace(/[^a-zA-Z0-9_-]/g, '-').replace(/-+/g, '-').slice(0, 60) || 'telegram-sticker'
-}
-
 function useObjectUrl(blob: Blob | null): string {
   const url = useMemo(() => blob ? URL.createObjectURL(blob) : '', [blob])
   useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
   return url
-}
-
-function TgsPreview({ src }: { src: string }) {
-  const mount = useRef<HTMLDivElement>(null)
-  const [ready, setReady] = useState(false)
-  const [error, setError] = useState('')
-  useEffect(() => {
-    let active = true
-    // @ts-expect-error The package exposes its TGS web component through this ESM file.
-    import('@lottiefiles/lottie-player/dist/tgs-player.esm.js')
-      .then(() => { if (active) setReady(true) })
-      .catch(() => { if (active) setError('The TGS preview renderer could not be loaded.') })
-    return () => { active = false }
-  }, [])
-  useEffect(() => {
-    const host = mount.current
-    if (!host || !ready || !src) return
-    setError('')
-    const player = document.createElement('tgs-player') as HTMLElement
-    player.setAttribute('src', src)
-    player.setAttribute('autoplay', '')
-    player.setAttribute('loop', '')
-    player.setAttribute('mode', 'normal')
-    player.setAttribute('strict', '')
-    player.style.display = 'block'
-    player.style.width = '100%'
-    player.style.height = '100%'
-    const onError = (event: Event) => {
-      const detail = (event as CustomEvent<unknown>).detail
-      setError(Array.isArray(detail) && detail.length ? detail.join(' · ') : 'The TGS preview could not be rendered.')
-    }
-    player.addEventListener('error', onError)
-    host.replaceChildren(player)
-    return () => {
-      player.removeEventListener('error', onError)
-      host.replaceChildren()
-    }
-  }, [src, ready])
-  return (
-    <div className="tgs-preview-wrap">
-      <div className="tgs-player-mount" ref={mount} />
-      {!ready && !error && <div className="preview-loading">Loading TGS preview…</div>}
-      {error && <div className="preview-warning">{error}</div>}
-    </div>
-  )
-}
-
-/** Segmented control with a sliding indicator, like Telegram's own pickers. */
-function Segmented<T extends string>({
-  options, value, onChange, columns,
-}: {
-  options: Array<{ value: T; label: string; hint?: string }>
-  value: T
-  onChange: (value: T) => void
-  columns: number
-}) {
-  const index = Math.max(0, options.findIndex(option => option.value === value))
-  const rows = Math.ceil(options.length / columns)
-  const column = index % columns
-  const row = Math.floor(index / columns)
-  return (
-    <div
-      className="segmented"
-      role="radiogroup"
-      style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}
-    >
-      <span
-        className="segmented-indicator"
-        style={{
-          width: `calc((100% - 10px) / ${columns})`,
-          height: `calc((100% - 10px) / ${rows})`,
-          transform: `translate(${column * 100}%, ${row * 100}%)`,
-        }}
-      />
-      {options.map(option => (
-        <button
-          key={option.value}
-          role="radio"
-          aria-checked={value === option.value}
-          className={value === option.value ? 'is-active' : ''}
-          onClick={() => onChange(option.value)}
-        >
-          <strong>{option.label}</strong>
-          {option.hint && <small>{option.hint}</small>}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-/** Thin Telegram-style slider with a filled track and live value. */
-function SliderRow({
-  icon, label, value, display, min, max, disabled, onChange,
-}: {
-  icon: React.ReactNode
-  label: string
-  value: number
-  display: string
-  min: number
-  max: number
-  disabled?: boolean
-  onChange: (value: number) => void
-}) {
-  const fill = ((value - min) / (max - min)) * 100
-  return (
-    <div className={`list-row slider-row${disabled ? ' is-disabled' : ''}`}>
-      <span className="row-icon">{icon}</span>
-      <div className="row-main">
-        <div className="row-head">
-          <strong>{label}</strong>
-          <span className="row-value">{display}</span>
-        </div>
-        <input
-          type="range"
-          aria-label={label}
-          min={min}
-          max={max}
-          step={1}
-          value={value}
-          disabled={disabled}
-          style={{ '--fill': `${fill}%` } as React.CSSProperties}
-          onChange={event => onChange(Number(event.target.value))}
-        />
-      </div>
-    </div>
-  )
 }
 
 export default function App() {
@@ -214,6 +83,8 @@ export default function App() {
   const [downloading, setDownloading] = useState('')
   const [dragging, setDragging] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
+  const [sheetDrag, setSheetDrag] = useState(0)
+  const sheetStart = useRef<number | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
@@ -527,6 +398,8 @@ export default function App() {
     mainActionRef.current = () => {
       if (view === 'preview' && result?.tgsBlob) {
         void download(result.tgsBlob, `${baseName}.tgs`, 'application/x-tgsticker')
+      } else if (view === 'preview') {
+        setView('create')
       } else if (!file) {
         picker.current?.click()
       } else {
@@ -562,6 +435,8 @@ export default function App() {
           : target === 'emoji' ? 'Create custom emoji' : 'Create sticker'
     button.setParams({
       text,
+      color: tg?.themeParams?.button_color,
+      text_color: tg?.themeParams?.button_text_color,
       is_active: !busy,
       is_visible: true,
       has_shine_effect: Boolean(file && !busy && view === 'create'),
@@ -636,7 +511,7 @@ export default function App() {
                 <span className="selected-thumb"><img src={sourceUrl} alt="Selected artwork" /></span>
                 <span className="row-main">
                   <strong className="selected-name">{file.name}</strong>
-                  <small>{bytes(file.size)} · {(file.type.split('/')[1] || file.name.split('.').pop() || 'FILE').toUpperCase()}</small>
+                  <small>{formatBytes(file.size)} · {(file.type.split('/')[1] || file.name.split('.').pop() || 'FILE').toUpperCase()}</small>
                   <button className="inline-action" onClick={() => picker.current?.click()}>Replace artwork</button>
                 </span>
                 <button
@@ -680,7 +555,9 @@ export default function App() {
             </div>
           </section>
 
-          <h2 className="group-title">Tracing quality</h2>
+          <h2 className="group-title with-help">Tracing quality
+            <button className="help-button" aria-label="About tracing quality" onClick={() => setInfoOpen(true)}><CircleHelp size={17} /></button>
+          </h2>
           <section className="group padded-group">
             <Segmented
               options={qualityOptions}
@@ -691,9 +568,11 @@ export default function App() {
             <p className="group-footnote">Flat-colour art is traced from exact ink contours. Gradients and detailed art use adaptive profiles until the TGS fits.</p>
           </section>
 
-          <h2 className="group-title">TGS motion</h2>
+          <h2 className="group-title with-help">TGS motion
+            <button className="help-button" aria-label="About tgs motion" onClick={() => setInfoOpen(true)}><CircleHelp size={17} /></button>
+          </h2>
           <section className="group padded-group">
-            <div className="chip-row" role="group" aria-label="TGS motion preset">
+            <div className="chip-row motion-row" role="group" aria-label="TGS motion preset">
               {motionOptions.map(option => (
                 <button
                   key={option.value}
@@ -706,7 +585,9 @@ export default function App() {
             </div>
           </section>
 
-          <h2 className="group-title">Adjust</h2>
+          <h2 className="group-title with-help">Adjust
+            <button className="help-button" aria-label="About adjust" onClick={() => setInfoOpen(true)}><CircleHelp size={17} /></button>
+          </h2>
           <section className="group">
             <SliderRow
               icon={<Maximize2 size={19} />}
@@ -718,7 +599,7 @@ export default function App() {
               onChange={setPadding}
             />
             <SliderRow
-              icon={<Eraser size={19} />}
+              icon={<SlidersHorizontal size={19} />}
               label="Background tolerance"
               value={tolerance}
               display={String(tolerance)}
@@ -732,7 +613,7 @@ export default function App() {
               aria-pressed={removeBackground}
               onClick={select(() => setRemoveBackground(value => !value))}
             >
-              <span className="row-icon tint-green"><Eraser size={19} /></span>
+              <span className="row-icon tint-green"><Scissors size={19} /></span>
               <span className="row-main">
                 <strong>Remove edge background</strong>
                 <small>Only colours connected to the image edges</small>
@@ -785,22 +666,13 @@ export default function App() {
                       ? <TgsPreview src={tgsUrl} />
                       : <div className="preview-placeholder">{result.tgsError || 'A TGS file could not be created for this artwork.'}</div>
                   ) : previewUrl ? (
-                    previewBackground === 'chat' ? (
-                      <div className="chat-preview">
-                        <div className="chat-bubble">
-                          <img src={previewUrl} alt={`${previewFormat.toUpperCase()} output in a chat preview`} />
-                          <span>✨ Looks sharp</span>
-                        </div>
-                      </div>
-                    ) : (
-                      <img className="image-preview" src={previewUrl} alt={`${previewFormat.toUpperCase()} output preview`} decoding="async" />
-                    )
+<img className="image-preview" src={previewUrl} alt={`${previewFormat.toUpperCase()} output preview`} decoding="async" />
                   ) : (
                     <div className="preview-placeholder">This format is unavailable for the current artwork.</div>
                   )}
                 </div>
                 <div className="chip-row background-row" aria-label="Preview background">
-                  {(['checker', 'dark', 'light', 'chat'] as PreviewBackground[]).map(background => (
+                  {(['checker', 'dark', 'light'] as PreviewBackground[]).map(background => (
                     <button
                       key={background}
                       className={previewBackground === background ? 'is-active' : ''}
@@ -812,7 +684,7 @@ export default function App() {
                 </div>
                 {(webpUrl || pngUrl) && (
                   <div className="scale-preview">
-                    <span>Emoji scale</span>
+                    <span>Emoji size check <button className="help-button inline" aria-label="About emoji size check" onClick={() => setInfoOpen(true)}><CircleHelp size={15} /></button></span>
                     {[64, 40, 24].map(size => (
                       <img key={size} src={webpUrl || pngUrl} alt="" style={{ width: size, height: size }} />
                     ))}
@@ -826,7 +698,7 @@ export default function App() {
                 <div className="list-row">
                   <span className="row-icon tint-blue"><FileImage size={19} /></span>
                   <span className="row-main"><strong>TGS size</strong><small>{result.paths.toLocaleString()} paths · {result.vertices.toLocaleString()} vertices</small></span>
-                  <span className="row-value">{bytes(result.tgsBytes)}</span>
+                  <span className="row-value">{formatBytes(result.tgsBytes)}</span>
                 </div>
                 <div className="list-row">
                   <span className="row-icon tint-violet"><Gauge size={19} /></span>
@@ -847,8 +719,10 @@ export default function App() {
                 )}
               </section>
 
-              <h2 className="group-title">Downloads</h2>
-              <section className="group">
+              <h2 className="group-title with-help">Downloads
+            <button className="help-button" aria-label="About downloads" onClick={() => setInfoOpen(true)}><CircleHelp size={17} /></button>
+          </h2>
+              <section className="download-stack">
                 <button
                   className="list-row download-row is-primary"
                   disabled={!result.tgsBlob || Boolean(downloading)}
@@ -878,7 +752,7 @@ export default function App() {
                   disabled={!result.pngBlob || Boolean(downloading)}
                   onClick={() => void download(result.pngBlob, `${baseName}.png`, 'image/png')}
                 >
-                  <span className="row-icon tint-green"><FileImage size={19} /></span>
+                  <span className="row-icon tint-green"><ImageIcon size={19} /></span>
                   <span className="row-main">
                     <strong>Download PNG</strong>
                     <small>Static raster copy with transparency</small>
@@ -908,15 +782,16 @@ export default function App() {
       )}
 
       <nav className="tab-bar" aria-label="StickerForge sections">
+        <span
+          className="tab-indicator"
+          style={{ transform: `translateX(${view === 'preview' ? 100 : 0}%)` }}
+        />
         <button className={view === 'create' ? 'is-active' : ''} onClick={select(() => setView('create'))}>
           <WandSparkles size={21} /><span>Create</span>
         </button>
         <button className={view === 'preview' ? 'is-active' : ''} onClick={select(() => setView('preview'))}>
           <Eye size={21} /><span>Preview</span>
           {result && view !== 'preview' && <i className="tab-badge" />}
-        </button>
-        <button onClick={select(() => setInfoOpen(true))}>
-          <Info size={21} /><span>Guide</span>
         </button>
       </nav>
 
@@ -925,6 +800,19 @@ export default function App() {
           <section
             className="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title"
             onClick={event => event.stopPropagation()}
+            style={sheetDrag ? { transform: `translateY(${sheetDrag}px)`, animation: 'none' } : undefined}
+            onPointerDown={event => { sheetStart.current = event.clientY }}
+            onPointerMove={event => {
+              if (sheetStart.current === null) return
+              const delta = event.clientY - sheetStart.current
+              if (delta > 0 && event.currentTarget.scrollTop <= 0) setSheetDrag(delta)
+            }}
+            onPointerUp={() => {
+              if (sheetDrag > 110) setInfoOpen(false)
+              setSheetDrag(0)
+              sheetStart.current = null
+            }}
+            onPointerCancel={() => { setSheetDrag(0); sheetStart.current = null }}
           >
             <div className="sheet-grabber" />
             <div className="sheet-header">
@@ -977,6 +865,17 @@ export default function App() {
                 <span className="row-main">
                   <strong>Static fallback</strong>
                   <small>WebP and PNG preserve the prepared pixels when detailed art cannot fit the 64 KB TGS limit without losing important detail.</small>
+                </span>
+              </div>
+            </div>
+
+            <h3 className="group-title">Add downloads to a pack</h3>
+            <div className="group">
+              <div className="list-row align-start">
+                <span className="row-icon tint-blue"><Sticker size={19} /></span>
+                <span className="row-main">
+                  <strong>Use the @Stickers bot</strong>
+                  <small>Send /newanimated for stickers or /newemojipack for custom emoji, upload the downloaded .tgs file, choose an emoji, then /publish. Static WebP/PNG uses /newpack or /newemojipack.</small>
                 </span>
               </div>
             </div>
