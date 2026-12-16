@@ -680,7 +680,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST to submit an image.' })
   const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase()
-  if (!['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml', 'application/xml', 'text/xml'].includes(type)) return res.status(415).json({ error: 'Choose a PNG, JPEG, WebP, SVG or SVG-based XML document.' })
+  if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/bmp', 'image/x-ms-bmp', 'image/svg+xml', 'application/xml', 'text/xml'].includes(type)) return res.status(415).json({ error: 'Choose a PNG, JPEG, WebP, GIF, BMP, SVG or SVG-based XML document.' })
 
   try {
     const buffer = await readBody(req)
@@ -708,6 +708,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (type === 'image/png' && !isPng) return res.status(422).json({ error: 'The uploaded file is not a valid PNG.' })
     if (type === 'image/jpeg' && !isJpeg) return res.status(422).json({ error: 'The uploaded file is not a valid JPEG.' })
     if (type === 'image/webp' && !isWebp) return res.status(422).json({ error: 'The uploaded file is not a valid WebP.' })
+    const isGif = buffer.length > 6 && ['GIF87a', 'GIF89a'].includes(buffer.toString('ascii', 0, 6))
+    const isBmp = buffer.length > 2 && buffer.toString('ascii', 0, 2) === 'BM'
+    if (type === 'image/gif' && !isGif) return res.status(422).json({ error: 'The uploaded file is not a valid GIF.' })
+    if ((type === 'image/bmp' || type === 'image/x-ms-bmp') && !isBmp) return res.status(422).json({ error: 'The uploaded file is not a valid BMP.' })
 
     if (['image/svg+xml', 'application/xml', 'text/xml'].includes(type)) {
       const svg = normalizeImportedSvg(buffer.toString('utf8'), removeBackground)
@@ -967,7 +971,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       motion,
       padding: sticker.padding,
       attempts: failures.length + 1,
-      inputFormat: type === 'image/png' ? 'png' : type === 'image/jpeg' ? 'jpeg' : type === 'image/webp' ? 'webp' : 'xml',
+      inputFormat: type.replace('image/', '').replace('x-ms-', ''),
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Vectorization failed.'

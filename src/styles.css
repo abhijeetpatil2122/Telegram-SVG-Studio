@@ -28,10 +28,17 @@
   --warning: #ffb340;
   --radius-group: 28px;
 
-  --safe-top: max(env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px), var(--tg-content-safe-area-inset-top, 0px));
-  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px), var(--tg-content-safe-area-inset-bottom, 0px));
-  --safe-left: max(env(safe-area-inset-left, 0px), var(--tg-safe-area-inset-left, 0px), var(--tg-content-safe-area-inset-left, 0px));
-  --safe-right: max(env(safe-area-inset-right, 0px), var(--tg-safe-area-inset-right, 0px), var(--tg-content-safe-area-inset-right, 0px));
+  /* Device insets and Telegram's own fullscreen controls stack: the content
+     inset starts below the status bar, so taking max() of the two put the
+     header logo/help button underneath Telegram's Close and menu pills. */
+  --device-safe-top: max(env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px));
+  --device-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px));
+  --device-safe-left: max(env(safe-area-inset-left, 0px), var(--tg-safe-area-inset-left, 0px));
+  --device-safe-right: max(env(safe-area-inset-right, 0px), var(--tg-safe-area-inset-right, 0px));
+  --safe-top: calc(var(--device-safe-top) + var(--tg-content-safe-area-inset-top, 0px));
+  --safe-bottom: calc(var(--device-safe-bottom) + var(--tg-content-safe-area-inset-bottom, 0px));
+  --safe-left: calc(var(--device-safe-left) + var(--tg-content-safe-area-inset-left, 0px));
+  --safe-right: calc(var(--device-safe-right) + var(--tg-content-safe-area-inset-right, 0px));
 }
 :root[data-telegram-theme="light"] { color-scheme: light; }
 
@@ -742,3 +749,148 @@ input[type="range"]::-moz-range-thumb { width: 19px; height: 19px; }
 @media (max-width: 560px) {
   .motion-row button { font-size: 12px; }
 }
+
+/* ── v2.4: true fullscreen header, Telegram switch/slider, roomy motion ──
+   The shell is full width and carries the page gutter as padding, so the
+   header can bleed to both screen edges. Before, the shell was narrower
+   than the viewport and overflow-x: clip cut the header back to the shell,
+   leaving the side gaps seen in Telegram. */
+.app-shell {
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  overflow-x: visible;
+  padding:
+    0
+    calc(14px + var(--safe-right))
+    calc(var(--safe-bottom) + 118px)
+    calc(14px + var(--safe-left));
+}
+.app-header {
+  top: 0;
+  min-height: 0;
+  gap: 10px;
+  margin:
+    0
+    calc(-14px - var(--safe-right))
+    16px
+    calc(-14px - var(--safe-left));
+  padding:
+    calc(var(--safe-top) + 8px)
+    calc(16px + var(--safe-right))
+    10px
+    calc(16px + var(--safe-left));
+  background: var(--group);
+  border-bottom: 1.5px solid var(--accent);
+}
+.header-circle { width: 40px; height: 40px; flex-basis: 40px; }
+.header-circle svg { width: 19px; height: 19px; }
+.header-title strong { font-size: 17px; letter-spacing: -.3px; }
+.header-title span { font-size: 11.5px; }
+
+/* Motion presets: three on the first row, two wider pills on the second.
+   Both rows fill the card, so nothing is cramped into one line and no
+   leftover space hangs at the end of a row. */
+.motion-row { grid-template-columns: repeat(6, 1fr); gap: 10px; }
+.motion-row button { min-height: 52px; padding: 0 10px; font-size: 14px; }
+.motion-row button:nth-child(-n + 3) { grid-column: span 2; }
+.motion-row button:nth-child(n + 4) { grid-column: span 3; }
+
+/* Slider: small solid ball at rest like Telegram's own, growing only
+   while it is being dragged. */
+input[type="range"] { height: 32px; }
+input[type="range"]::-webkit-slider-runnable-track { height: 4px; }
+input[type="range"]::-webkit-slider-thumb {
+  width: 16px; height: 16px; margin-top: -6px;
+  box-shadow: none;
+}
+input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.35); }
+input[type="range"]::-moz-range-track,
+input[type="range"]::-moz-range-progress { height: 4px; }
+input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; box-shadow: none; }
+
+/* Switch: Telegram's exact style from its settings screens — a short
+   track with a larger hollow ring knob whose centre shows the card. */
+.toggle {
+  position: relative;
+  width: 34px; height: 20px; flex: 0 0 34px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.toggle::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 50%;
+  height: 12px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--hint) 48%, transparent);
+  transition: background-color .22s ease;
+}
+.toggle > span {
+  position: relative; z-index: 1;
+  width: 18px; height: 18px;
+  border: 2.5px solid color-mix(in srgb, var(--hint) 78%, transparent);
+  border-radius: 50%;
+  background: var(--group);
+  box-shadow: none;
+  transition: transform .3s cubic-bezier(.34, 1.4, .4, 1), border-color .22s ease;
+}
+.toggle-row.is-on .toggle { background: transparent; border-color: transparent; }
+.toggle-row.is-on .toggle::before { background: var(--accent); }
+.toggle-row.is-on .toggle > span {
+  transform: translateX(16px);
+  background: var(--group);
+  border-color: var(--accent);
+  box-shadow: none;
+}
+
+/* Guide sheet: pinned grabber/header block with its own scroll body, so
+   scrolled content can never peek above the header or slide under
+   Telegram's fullscreen controls. */
+.sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(680px, 100%);
+  max-height: calc(100dvh - var(--safe-top) - 10px);
+  overflow: hidden;
+  padding: 0;
+}
+.sheet-top {
+  flex: 0 0 auto;
+  padding: 10px 16px 12px;
+  background: var(--app-bg);
+  touch-action: none;
+  cursor: grab;
+}
+.sheet-top:active { cursor: grabbing; }
+.sheet-grabber {
+  position: static;
+  margin: 0 auto 14px;
+  box-shadow: none;
+}
+.sheet-header { position: static; padding: 0 2px; }
+.sheet-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 16px calc(var(--safe-bottom) + 20px);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--hint) 45%, transparent) transparent;
+}
+.sheet-body::-webkit-scrollbar { width: 6px; }
+.sheet-body::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--hint) 45%, transparent);
+}
+.sheet-body .group-title:first-child { margin-top: 14px; }
+
+@media (max-width: 560px) {
+  .app-shell { width: 100%; }
+  .motion-row button { font-size: 14px; }
+}
+
+/* Per-topic help sheets size to their content (scrolling inside when
+   needed) instead of taking the whole screen like the general guide. */
+.sheet-topic { max-height: min(82dvh, calc(100dvh - var(--safe-top) - 10px)); }
+@keyframes sheet-up { from { transform: translateY(48px); } }

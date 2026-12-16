@@ -1,7 +1,7 @@
 export type TraceQuality = 'auto' | 'detail' | 'balanced' | 'compact'
 
 type Point = { x: number; y: number }
-type Cluster = { r: number; g: number; b: number; count: number; border: number }
+type Cluster = { r: number; g: number; b: number; alpha: number; count: number; border: number }
 
 export type ContourTrace = {
   svg: string
@@ -29,73 +29,117 @@ function distance(r: number, g: number, b: number, cluster: Cluster): number {
 }
 
 function findPalette(rgba: Buffer, width: number, height: number): { clusters: Cluster[]; coverage: number } | null {
-  const bins = new Map<number, Cluster & { sr: number; sg: number; sb: number }>()
-  let opaque = 0
+  // Candidate ink pixels: opaque pixels, plus semi-transparent pixels whose
+  // neighbours share their colour and alpha (the interior of a glass/ghost
+  // fill). Anti-aliased edge pixels fail the neighbour test, so they do not
+  // invent extra alpha bands around opaque shapes.
+  const candidate = new Uint8Array(width * height)
+  let candidateCount = 0
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const i = (y * width + x) * 4
-      if (rgba[i + 3] < 200) continue
-      opaque++
-      const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2]
-      const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4)
-      const bin = bins.get(key) || { r: 0, g: 0, b: 0, sr: 0, sg: 0, sb: 0, count: 0, border: 0 }
-      bin.sr += r; bin.sg += g; bin.sb += b; bin.count++
+      const pixel = y * width + x
+      const i = pixel * 4
+      const alpha = rgba[i + 3]
+      if (alpha < 40) continue
+      if (alpha >= 245) {
+        candidate[pixel] = 1
+        candidateCount++
+        continue
+      }
+      let stable = true
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const nx = x + dx, ny = y + dy
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) { stable = false; break }
+        const j = (ny * width + nx) * 4
+        if (Math.abs(rgba[j + 3] - alpha) > 14 ||
+            Math.hypot(rgba[j] - rgba[i], rgba[j + 1] - rgba[i + 1], rgba[j + 2] - rgba[i + 2]) > 24) {
+          stable = false
+          break
+        }
+      }
+      if (stable) {
+        candidate[pixel] = 1
+        candidateCount++
+      }
+    }
+  }
+  if (!candidateCount) return null
+
+  const bins = new Map<number, Cluster & { sr: number; sg: number; sb: number; sa: number }>()
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const pixel = y * width + x
+      if (!candidate[pixel]) continue
+      const i = pixel * 4
+      const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2], a = rgba[i + 3]
+      const key = (((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4)) * 8 + (a >> 5)
+      const bin = bins.get(key) || { r: 0, g: 0, b: 0, alpha: 0, sr: 0, sg: 0, sb: 0, sa: 0, count: 0, border: 0 }
+      bin.sr += r; bin.sg += g; bin.sb += b; bin.sa += a; bin.count++
       if (x === 0 || y === 0 || x === width - 1 || y === height - 1) bin.border++
       bins.set(key, bin)
     }
   }
-  if (!opaque) return null
 
   const sorted = [...bins.values()]
     .map(bin => ({
       r: bin.sr / bin.count, g: bin.sg / bin.count, b: bin.sb / bin.count,
+      alpha: bin.sa / bin.count / 255,
       count: bin.count, border: bin.border,
     }))
     .sort((a, b) => b.count - a.count)
 
-  // Merge neighbouring colour bins (anti-aliasing and JPEG-ish noise) into
-  // real ink colours. A 30-unit RGB radius keeps distinct flat inks apart
-  // while collapsing the fringe bins around each one.
+  // Merge neighbouring colour/alpha bins (anti-aliasing and JPEG-ish noise)
+  // into real ink colours. A 30-unit RGB radius and a small alpha radius
+  // keep distinct flat inks apart while collapsing fringe bins around each.
   const clusters: Cluster[] = []
-  for (const candidate of sorted) {
-    const existing = clusters.find(cluster => distance(candidate.r, candidate.g, candidate.b, cluster) <= 30)
+  for (const item of sorted) {
+    const existing = clusters.find(cluster =>
+      distance(item.r, item.g, item.b, cluster) <= 30 &&
+      Math.abs(item.alpha - cluster.alpha) <= 0.16)
     if (existing) {
-      const total = existing.count + candidate.count
-      existing.r = (existing.r * existing.count + candidate.r * candidate.count) / total
-      existing.g = (existing.g * existing.count + candidate.g * candidate.count) / total
-      existing.b = (existing.b * existing.count + candidate.b * candidate.count) / total
+      const total = existing.count + item.count
+      existing.r = (existing.r * existing.count + item.r * item.count) / total
+      existing.g = (existing.g * existing.count + item.g * item.count) / total
+      existing.b = (existing.b * existing.count + item.b * item.count) / total
+      existing.alpha = (existing.alpha * existing.count + item.alpha * item.count) / total
       existing.count = total
-      existing.border += candidate.border
+      existing.border += item.border
     } else if (clusters.length < 32) {
-      clusters.push({ ...candidate })
+      clusters.push({ ...item })
     }
   }
 
-  const significant = clusters.filter(cluster => cluster.count >= Math.max(10, opaque * 0.00015))
+  const significant = clusters.filter(cluster => cluster.count >= Math.max(10, candidateCount * 0.00015))
   if (!significant.length || significant.length > 24) return null
 
+  // Coverage is judged on candidate ink pixels: flat artwork sits on its
+  // palette colours and alphas, while a gradient's interior pixels are far
+  // from any small palette and get rejected to the VTracer path instead of
+  // being banded.
   let covered = 0
   let distanceSum = 0
   let farPixels = 0
-  for (let i = 0; i < rgba.length; i += 4) {
-    if (rgba[i + 3] < 128) continue
+  for (let pixel = 0; pixel < width * height; pixel++) {
+    if (!candidate[pixel]) continue
+    const i = pixel * 4
+    const alpha = rgba[i + 3] / 255
     let nearest = Infinity
+    let nearestAlpha = Infinity
     for (const cluster of significant) {
-      nearest = Math.min(nearest, distance(rgba[i], rgba[i + 1], rgba[i + 2], cluster))
+      const d = distance(rgba[i], rgba[i + 1], rgba[i + 2], cluster)
+      const combined = d + Math.abs(alpha - cluster.alpha) * 90
+      if (combined < nearest) {
+        nearest = combined
+        nearestAlpha = Math.abs(alpha - cluster.alpha)
+      }
     }
-    if (nearest <= 46) covered++
-    distanceSum += Math.min(nearest, 80)
-    if (nearest > 22) farPixels++
+    if (nearest <= 52) covered++
+    distanceSum += Math.min(nearest, 90)
+    if (nearest > 28 || nearestAlpha > 0.2) farPixels++
   }
-  let visibleCount = 0
-  for (let i = 3; i < rgba.length; i += 4) if (rgba[i] >= 128) visibleCount++
-  const coverage = covered / Math.max(1, visibleCount)
-  const meanDistance = distanceSum / Math.max(1, visibleCount)
-  // Flat artwork is almost entirely explained by its palette, with pixels
-  // sitting on the ink colours (mean distance near zero). A gradient can
-  // pass a loose coverage test by banding, so it is rejected on distance:
-  // gradients and photographs stay on the VTracer path.
-  if (coverage < 0.93 || meanDistance > 7 || farPixels / Math.max(1, visibleCount) > 0.08) return null
+  const coverage = covered / candidateCount
+  const meanDistance = distanceSum / candidateCount
+  if (coverage < 0.93 || meanDistance > 8 || farPixels / candidateCount > 0.08) return null
   return { clusters: significant, coverage }
 }
 
@@ -103,19 +147,27 @@ function membershipField(
   rgba: Buffer, width: number, height: number, clusters: Cluster[], target: number,
 ): Float32Array {
   const field = new Float32Array(width * height)
+  const ink = clusters[target]
   for (let pixel = 0; pixel < width * height; pixel++) {
     const i = pixel * 4
     const alpha = rgba[i + 3] / 255
     if (alpha <= 0.01) continue
-    let total = 1 - alpha
+    // Coverage of this ink at the pixel: for an opaque ink alpha is the
+    // coverage; for a semi-transparent ink with intrinsic alpha A, a fully
+    // covered pixel has alpha A, so coverage is alpha / A.
+    const coverage = Math.min(1, alpha / Math.max(ink.alpha, 0.18))
+    let total = 0.02
     let mine = 0
     for (let c = 0; c < clusters.length; c++) {
-      const d = distance(rgba[i], rgba[i + 1], rgba[i + 2], clusters[c])
-      const weight = alpha * Math.exp(-((d / 30) ** 2))
+      const cluster = clusters[c]
+      const d = distance(rgba[i], rgba[i + 1], rgba[i + 2], cluster)
+      const colourAffinity = Math.exp(-((d / 30) ** 2))
+      const alphaAffinity = 0.35 + 0.65 * Math.exp(-(((alpha - cluster.alpha) / 0.3) ** 2))
+      const weight = colourAffinity * alphaAffinity
       total += weight
       if (c === target) mine = weight
     }
-    field[pixel] = total > 0 ? mine / total : 0
+    field[pixel] = coverage * (mine / total)
   }
   return field
 }
@@ -319,7 +371,7 @@ export function traceFlatArtwork(
   // vertices at the base tolerance; retry with a coarser tolerance so the
   // outline stays smooth and the TGS stays small.
   for (const epsilonScale of [1, 1.8, 3]) {
-  const paths: Array<{ d: string; fill: string; area: number; vertices: number; loops: number }> = []
+  const paths: Array<{ d: string; fill: string; opacity: number; area: number; vertices: number; loops: number }> = []
   let totalVertices = 0
   let totalLoops = 0
   let overflow = false
@@ -342,6 +394,7 @@ export function traceFlatArtwork(
     paths.push({
       d: simplified.map(loopToPath).join(''),
       fill: hex(cluster),
+      opacity: cluster.alpha,
       area: loops.reduce((sum, loop) => sum + loopArea(loop), 0),
       vertices,
       loops: simplified.length,
@@ -354,7 +407,7 @@ export function traceFlatArtwork(
   // Largest ink first so small details paint on top of the fills under them.
   paths.sort((a, b) => b.area - a.area)
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 ${width} ${height}">` +
-    paths.map(path => `<path d="${path.d}" fill="${path.fill}" fill-rule="evenodd"/>`).join('') +
+    paths.map(path => `<path d="${path.d}" fill="${path.fill}"${path.opacity < 0.98 ? ` fill-opacity="${Math.round(path.opacity * 1000) / 1000}"` : ''} fill-rule="evenodd"/>`).join('') +
     '</svg>'
   return {
     svg,

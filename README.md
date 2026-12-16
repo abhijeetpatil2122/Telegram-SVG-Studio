@@ -15,11 +15,14 @@ Inputs:
 
 - PNG
 - JPEG
-- WebP
+- WebP (animated uses the first frame)
+- GIF (first frame)
+- BMP
+- AVIF, ICO and HEIC/HEIF where the device browser can decode them
 - SVG
 - SVG-based XML
 
-Source files may be up to 10 MB. Raster artwork is prepared and downscaled in the browser so the tracing upload stays under 4 MB.
+Source files may be up to 10 MB. Raster artwork is prepared in the browser (huge images downscaled, small icons upscaled for smoother tracing) so the tracing upload stays under 4 MB.
 
 ## Features
 
@@ -48,7 +51,7 @@ Source files may be up to 10 MB. Raster artwork is prepared and downscaled in th
 3. Transparent margins are trimmed.
 4. Static WebP/PNG exports are rendered from the prepared pixels.
 5. The prepared PNG is sent to `/api/vectorize`.
-6. Flat-colour PNGs (icons, logos, emoji) are traced from exact sub-pixel ink contours first, so straight edges stay straight and corners stay sharp. Other artwork uses VTracer protected-palette, watershed/cutout and colour-cluster profiles from detailed to compact, with gentler curve simplification and sharper corner thresholds.
+6. Flat-colour artwork (icons, logos, emoji, including semi-transparent fills) is traced from exact sub-pixel ink contours first, so straight edges stay straight and corners stay sharp. Other artwork uses VTracer protected-palette, watershed/cutout and colour-cluster profiles from detailed to compact, with gentler curve simplification and sharper corner thresholds.
 7. Each candidate SVG is converted to Telegram-safe Lottie shapes and gzipped.
 8. The first valid TGS under 64 KB wins. If none fits, the static and SVG outputs remain available.
 
@@ -67,7 +70,7 @@ The importer flattens groups and transforms and supports, among other things:
 - solid fills and linear/radial gradients;
 - common colour formats and named colours.
 
-Scripts, external references, embedded images, text, masks, filters, clipping, patterns and gradient strokes are rejected with an explanation. Convert text to outlines and expand or flatten unsupported effects before importing.
+SVGs containing text, embedded images, clips, masks, filters or patterns are rendered by the browser at 1024 px and then traced, instead of being rejected, so design-tool exports still convert. External references are never fetched.
 
 ### Motion
 

@@ -20,6 +20,7 @@ type Motion = 'still' | 'bounce' | 'pulse' | 'wiggle' | 'float'
 type PreviewFormat = 'tgs' | 'webp' | 'png' | 'svg'
 type PreviewBackground = 'checker' | 'dark' | 'light'
 type View = 'create' | 'preview'
+type HelpTopic = 'guide' | 'quality' | 'motion' | 'downloads'
 
 type ConversionResult = {
   svg: string
@@ -39,6 +40,7 @@ type ConversionResult = {
   attempts: number
   engine: string
   paletteCoverage: number
+  sourceNote: string
 }
 
 const qualityOptions: Array<{ value: Quality; label: string; hint: string }> = [
@@ -84,7 +86,7 @@ export default function App() {
   const [dragging, setDragging] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
   const [sheetDrag, setSheetDrag] = useState(0)
-  const [helpTopic, setHelpTopic] = useState('limits')
+  const [helpTopic, setHelpTopic] = useState<HelpTopic>('guide')
   const sheetStart = useRef<number | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -190,19 +192,11 @@ export default function App() {
     }
   }, [infoOpen, view, tg])
 
-  useEffect(() => {
-    if (!infoOpen) return
-    const timer = window.setTimeout(() => {
-      document.getElementById(`help-${helpTopic}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }, 380)
-    return () => window.clearTimeout(timer)
-  }, [helpTopic, infoOpen])
-
   const choose = useCallback(async (next: File) => {
-    const extensionAllowed = /\.(?:png|jpe?g|webp|svg|xml)$/i.test(next.name)
-    const typeAllowed = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml', 'application/xml', 'text/xml'].includes(next.type)
+    const extensionAllowed = /\.(?:png|jpe?g|webp|gif|bmp|avif|ico|heic|heif|svg|xml)$/i.test(next.name)
+    const typeAllowed = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/bmp', 'image/x-ms-bmp', 'image/avif', 'image/x-icon', 'image/vnd.microsoft.icon', 'image/heic', 'image/heif', 'image/svg+xml', 'application/xml', 'text/xml'].includes(next.type)
     if (!typeAllowed && !extensionAllowed) {
-      setError('Choose a PNG, JPEG, WebP, SVG or SVG-based XML file.')
+      setError('Choose a PNG, JPEG, WebP, GIF, BMP, AVIF, ICO, HEIC, SVG or SVG-based XML file.')
       haptic(tg, 'error')
       return
     }
@@ -334,6 +328,7 @@ export default function App() {
       backgroundRemoved: prepared.backgroundRemoved,
       trimmed: prepared.trimmed,
       attempts, engine, paletteCoverage,
+      sourceNote: prepared.sourceNote || '',
     })
     setPreviewFormat(tgsBlob ? 'tgs' : webpBlob ? 'webp' : svg ? 'svg' : 'png')
     setNotice(messages.filter(Boolean).join(' '))
@@ -431,10 +426,6 @@ export default function App() {
   useEffect(() => {
     const button = tg?.MainButton || tg?.BottomButton
     if (!insideTelegram || !button) return
-    if (infoOpen) {
-      button.hide()
-      return
-    }
     const text = busy
       ? 'Creating sticker…'
       : view === 'preview'
@@ -446,7 +437,7 @@ export default function App() {
       text,
       color: tg?.themeParams?.button_color,
       text_color: tg?.themeParams?.button_text_color,
-      is_active: !busy,
+      is_active: !busy && !infoOpen,
       is_visible: true,
       has_shine_effect: Boolean(file && !busy && view === 'create'),
     })
@@ -456,6 +447,15 @@ export default function App() {
 
   const previewUrl = previewFormat === 'webp' ? webpUrl : previewFormat === 'png' ? pngUrl : svgUrl
   const select = (action: () => void) => () => { action(); haptic(tg, 'selection') }
+  const openHelp = (topic: HelpTopic) => { setHelpTopic(topic); setInfoOpen(true); haptic(tg, 'selection') }
+  const sheetTitle = helpTopic === 'quality' ? 'Tracing quality'
+    : helpTopic === 'motion' ? 'TGS motion'
+    : helpTopic === 'downloads' ? 'Downloads & packs'
+    : 'How StickerForge works'
+  const sheetSubtitle = helpTopic === 'quality' ? 'How your artwork becomes clean vector paths.'
+    : helpTopic === 'motion' ? 'Movement presets for the animated TGS file.'
+    : helpTopic === 'downloads' ? 'Which file to use, and how to add it to a pack.'
+    : 'Formats, limits and tips for cleaner Telegram artwork.'
 
   return (
     <main className="app-shell">
@@ -465,7 +465,7 @@ export default function App() {
           <strong>StickerForge</strong>
           <span>{view === 'create' ? 'Telegram sticker studio' : 'Preview & download'}</span>
         </div>
-        <button className="header-circle" onClick={() => setInfoOpen(true)} aria-label="How StickerForge works">
+        <button className="header-circle" onClick={() => openHelp('guide')} aria-label="How StickerForge works">
           <Info size={20} />
         </button>
       </header>
@@ -477,7 +477,7 @@ export default function App() {
               <span className="intro-icon"><WandSparkles size={26} /></span>
               <div>
                 <h1>Artwork in. Sharp sticker out.</h1>
-                <p>Transparent PNGs and SVGs become valid TGS, static WebP/PNG and editable vectors.</p>
+                <p>Transparent PNGs, SVGs and other artwork become valid TGS, static WebP/PNG and editable vectors.</p>
               </div>
             </div>
             <div className="format-pills" aria-label="Telegram limits">
@@ -507,7 +507,7 @@ export default function App() {
                   <span className="upload-symbol"><ImagePlus size={28} /></span>
                   <strong>Choose image</strong>
                   <span>Tap to browse or drop artwork here</span>
-                  <small>PNG · JPG · WebP · SVG · XML · up to 10 MB</small>
+                  <small>PNG · JPG · WebP · GIF · BMP · AVIF · SVG · XML · up to 10 MB</small>
                 </button>
                 <button className="list-row action-row" onClick={() => void choose(sampleArtworkFile())}>
                   <span className="row-icon tint-violet"><Sparkles size={19} /></span>
@@ -531,7 +531,7 @@ export default function App() {
             )}
             <input
               ref={picker} type="file" hidden
-              accept="image/png,image/jpeg,image/webp,image/svg+xml,application/xml,text/xml,.png,.jpg,.jpeg,.webp,.svg,.xml"
+              accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,image/x-icon,image/heic,image/heif,image/svg+xml,application/xml,text/xml,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.ico,.heic,.heif,.svg,.xml"
               onChange={event => {
                 const next = event.target.files?.[0]
                 if (next) void choose(next)
@@ -565,7 +565,7 @@ export default function App() {
           </section>
 
           <h2 className="group-title with-help">Tracing quality
-            <button className="help-button" aria-label="About tracing quality" onClick={() => { setHelpTopic('pipeline'); setInfoOpen(true) }}><CircleHelp size={17} /></button>
+            <button className="help-button" aria-label="About tracing quality" onClick={() => openHelp('quality')}><CircleHelp size={17} /></button>
           </h2>
           <section className="group padded-group">
             <Segmented
@@ -578,7 +578,7 @@ export default function App() {
           </section>
 
           <h2 className="group-title with-help">TGS motion
-            <button className="help-button" aria-label="About tgs motion" onClick={() => { setHelpTopic('limits'); setInfoOpen(true) }}><CircleHelp size={17} /></button>
+            <button className="help-button" aria-label="About tgs motion" onClick={() => openHelp('motion')}><CircleHelp size={17} /></button>
           </h2>
           <section className="group padded-group">
             <div className="chip-row motion-row" role="group" aria-label="TGS motion preset">
@@ -594,9 +594,7 @@ export default function App() {
             </div>
           </section>
 
-          <h2 className="group-title with-help">Adjust
-            <button className="help-button" aria-label="About adjust" onClick={() => { setHelpTopic('artwork'); setInfoOpen(true) }}><CircleHelp size={17} /></button>
-          </h2>
+          <h2 className="group-title">Adjust</h2>
           <section className="group">
             <SliderRow
               icon={<Maximize2 size={19} />}
@@ -693,7 +691,7 @@ export default function App() {
                 </div>
                 {(webpUrl || pngUrl) && (
                   <div className="scale-preview">
-                    <span>Emoji size check <button className="help-button inline" aria-label="About emoji size check" onClick={() => { setHelpTopic('limits'); setInfoOpen(true) }}><CircleHelp size={15} /></button></span>
+                    <span>Emoji size check</span>
                     {[64, 40, 24].map(size => (
                       <img key={size} src={webpUrl || pngUrl} alt="" style={{ width: size, height: size }} />
                     ))}
@@ -719,17 +717,18 @@ export default function App() {
                   <span className="row-main"><strong>Motion</strong><small>{result.hasTransparency ? 'Transparency preserved' : 'No transparency detected'}</small></span>
                   <span className="row-value capitalize">{motion}</span>
                 </div>
-                {(result.backgroundRemoved || result.trimmed || result.attempts > 1) && (
+                {(result.backgroundRemoved || result.trimmed || result.attempts > 1 || result.sourceNote) && (
                   <div className="result-notes">
                     {result.backgroundRemoved && <span><Check size={14} /> Edge background removed</span>}
                     {result.trimmed && <span><Check size={14} /> Margins trimmed</span>}
                     {result.attempts > 1 && <span><Check size={14} /> {result.attempts} profiles checked</span>}
+                    {result.sourceNote && <span><Check size={14} /> {result.sourceNote}</span>}
                   </div>
                 )}
               </section>
 
               <h2 className="group-title with-help">Downloads
-            <button className="help-button" aria-label="About downloads" onClick={() => { setHelpTopic('pack'); setInfoOpen(true) }}><CircleHelp size={17} /></button>
+            <button className="help-button" aria-label="About downloads" onClick={() => openHelp('downloads')}><CircleHelp size={17} /></button>
           </h2>
               <section className="download-stack">
                 <button
@@ -807,34 +806,42 @@ export default function App() {
       {infoOpen && (
         <div className="sheet-backdrop" role="presentation" onClick={() => setInfoOpen(false)}>
           <section
-            className="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title"
+            className={`sheet${helpTopic === 'guide' ? '' : ' sheet-topic'}`} role="dialog" aria-modal="true" aria-labelledby="sheet-title"
             onClick={event => event.stopPropagation()}
             style={sheetDrag ? { transform: `translateY(${sheetDrag}px)`, animation: 'none' } : undefined}
-            onPointerDown={event => { sheetStart.current = event.clientY }}
-            onPointerMove={event => {
-              if (sheetStart.current === null) return
-              const delta = event.clientY - sheetStart.current
-              if (delta > 0 && event.currentTarget.scrollTop <= 0) setSheetDrag(delta)
-            }}
-            onPointerUp={() => {
-              if (sheetDrag > 110) setInfoOpen(false)
-              setSheetDrag(0)
-              sheetStart.current = null
-            }}
-            onPointerCancel={() => { setSheetDrag(0); sheetStart.current = null }}
           >
-            <div className="sheet-grabber" />
-            <div className="sheet-header">
-              <div>
-                <h2 id="sheet-title">How StickerForge works</h2>
-                <p>Formats, limits and tips for cleaner Telegram artwork.</p>
+            <div
+              className="sheet-top"
+              onPointerDown={event => {
+                sheetStart.current = event.clientY
+                event.currentTarget.setPointerCapture(event.pointerId)
+              }}
+              onPointerMove={event => {
+                if (sheetStart.current === null) return
+                const delta = event.clientY - sheetStart.current
+                if (delta > 0) setSheetDrag(delta)
+              }}
+              onPointerUp={() => {
+                if (sheetDrag > 110) setInfoOpen(false)
+                setSheetDrag(0)
+                sheetStart.current = null
+              }}
+              onPointerCancel={() => { setSheetDrag(0); sheetStart.current = null }}
+            >
+              <div className="sheet-grabber" />
+              <div className="sheet-header">
+                <div>
+                  <h2 id="sheet-title">{sheetTitle}</h2>
+                  <p>{sheetSubtitle}</p>
+                </div>
+                <button className="round-icon-button" onClick={() => setInfoOpen(false)} aria-label="Close guide">
+                  <X size={18} />
+                </button>
               </div>
-              <button className="round-icon-button" onClick={() => setInfoOpen(false)} aria-label="Close guide">
-                <X size={18} />
-              </button>
             </div>
-
-            <h3 className="group-title" id="help-limits">Telegram limits</h3>
+            <div className="sheet-body">
+            {helpTopic === 'guide' && (<>
+            <h3 className="group-title">Telegram limits</h3>
             <div className="group">
               <div className="list-row">
                 <span className="row-icon tint-blue"><Sparkles size={19} /></span>
@@ -853,20 +860,20 @@ export default function App() {
               </div>
             </div>
 
-            <h3 className="group-title" id="help-pipeline">Conversion pipeline</h3>
+            <h3 className="group-title">Conversion pipeline</h3>
             <div className="group">
               <div className="list-row align-start">
                 <span className="row-icon tint-blue"><WandSparkles size={19} /></span>
                 <span className="row-main">
-                  <strong>PNG/JPG/WebP → SVG → TGS</strong>
-                  <small>Flat-colour art is traced from its exact sub-pixel ink contours, so straight edges stay straight. Gradients and detailed art use adaptive tracing profiles until the TGS fits.</small>
+                  <strong>PNG/JPG/WebP/GIF/BMP/AVIF → SVG → TGS</strong>
+                  <small>Flat-colour art (including semi-transparent fills) is traced from its exact sub-pixel ink contours, so straight edges stay straight. Gradients and detailed art use adaptive tracing profiles until the TGS fits. Animated GIF/WebP uses its first frame.</small>
                 </span>
               </div>
               <div className="list-row align-start">
                 <span className="row-icon tint-violet"><FileCode2 size={19} /></span>
                 <span className="row-main">
                   <strong>SVG/XML → TGS</strong>
-                  <small>Groups, transforms, use references, CSS classes, strokes, opacity and gradients are flattened. Convert text to paths and remove images, masks and filters first.</small>
+                  <small>Groups, transforms, use references, CSS classes, strokes, opacity and gradients are flattened as vectors. SVGs with text, embedded images, clips, masks or filters are rendered first, then traced, so design-tool exports still convert.</small>
                 </span>
               </div>
               <div className="list-row align-start">
@@ -878,7 +885,7 @@ export default function App() {
               </div>
             </div>
 
-            <h3 className="group-title" id="help-pack">Add downloads to a pack</h3>
+            <h3 className="group-title">Add downloads to a pack</h3>
             <div className="group">
               <div className="list-row align-start">
                 <span className="row-icon tint-blue"><Sticker size={19} /></span>
@@ -889,7 +896,7 @@ export default function App() {
               </div>
             </div>
 
-            <h3 className="group-title" id="help-artwork">Better source artwork</h3>
+            <h3 className="group-title">Better source artwork</h3>
             <div className="group sheet-tips">
               <p><Check size={15} /> Transparent PNG or clean SVG traces best.</p>
               <p><Check size={15} /> Flat colours, bold shapes and clean edges stay sharp.</p>
@@ -897,7 +904,76 @@ export default function App() {
               <p><Check size={15} /> Check the 24 px preview before using custom emoji.</p>
             </div>
 
+            </>)}
+            {helpTopic === 'quality' && (<>
+            <h3 className="group-title">Which one should I pick?</h3>
+            <div className="group">
+              <div className="list-row align-start">
+                <span className="row-icon tint-blue"><Gauge size={19} /></span>
+                <span className="row-main"><strong>Auto — best for most artwork</strong><small>Flat-colour art is traced from its exact ink contours. Detailed art tries adaptive profiles until the TGS fits Telegram's 64 KB limit.</small></span>
+              </div>
+              <div className="list-row align-start">
+                <span className="row-icon tint-violet"><Sparkles size={19} /></span>
+                <span className="row-main"><strong>Detail — sharpest</strong><small>Keeps the most small detail and the tightest outlines. Use it for clean logos and icons.</small></span>
+              </div>
+              <div className="list-row align-start">
+                <span className="row-icon tint-green"><Check size={19} /></span>
+                <span className="row-main"><strong>Balanced / Compact — cleaner, smaller</strong><small>Smooths noisy edges and drops tiny specks. Use these when Detail looks rough or the TGS is too big.</small></span>
+              </div>
+            </div>
+            <h3 className="group-title">Good to know</h3>
+            <div className="group sheet-tips">
+              <p><Check size={15} /> Transparent, flat-colour artwork traces sharpest — including semi-transparent fills.</p>
+              <p><Check size={15} /> Gradients and photos are simplified into colour bands; static WebP keeps them exact.</p>
+              <p><Check size={15} /> Tracing reconstructs artwork as vectors, it does not copy pixels.</p>
+            </div>
+            </>)}
+            {helpTopic === 'motion' && (<>
+            <h3 className="group-title">Presets</h3>
+            <div className="group">
+              <div className="list-row align-start">
+                <span className="row-icon tint-blue"><Sticker size={19} /></span>
+                <span className="row-main"><strong>Still</strong><small>No movement. The sharpest, smallest TGS — best for logos and custom emoji.</small></span>
+              </div>
+              <div className="list-row align-start">
+                <span className="row-icon tint-violet"><Sparkles size={19} /></span>
+                <span className="row-main"><strong>Bounce / Pulse / Wiggle / Float</strong><small>Gentle looping movement of the whole artwork, 2 seconds at 60 FPS. Extra padding is added automatically so nothing leaves the 512 × 512 canvas.</small></span>
+              </div>
+            </div>
+            <h3 className="group-title">Telegram limits</h3>
+            <div className="group sheet-tips">
+              <p><Check size={15} /> TGS canvas is always 512 × 512, even for custom emoji — Telegram scales it down.</p>
+              <p><Check size={15} /> Maximum 3 seconds, 60 FPS, 64 KB, and it must loop.</p>
+              <p><Check size={15} /> Motion only affects the TGS file, not WebP/PNG/SVG downloads.</p>
+            </div>
+            </>)}
+            {helpTopic === 'downloads' && (<>
+            <h3 className="group-title">Which file?</h3>
+            <div className="group">
+              <div className="list-row align-start">
+                <span className="row-icon tint-blue"><Sparkles size={19} /></span>
+                <span className="row-main"><strong>TGS — animated sticker / emoji</strong><small>Vector animation, 512 × 512, max 64 KB. This is the main file for @Stickers.</small></span>
+              </div>
+              <div className="list-row align-start">
+                <span className="row-icon tint-green"><FileImage size={19} /></span>
+                <span className="row-main"><strong>WebP / PNG — static</strong><small>Exact pixels with transparency. Stickers get one side at 512 px, custom emoji exactly 100 × 100.</small></span>
+              </div>
+              <div className="list-row align-start">
+                <span className="row-icon tint-violet"><FileCode2 size={19} /></span>
+                <span className="row-main"><strong>SVG — editable vector</strong><small>Open it in Illustrator, Figma or Inkscape to tweak paths and colours.</small></span>
+              </div>
+            </div>
+            <h3 className="group-title">Add to a pack</h3>
+            <div className="group">
+              <div className="list-row align-start">
+                <span className="row-icon tint-blue"><Sticker size={19} /></span>
+                <span className="row-main"><strong>Use the @Stickers bot</strong><small>Send /newanimated for stickers or /newemojipack for custom emoji, upload the downloaded .tgs file, choose an emoji, then /publish. Static WebP/PNG uses /newpack or /newemojipack.</small></span>
+              </div>
+            </div>
+            </>)}
+
             <button className="primary-pill sheet-done" onClick={() => setInfoOpen(false)}>Got it</button>
+            </div>
           </section>
         </div>
       )}

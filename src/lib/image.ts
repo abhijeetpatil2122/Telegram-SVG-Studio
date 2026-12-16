@@ -11,6 +11,8 @@ export type PreparedArtwork = {
   hasTransparency: boolean
   backgroundRemoved: boolean
   trimmed: boolean
+  /** Shown in export details, e.g. when an SVG had to be rasterized first. */
+  sourceNote?: string
 }
 
 export function isSvgDocument(file: Blob & { name?: string }): boolean {
@@ -44,6 +46,8 @@ async function decodeImage(source: Blob): Promise<ImageBitmap | HTMLImageElement
     image.src = url
     await image.decode()
     return image
+  } catch {
+    throw new Error('This device could not decode that image format. Convert it to PNG, JPG or WebP and try again.')
   } finally {
     URL.revokeObjectURL(url)
   }
@@ -54,7 +58,7 @@ function imageSize(image: ImageBitmap | HTMLImageElement): { width: number; heig
   return { width: image.width, height: image.height }
 }
 
-async function svgRenderSource(file: File): Promise<{ blob: Blob; width: number; height: number }> {
+async function svgRenderSource(file: File): Promise<{ blob: Blob; width: number; height: number; source: string }> {
   const source = await file.text()
   if (!/<svg\b/i.test(source) || /<!DOCTYPE|<!ENTITY/i.test(source)) {
     throw new Error('This XML file does not contain a supported SVG document.')
@@ -66,16 +70,26 @@ async function svgRenderSource(file: File): Promise<{ blob: Blob; width: number;
   const heightAttr = Number(root?.[1].match(/\bheight\s*=\s*["']([\d.]+)/i)?.[1])
   const width = Number.isFinite(widthAttr) && widthAttr > 0 ? widthAttr : viewBox?.length === 4 ? viewBox[2] : 512
   const height = Number.isFinite(heightAttr) && heightAttr > 0 ? heightAttr : viewBox?.length === 4 ? viewBox[3] : 512
+  // Render at up to 1024 px so small icon SVGs rasterize crisply for static
+  // exports and for the raster fallback below, instead of being decoded at
+  // their tiny intrinsic size and upscaled blurry.
+  const renderScale = 1024 / Math.max(width, height)
+  const renderWidth = Math.max(1, Math.round(width * renderScale))
+  const renderHeight = Math.max(1, Math.round(height * renderScale))
   let blob: Blob = new Blob([source], { type: 'image/svg+xml' })
-  if (root && (!Number.isFinite(widthAttr) || widthAttr <= 0 || !Number.isFinite(heightAttr) || heightAttr <= 0)) {
-    const attrs = root[1]
+  if (root) {
+    let attrs = root[1]
       .replace(/\swidth\s*=\s*["'][^"']*["']/i, '')
       .replace(/\sheight\s*=\s*["'][^"']*["']/i, '')
-    const adjusted = `<svg${attrs} width="${width}" height="${height}">`
+    if (viewBox?.length !== 4) attrs += ` viewBox="0 0 ${width} ${height}"`
+    const adjusted = `<svg${attrs} width="${renderWidth}" height="${renderHeight}">`
     blob = new Blob([source.replace(root[0], adjusted)], { type: 'image/svg+xml' })
   }
-  return { blob, width, height }
+  return { blob, width, height, source }
 }
+
+/** SVG features the vector exporter cannot flatten; these rasterize first. */
+const SVG_RASTER_FALLBACK = /<(?:text|image|foreignObject|clipPath|mask|filter|pattern|animate|animateTransform|script)\b/i
 
 function removeEdgeBackground(
   pixels: Uint8ClampedArray,
@@ -176,29 +190,23 @@ function trimTransparent(
   return { canvas: output, trimmed: true }
 }
 
-export async function prepareArtwork(
-  file: File,
+async function prepareRasterBlob(
+  source: Blob,
   options: { removeBackground: boolean; tolerance: number },
+  sourceNote?: string,
 ): Promise<PreparedArtwork> {
-  if (isSvgDocument(file)) {
-    const svg = await svgRenderSource(file)
-    return {
-      upload: file,
-      uploadType: 'image/svg+xml',
-      renderSource: svg.blob,
-      sourceWidth: svg.width,
-      sourceHeight: svg.height,
-      hasTransparency: true,
-      backgroundRemoved: false,
-      trimmed: false,
-    }
-  }
-
-  const image = await decodeImage(file)
+  const image = await decodeImage(source)
   const original = imageSize(image)
   if (!original.width || !original.height) throw new Error('The image dimensions could not be read.')
-  const maxDimension = 2048
-  const scale = Math.min(1, maxDimension / Math.max(original.width, original.height))
+  const longest = Math.max(original.width, original.height)
+  // Downscale huge artwork for tracing; upscale small icons (up to 4x) so
+  // the tracer sees a smooth anti-aliased alpha field instead of a coarse
+  // staircase it would faithfully reproduce as wavy outlines.
+  const scale = longest > 2048
+    ? 2048 / longest
+    : longest < 512
+      ? Math.min(4, 512 / longest)
+      : 1
   const width = Math.max(1, Math.round(original.width * scale))
   const height = Math.max(1, Math.round(original.height * scale))
   const canvas = document.createElement('canvas')
@@ -241,7 +249,45 @@ export async function prepareArtwork(
     hasTransparency,
     backgroundRemoved,
     trimmed: trimmedResult.trimmed,
+    sourceNote,
   }
+}
+
+export async function prepareArtwork(
+  file: File,
+  options: { removeBackground: boolean; tolerance: number },
+): Promise<PreparedArtwork> {
+  if (isSvgDocument(file)) {
+    const svg = await svgRenderSource(file)
+    if (SVG_RASTER_FALLBACK.test(svg.source)) {
+      // Text, embedded images, clips, masks, filters and patterns cannot be
+      // flattened to Telegram-safe vectors directly. The browser renders
+      // them exactly, so rasterize at 1024 px and trace that instead of
+      // rejecting design-tool SVGs outright.
+      return prepareRasterBlob(
+        svg.blob,
+        options,
+        'SVG rendered first (text/clip/mask/filter), then traced',
+      )
+    }
+    return {
+      upload: file,
+      uploadType: 'image/svg+xml',
+      renderSource: svg.blob,
+      sourceWidth: svg.width,
+      sourceHeight: svg.height,
+      hasTransparency: true,
+      backgroundRemoved: false,
+      trimmed: false,
+    }
+  }
+
+  const animated = file.type === 'image/gif' || /\.gif$/i.test(file.name)
+  return prepareRasterBlob(
+    file,
+    options,
+    animated ? 'Animated source: first frame used' : undefined,
+  )
 }
 
 export async function renderStaticExport(

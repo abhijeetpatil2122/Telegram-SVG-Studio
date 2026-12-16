@@ -54,6 +54,33 @@ describe('exact contour tracer', () => {
     expect(result!.svg).toMatch(/C\d/)
   })
 
+  it('traces semi-transparent flat fills with fill-opacity', () => {
+    const width = 256
+    const height = 256
+    const png = new PNG({ width, height })
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        let covered = 0
+        for (let sy = 0; sy < 4; sy++) {
+          for (let sx = 0; sx < 4; sx++) {
+            const px = x + (sx + 0.5) / 4
+            const py = y + (sy + 0.5) / 4
+            if (Math.hypot(px - 128, py - 128) <= 92) covered++
+          }
+        }
+        const index = (y * width + x) * 4
+        png.data[index] = 80
+        png.data[index + 1] = 180
+        png.data[index + 2] = 255
+        png.data[index + 3] = Math.round((covered / 16) * 140)
+      }
+    }
+    const result = traceFlatArtwork(png.data, width, height, 'auto', true)
+    expect(result).not.toBeNull()
+    expect(result!.loops).toBe(1)
+    expect(result!.svg).toMatch(/fill-opacity="0\.5\d*"/)
+  })
+
   it('declines gradient artwork so VTracer handles it', () => {
     const width = 256
     const height = 256
