@@ -21,7 +21,6 @@ export function TgsPreview({ src }: { src: string }) {
     player.setAttribute('autoplay', '')
     player.setAttribute('loop', '')
     player.setAttribute('mode', 'normal')
-    player.setAttribute('strict', '')
     player.style.display = 'block'
     player.style.width = '100%'
     player.style.height = '100%'
