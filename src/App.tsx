@@ -69,6 +69,7 @@ export default function App() {
   const insideTelegram = isInsideTelegram(tg)
   const picker = useRef<HTMLInputElement>(null)
   const mainActionRef = useRef<() => void>(() => undefined)
+  const secondaryActionRef = useRef<() => void>(() => undefined)
 
   const [view, setView] = useState<View>('create')
   const [file, setFile] = useState<File | null>(null)
@@ -429,42 +430,78 @@ export default function App() {
   })
 
   useEffect(() => {
+    secondaryActionRef.current = () => {
+      if (view === 'preview' && result) reset()
+    }
+  })
+
+  useEffect(() => {
     const button = tg?.MainButton || tg?.BottomButton
     if (!insideTelegram || !button) return
     const onClick = () => mainActionRef.current()
     button.onClick(onClick)
+    const secondary = tg?.SecondaryButton
+    const onSecondaryClick = () => secondaryActionRef.current()
+    secondary?.onClick(onSecondaryClick)
     return () => {
       button.offClick(onClick)
       button.hide()
+      secondary?.offClick(onSecondaryClick)
+      secondary?.hide()
     }
   }, [insideTelegram, tg])
 
   useEffect(() => {
     const button = tg?.MainButton || tg?.BottomButton
     if (!insideTelegram || !button) return
-    const text = downloading
-      ? 'Preparing download…'
-      : busy
-        ? 'Creating sticker…'
-      : view === 'preview'
-        ? result?.tgsBlob ? 'Download TGS' : 'Adjust settings'
-        : resultIsCurrent
-          ? 'View preview'
-          : !file
-            ? 'Choose artwork'
+    // The native bottom button is only for the two real actions: creating
+    // and downloading the TGS. Choosing a file, viewing the preview and
+    // adjusting settings live in the interface and dock, with no button.
+    const showMain = Boolean(
+      busy || downloading ||
+      (view === 'create' && file && !resultIsCurrent) ||
+      (view === 'preview' && result?.tgsBlob),
+    )
+    if (!showMain) {
+      button.hide()
+    } else {
+      const text = downloading
+        ? 'Preparing download…'
+        : busy
+          ? 'Creating sticker…'
+          : view === 'preview'
+            ? 'Download TGS'
             : result
               ? 'Create again'
               : target === 'emoji' ? 'Create custom emoji' : 'Create sticker'
-    button.setParams({
-      text,
-      color: tg?.themeParams?.button_color,
-      text_color: tg?.themeParams?.button_text_color,
-      is_active: !busy && !infoOpen && !downloading,
-      is_visible: true,
-      has_shine_effect: Boolean(file && !busy && view === 'create' && !resultIsCurrent),
-    })
-    if (busy || downloading) button.showProgress(false)
-    else button.hideProgress()
+      button.setParams({
+        text,
+        color: tg?.themeParams?.button_color,
+        text_color: tg?.themeParams?.button_text_color,
+        is_active: !busy && !infoOpen && !downloading,
+        is_visible: true,
+        has_shine_effect: Boolean(file && !busy && view === 'create' && !resultIsCurrent),
+      })
+      if (busy || downloading) button.showProgress(false)
+      else button.hideProgress()
+    }
+    // SecondaryButton has exactly one appropriate job here: starting over
+    // from Preview, next to Download TGS. Everywhere else it stays hidden.
+    const secondary = tg?.SecondaryButton
+    if (secondary) {
+      if (view === 'preview' && result && !downloading && (!tg?.isVersionAtLeast || tg.isVersionAtLeast('7.10'))) {
+        secondary.setParams({
+          text: 'New artwork',
+          position: 'left',
+          color: tg?.themeParams?.secondary_bg_color,
+          text_color: tg?.themeParams?.accent_text_color || tg?.themeParams?.link_color,
+          is_active: !infoOpen,
+          is_visible: true,
+        })
+      } else {
+        secondary.hide()
+      }
+    }
   }, [busy, downloading, file, infoOpen, insideTelegram, result, resultIsCurrent, target, tg, view])
 
   const previewUrl = previewFormat === 'webp' ? webpUrl : previewFormat === 'png' ? pngUrl : svgUrl

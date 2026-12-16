@@ -15,7 +15,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   return res.status(200).json({
     app: 'StickerForge',
-    version: '2.7.1',
+    version: '2.8.0',
     publishConfigured: Boolean(botToken && botUsername),
     botUsername,
     limits: {
