@@ -175,6 +175,12 @@ export function applyTelegramTheme(tg?: TelegramWebApp) {
   root.style.colorScheme = tg.colorScheme || 'dark'
   setInsets('safe-area-inset', tg.safeAreaInset)
   setInsets('content-safe-area-inset', tg.contentSafeAreaInset)
+  if (typeof tg.viewportStableHeight === 'number' && tg.viewportStableHeight > 0) {
+    root.style.setProperty('--app-viewport-stable-height', `${tg.viewportStableHeight}px`)
+  }
+  if (typeof tg.viewportHeight === 'number' && tg.viewportHeight > 0) {
+    root.style.setProperty('--app-viewport-height', `${tg.viewportHeight}px`)
+  }
   document
     .querySelector('meta[name="theme-color"]')
     ?.setAttribute('content', tg.themeParams?.secondary_bg_color || tg.themeParams?.bg_color || '#171719')

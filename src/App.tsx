@@ -1046,6 +1046,9 @@ export default function App() {
             </div>
             </>)}
 
+            <p className="sheet-debug">
+              {tg ? `viewport ${tg.viewportHeight ?? '-'} / stable ${tg.viewportStableHeight ?? '-'} · safe bottom ${tg.safeAreaInset?.bottom ?? '-'} · content bottom ${tg.contentSafeAreaInset?.bottom ?? '-'} · fullscreen ${String(tg.isFullscreen ?? '-')}` : 'browser mode'}
+            </p>
             <button className="primary-pill sheet-done" onClick={() => setInfoOpen(false)}>Got it</button>
             </div>
           </section>
