@@ -733,7 +733,7 @@ export function validateTelegramTgs(document: unknown) {
   if (document.ddd !== 0) throw new Error('TGS must not use 3D layers.')
   if (document.fr !== 60) throw new Error('Telegram TGS must use 60 FPS.')
   if (document.w !== 512 || document.h !== 512) throw new Error('Telegram TGS canvas must be 512 × 512.')
-  if (document.ip !== 0 || !isFiniteNumber(document.op) || document.op <= 0 || document.op > 180) {
+  if (!isFiniteNumber(document.ip) || document.ip < 0 || !isFiniteNumber(document.op) || document.op <= document.ip || document.op - document.ip > 180) {
     throw new Error('Telegram TGS duration must be between 1 and 180 frames.')
   }
   if (!Array.isArray(document.assets) || document.assets.length !== 0) {
