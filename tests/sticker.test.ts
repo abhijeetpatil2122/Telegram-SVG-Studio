@@ -47,6 +47,31 @@ describe('Telegram TGS exporter', () => {
     expect(Math.max(...coords) - Math.min(...coords)).toBeGreaterThan(460)
   })
 
+  it('keeps gradient stop opacity, reflect spread and focal grading', () => {
+    const graded = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs>` +
+      `<linearGradient id="a" x1="0" y1="0" x2="0.5" y2="0" spreadMethod="reflect">` +
+      `<stop offset="0" stop-color="#38bdf8" stop-opacity="0.4"/><stop offset="1" stop-color="#7c3aed"/></linearGradient>` +
+      `<radialGradient id="b" cx="0.5" cy="0.5" r="0.5" fx="0.35" fy="0.35">` +
+      `<stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#f59e0b" stop-opacity="0.6"/></radialGradient></defs>` +
+      `<path d="M5 5h90v45H5z" fill="url(#a)"/><path d="M50 48a24 24 0 1 0 0 48 24 24 0 0 0 0-48z" fill="url(#b)"/></svg>`
+    const result = createTelegramTgs(graded, { motion: 'still', padding: 0.02 })
+    const json = JSON.parse(gunzipSync(result.buffer).toString('utf8')) as {
+      layers: Array<{ shapes: Array<{ it: Array<Record<string, any>> }> }>
+    }
+    const fills = json.layers[0].shapes.flatMap(shape => shape.it).filter(item => item.ty === 'gf')
+    expect(fills).toHaveLength(2)
+    // Reflect expands 2 stops to 4; opacity stops are appended after colours.
+    const reflect = fills.find(fill => fill.g.p === 4)
+    expect(reflect).toBeTruthy()
+    expect(reflect!.g.k.k).toHaveLength(4 * 4 + 4 * 2)
+    expect(reflect!.g.k.k).toContain(0.4)
+    const radial = fills.find(fill => fill.t === 2)
+    expect(radial!.g.k.k).toContain(0.6)
+    const svg = createTelegramSvg(graded, { motion: 'still', padding: 0.02 })
+    expect(svg).toContain('stop-opacity="0.4"')
+    expect(svg).toContain('viewBox="0 0 512 512"')
+  })
+
   it('preserves linear gradients as Lottie gradient fills', () => {
     const result = createTelegramTgs(gradientSvg, { motion: 'still', padding: 0.02 })
     const json = JSON.parse(gunzipSync(result.buffer).toString('utf8')) as {

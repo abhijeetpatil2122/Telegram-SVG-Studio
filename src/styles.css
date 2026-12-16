@@ -941,3 +941,55 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; box-shadow: n
   color: var(--tg-theme-destructive-text-color, var(--danger));
   background: color-mix(in srgb, var(--tg-theme-destructive-text-color, var(--danger)) 14%, var(--group));
 }
+
+/* ── v2.6: no header bar at all ──
+   Just the small thin name on the plain page surface, positioned with the
+   device padding (below the camera notch, in Telegram's own heading row),
+   not the Mini App content padding. No background, no blur, no border,
+   not sticky: it scrolls away with the page. */
+.app-header {
+  position: static;
+  margin: 0;
+  padding:
+    calc(var(--device-safe-top) + 15px)
+    calc(16px + var(--safe-right))
+    6px
+    calc(16px + var(--safe-left));
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom: none;
+}
+.header-title strong {
+  font-size: 15px;
+  font-weight: 550;
+  letter-spacing: .1px;
+  color: var(--text);
+}
+/* Keep page content clear of Telegram's floating controls. */
+.view { padding-top: 26px; }
+
+/* Dock: solid surface, no blur, no transparency. Blue border stays. */
+.tab-bar {
+  background: var(--group);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.tab-indicator {
+  background: color-mix(in srgb, var(--accent) 26%, var(--group-raised));
+}
+
+/* Distinct icon badge colours so rows do not repeat the same three. */
+.tint-pink { background: linear-gradient(135deg, #f9a8d4, #ec4899); color: #fff; }
+.tint-orange { background: linear-gradient(135deg, #fdba74, #ea580c); color: #fff; }
+.tint-teal { background: linear-gradient(135deg, #5eead4, #0d9488); color: #fff; }
+.tint-indigo { background: linear-gradient(135deg, #a5b4fc, #4f46e5); color: #fff; }
+.tint-rose { background: linear-gradient(135deg, #fda4af, #e11d48); color: #fff; }
+.tint-amber { background: linear-gradient(135deg, #fcd34d, #d97706); color: #fff; }
+.tint-cyan { background: linear-gradient(135deg, #67e8f9, #0891b2); color: #fff; }
+.tint-fuchsia { background: linear-gradient(135deg, #f0abfc, #c026d3); color: #fff; }
+.tint-emerald { background: linear-gradient(135deg, #6ee7b7, #059669); color: #fff; }
+.tint-sky { background: linear-gradient(135deg, #7dd3fc, #0284c7); color: #fff; }
+.tint-red { background: linear-gradient(135deg, #fca5a5, #dc2626); color: #fff; }
+.tint-lime { background: linear-gradient(135deg, #bef264, #65a30d); color: #fff; }

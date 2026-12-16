@@ -351,6 +351,7 @@ export default function App() {
     if (!blob || downloading) return
     setDownloading(filename)
     setError('')
+    let handedToTelegram = false
     try {
       if (insideTelegram && tg?.downloadFile && (!tg.isVersionAtLeast || tg.isVersionAtLeast('8.0'))) {
         const response = await fetch('/api/export', {
@@ -360,7 +361,9 @@ export default function App() {
         })
         const data = await response.json().catch(() => ({})) as { url?: string; error?: string }
         if (!response.ok || !data.url) throw new Error(data.error || 'The download could not be prepared.')
+        handedToTelegram = true
         tg.downloadFile({ url: data.url, file_name: filename }, accepted => {
+          setDownloading('')
           setNotice(accepted ? `${filename} download accepted by Telegram.` : 'Download cancelled.')
           haptic(tg, accepted ? 'success' : 'warning')
         })
@@ -379,7 +382,7 @@ export default function App() {
       setError(downloadError instanceof Error ? downloadError.message : 'The download could not be prepared.')
       haptic(tg, 'error')
     } finally {
-      setDownloading('')
+      if (!handedToTelegram) setDownloading('')
     }
   }
 
@@ -438,14 +441,10 @@ export default function App() {
   useEffect(() => {
     const button = tg?.MainButton || tg?.BottomButton
     if (!insideTelegram || !button) return
-    // The sheet is inside the WebView and cannot cover Telegram's native
-    // bottom button, so the button hides while any sheet is open.
-    if (infoOpen) {
-      button.hide()
-      return
-    }
-    const text = busy
-      ? 'Creating sticker…'
+    const text = downloading
+      ? 'Preparing download…'
+      : busy
+        ? 'Creating sticker…'
       : view === 'preview'
         ? result?.tgsBlob ? 'Download TGS' : 'Adjust settings'
         : resultIsCurrent
@@ -459,13 +458,13 @@ export default function App() {
       text,
       color: tg?.themeParams?.button_color,
       text_color: tg?.themeParams?.button_text_color,
-      is_active: !busy,
+      is_active: !busy && !infoOpen && !downloading,
       is_visible: true,
       has_shine_effect: Boolean(file && !busy && view === 'create' && !resultIsCurrent),
     })
-    if (busy) button.showProgress(false)
+    if (busy || downloading) button.showProgress(false)
     else button.hideProgress()
-  }, [busy, file, infoOpen, insideTelegram, result, resultIsCurrent, target, tg, view])
+  }, [busy, downloading, file, infoOpen, insideTelegram, result, resultIsCurrent, target, tg, view])
 
   const previewUrl = previewFormat === 'webp' ? webpUrl : previewFormat === 'png' ? pngUrl : svgUrl
   const select = (action: () => void) => () => { action(); haptic(tg, 'selection') }
@@ -484,7 +483,6 @@ export default function App() {
       <header className="app-header">
         <div className="header-title">
           <strong>StickerForge</strong>
-          <span>{view === 'create' ? 'Telegram sticker studio' : 'Preview & download'}</span>
         </div>
       </header>
 
@@ -531,7 +529,7 @@ export default function App() {
                   <small>PNG · SVG · XML · up to 10 MB</small>
                 </button>
                 <button className="list-row action-row" onClick={() => void choose(sampleArtworkFile())}>
-                  <span className="row-icon tint-violet"><Sparkles size={19} /></span>
+                  <span className="row-icon tint-blue"><Sparkles size={19} /></span>
                   <span className="row-main"><strong>Try sample artwork</strong><small>See the full flow instantly</small></span>
                   <ChevronRight size={18} className="row-chevron" />
                 </button>
@@ -642,7 +640,7 @@ export default function App() {
               aria-pressed={removeBackground}
               onClick={select(() => setRemoveBackground(value => !value))}
             >
-              <span className="row-icon tint-green"><Scissors size={19} /></span>
+              <span className="row-icon tint-violet"><Scissors size={19} /></span>
               <span className="row-main">
                 <strong>Remove edge background</strong>
                 <small>Only colours connected to the image edges</small>
@@ -728,17 +726,17 @@ export default function App() {
               <h2 className="group-title">Export details</h2>
               <section className="group">
                 <div className="list-row">
-                  <span className="row-icon tint-blue"><FileImage size={19} /></span>
+                  <span className="row-icon tint-pink"><FileImage size={19} /></span>
                   <span className="row-main"><strong>TGS size</strong><small>{result.paths.toLocaleString()} paths · {result.vertices.toLocaleString()} vertices</small></span>
                   <span className="row-value">{formatBytes(result.tgsBytes)}</span>
                 </div>
                 <div className="list-row">
-                  <span className="row-icon tint-violet"><Gauge size={19} /></span>
+                  <span className="row-icon tint-orange"><Gauge size={19} /></span>
                   <span className="row-main"><strong>Profile</strong><small>{result.engine === 'contour' ? `Exact ink contours · ${result.paletteCoverage}% palette match` : 'Adaptive tracing profiles'}</small></span>
                   <span className="row-value">{result.profile}</span>
                 </div>
                 <div className="list-row">
-                  <span className="row-icon tint-green"><Sparkles size={19} /></span>
+                  <span className="row-icon tint-teal"><Sparkles size={19} /></span>
                   <span className="row-main"><strong>Motion</strong><small>{result.hasTransparency ? 'Transparency preserved' : 'No transparency detected'}</small></span>
                   <span className="row-value capitalize">{motion}</span>
                 </div>
@@ -773,7 +771,7 @@ export default function App() {
                   disabled={!result.webpBlob || Boolean(downloading)}
                   onClick={() => void download(result.webpBlob, `${baseName}.webp`, 'image/webp')}
                 >
-                  <span className="row-icon tint-blue"><FileImage size={19} /></span>
+                  <span className="row-icon tint-indigo"><FileImage size={19} /></span>
                   <span className="row-main">
                     <strong>Download WebP</strong>
                     <small>{target === 'emoji' ? 'Static custom emoji · 100 × 100' : 'Static sticker · one side 512 px'}</small>
@@ -785,7 +783,7 @@ export default function App() {
                   disabled={!result.pngBlob || Boolean(downloading)}
                   onClick={() => void download(result.pngBlob, `${baseName}.png`, 'image/png')}
                 >
-                  <span className="row-icon tint-green"><ImageIcon size={19} /></span>
+                  <span className="row-icon tint-rose"><ImageIcon size={19} /></span>
                   <span className="row-main">
                     <strong>Download PNG</strong>
                     <small>Static raster copy with transparency</small>
@@ -797,7 +795,7 @@ export default function App() {
                   disabled={!svgBlob || Boolean(downloading)}
                   onClick={() => void download(svgBlob, `${baseName}.svg`, 'image/svg+xml')}
                 >
-                  <span className="row-icon tint-violet"><FileCode2 size={19} /></span>
+                  <span className="row-icon tint-amber"><FileCode2 size={19} /></span>
                   <span className="row-main">
                     <strong>Download SVG</strong>
                     <small>Editable vector source</small>
@@ -869,17 +867,17 @@ export default function App() {
             <h3 className="group-title">Telegram limits</h3>
             <div className="group">
               <div className="list-row">
-                <span className="row-icon tint-blue"><Sparkles size={19} /></span>
+                <span className="row-icon tint-cyan"><Sparkles size={19} /></span>
                 <span className="row-main"><strong>TGS animated sticker</strong><small>512 × 512 · 60 FPS · loops · max 3 s</small></span>
                 <span className="row-value">64 KB</span>
               </div>
               <div className="list-row">
-                <span className="row-icon tint-green"><Sticker size={19} /></span>
+                <span className="row-icon tint-fuchsia"><Sticker size={19} /></span>
                 <span className="row-main"><strong>Static sticker</strong><small>WebP/PNG · one side exactly 512 px</small></span>
                 <span className="row-value">512 KB</span>
               </div>
               <div className="list-row">
-                <span className="row-icon tint-violet"><Smile size={19} /></span>
+                <span className="row-icon tint-emerald"><Smile size={19} /></span>
                 <span className="row-main"><strong>Static custom emoji</strong><small>Exactly 100 × 100 px · Premium to use</small></span>
                 <span className="row-value">100²</span>
               </div>
@@ -888,21 +886,21 @@ export default function App() {
             <h3 className="group-title">Conversion pipeline</h3>
             <div className="group">
               <div className="list-row align-start">
-                <span className="row-icon tint-blue"><WandSparkles size={19} /></span>
+                <span className="row-icon tint-sky"><WandSparkles size={19} /></span>
                 <span className="row-main">
                   <strong>PNG → SVG → TGS</strong>
                   <small>Flat-colour art (including semi-transparent fills) is traced from its exact sub-pixel ink contours, so straight edges stay straight. Gradients and detailed art use adaptive tracing profiles until the TGS fits.</small>
                 </span>
               </div>
               <div className="list-row align-start">
-                <span className="row-icon tint-violet"><FileCode2 size={19} /></span>
+                <span className="row-icon tint-red"><FileCode2 size={19} /></span>
                 <span className="row-main">
                   <strong>SVG/XML → TGS</strong>
                   <small>Groups, transforms, use references, CSS classes, strokes, opacity and gradients are flattened as vectors. SVGs with text, embedded images, clips, masks or filters are rendered first, then traced, so design-tool exports still convert.</small>
                 </span>
               </div>
               <div className="list-row align-start">
-                <span className="row-icon tint-green"><FileImage size={19} /></span>
+                <span className="row-icon tint-lime"><FileImage size={19} /></span>
                 <span className="row-main">
                   <strong>Static fallback</strong>
                   <small>WebP and PNG preserve the prepared pixels when detailed art cannot fit the 64 KB TGS limit without losing important detail.</small>
@@ -934,15 +932,15 @@ export default function App() {
             <h3 className="group-title">Which one should I pick?</h3>
             <div className="group">
               <div className="list-row align-start">
-                <span className="row-icon tint-blue"><Gauge size={19} /></span>
+                <span className="row-icon tint-violet"><Gauge size={19} /></span>
                 <span className="row-main"><strong>Auto — best for most artwork</strong><small>Flat-colour art is traced from its exact ink contours. Detailed art tries adaptive profiles until the TGS fits Telegram's 64 KB limit.</small></span>
               </div>
               <div className="list-row align-start">
-                <span className="row-icon tint-violet"><Sparkles size={19} /></span>
+                <span className="row-icon tint-pink"><Sparkles size={19} /></span>
                 <span className="row-main"><strong>Detail — sharpest</strong><small>Keeps the most small detail and the tightest outlines. Use it for clean logos and icons.</small></span>
               </div>
               <div className="list-row align-start">
-                <span className="row-icon tint-green"><Check size={19} /></span>
+                <span className="row-icon tint-orange"><Check size={19} /></span>
                 <span className="row-main"><strong>Balanced / Compact — cleaner, smaller</strong><small>Smooths noisy edges and drops tiny specks. Use these when Detail looks rough or the TGS is too big.</small></span>
               </div>
             </div>
@@ -957,11 +955,11 @@ export default function App() {
             <h3 className="group-title">Presets</h3>
             <div className="group">
               <div className="list-row align-start">
-                <span className="row-icon tint-blue"><Sticker size={19} /></span>
+                <span className="row-icon tint-teal"><Sticker size={19} /></span>
                 <span className="row-main"><strong>Still</strong><small>No movement. The sharpest, smallest TGS — best for logos and custom emoji.</small></span>
               </div>
               <div className="list-row align-start">
-                <span className="row-icon tint-violet"><Sparkles size={19} /></span>
+                <span className="row-icon tint-indigo"><Sparkles size={19} /></span>
                 <span className="row-main"><strong>Bounce / Pulse / Wiggle / Float</strong><small>Gentle looping movement of the whole artwork, 2 seconds at 60 FPS. Extra padding is added automatically so nothing leaves the 512 × 512 canvas.</small></span>
               </div>
             </div>
@@ -976,22 +974,22 @@ export default function App() {
             <h3 className="group-title">Which file?</h3>
             <div className="group">
               <div className="list-row align-start">
-                <span className="row-icon tint-blue"><Sparkles size={19} /></span>
+                <span className="row-icon tint-rose"><Sparkles size={19} /></span>
                 <span className="row-main"><strong>TGS — animated sticker / emoji</strong><small>Vector animation, 512 × 512, max 64 KB. This is the main file for @Stickers.</small></span>
               </div>
               <div className="list-row align-start">
-                <span className="row-icon tint-green"><FileImage size={19} /></span>
+                <span className="row-icon tint-amber"><FileImage size={19} /></span>
                 <span className="row-main"><strong>WebP / PNG — static</strong><small>Exact pixels with transparency. Stickers get one side at 512 px, custom emoji exactly 100 × 100.</small></span>
               </div>
               <div className="list-row align-start">
-                <span className="row-icon tint-violet"><FileCode2 size={19} /></span>
+                <span className="row-icon tint-cyan"><FileCode2 size={19} /></span>
                 <span className="row-main"><strong>SVG — editable vector</strong><small>Open it in Illustrator, Figma or Inkscape to tweak paths and colours.</small></span>
               </div>
             </div>
             <h3 className="group-title">Add to a pack</h3>
             <div className="group">
               <div className="list-row align-start">
-                <span className="row-icon tint-blue"><Sticker size={19} /></span>
+                <span className="row-icon tint-fuchsia"><Sticker size={19} /></span>
                 <span className="row-main"><strong>Use the @Stickers bot</strong><small>Send /newanimated for stickers or /newemojipack for custom emoji, upload the downloaded .tgs file, choose an emoji, then /publish. Static WebP/PNG uses /newpack or /newemojipack.</small></span>
               </div>
             </div>

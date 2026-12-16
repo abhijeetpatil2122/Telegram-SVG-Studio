@@ -521,7 +521,7 @@ function normalizeImportedSvg(source: string, removeBackground: boolean): string
     }
     if (stops.length < 2) throw new Error('SVG gradient #' + id + ' needs at least two colour stops.')
     const attrs: string[] = ['id="' + escapeAttribute(id) + '"']
-    for (const key of ['gradientUnits', 'gradientTransform', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'fx', 'fy']) {
+    for (const key of ['gradientUnits', 'gradientTransform', 'spreadMethod', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'fx', 'fy']) {
       if (props[key] !== undefined) attrs.push(key + '="' + escapeAttribute(String(props[key])) + '"')
     }
     const stopMarkup = stops.map(stop => {

@@ -251,14 +251,34 @@ function extractGradients(svg: string): Map<string, GradientPaint> {
       if (!Number.isFinite(value)) return fallback
       return raw.trim().endsWith('%') ? value / 100 : value
     }
-    const stops = parseGradientStops(match[3] || '')
+    let stops = parseGradientStops(match[3] || '')
     if (stops.length < 2) continue
+    // Lottie gradients only pad. Expand reflect/repeat spreads into extra
+    // stops over a longer gradient vector so the grading still tiles.
+    const spread = (readSvgAttribute(attrs, 'spreadMethod') || 'pad').toLowerCase()
+    let periods = 1
+    if (spread === 'reflect') {
+      periods = 2
+      const mirrored = [...stops].reverse().map(stop => ({ ...stop, offset: (2 - stop.offset) / 2 }))
+      stops = [...stops.map(stop => ({ ...stop, offset: stop.offset / 2 })), ...mirrored]
+    } else if (spread === 'repeat') {
+      periods = 3
+      stops = [0, 1, 2].flatMap(period =>
+        stops.map(stop => ({ ...stop, offset: (period + stop.offset) / 3 })))
+    }
+    const x1 = number('x1', 0), y1 = number('y1', 0)
+    // Focal point: Lottie has no focal offset, centre on it as the
+    // closest approximation of the grading.
+    const cx = number('fx', number('cx', 0.5))
+    const cy = number('fy', number('cy', 0.5))
     gradients.set(id, {
       id,
       type: tag === 'lineargradient' ? 'linear' : 'radial',
       units: readSvgAttribute(attrs, 'gradientUnits') === 'userSpaceOnUse' ? 'userSpaceOnUse' : 'objectBoundingBox',
-      x1: number('x1', 0), y1: number('y1', 0), x2: number('x2', 1), y2: number('y2', 0),
-      cx: number('cx', 0.5), cy: number('cy', 0.5), r: Math.abs(number('r', 0.5)),
+      x1, y1,
+      x2: x1 + (number('x2', 1) - x1) * periods,
+      y2: y1 + (number('y2', 0) - y1) * periods,
+      cx, cy, r: Math.abs(number('r', 0.5)) * periods,
       transform: readSvgAttribute(attrs, 'gradientTransform'),
       stops,
     })
@@ -528,6 +548,14 @@ function makeLottie(groups: LottieGroup[], motion: MotionPreset) {
           Math.round(b * 1000) / 1000,
         )
       }
+      if (group.gradient.stops.some(stop => stop.opacity < 1)) {
+        for (const stop of group.gradient.stops) {
+          gradientValues.push(
+            Math.round(stop.offset * 1000) / 1000,
+            Math.round(stop.opacity * 1000) / 1000,
+          )
+        }
+      }
       paint.push({
         ty: 'gf',
         o: { a: 0, k: Math.round(group.fillOpacity * 1000) / 10 },
@@ -679,7 +707,7 @@ function validateTgsShape(item: unknown, where: string) {
     validateStaticValue(item.s, where + '.s', 2)
     validateStaticValue(item.e, where + '.e', 2)
     const stops = item.g?.k?.k
-    if (!Number.isInteger(item.g?.p) || item.g.p < 2 || !Array.isArray(stops) || stops.length !== item.g.p * 4 || !stops.every(isFiniteNumber)) {
+    if (!Number.isInteger(item.g?.p) || item.g.p < 2 || !Array.isArray(stops) || ![item.g.p * 4, item.g.p * 6].includes(stops.length) || !stops.every(isFiniteNumber)) {
       throw new Error('Invalid TGS gradient stops at ' + where + '.')
     }
     return
