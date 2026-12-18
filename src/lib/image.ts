@@ -253,6 +253,62 @@ async function prepareRasterBlob(
   }
 }
 
+
+/**
+ * Inline browser-computed presentation styles into a clean SVG before
+ * upload. The browser resolves the full CSS cascade (classes, variables,
+ * currentColor, inheritance) exactly as a designer tool would, so the
+ * server converter receives explicit paint attributes instead of having
+ * to guess at stylesheet rules it only partly supports.
+ */
+function inlineComputedSvgStyles(source: string): string {
+  try {
+    const doc = new DOMParser().parseFromString(source, 'image/svg+xml')
+    const root = doc.documentElement
+    if (!root || root.tagName.toLowerCase() !== 'svg') return source
+    const host = document.createElement('div')
+    host.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden;visibility:hidden'
+    const imported = document.importNode(root, true) as unknown as SVGSVGElement
+    host.appendChild(imported)
+    document.body.appendChild(host)
+    try {
+      const paintProps: Array<[string, string]> = [
+        ['fill', 'fill'], ['stroke', 'stroke'], ['opacity', 'opacity'],
+        ['fillOpacity', 'fill-opacity'], ['strokeOpacity', 'stroke-opacity'],
+        ['strokeWidth', 'stroke-width'], ['strokeLinecap', 'stroke-linecap'],
+        ['strokeLinejoin', 'stroke-linejoin'], ['strokeMiterlimit', 'stroke-miterlimit'],
+        ['strokeDasharray', 'stroke-dasharray'], ['fillRule', 'fill-rule'],
+        ['stopColor', 'stop-color'], ['stopOpacity', 'stop-opacity'],
+      ]
+      const elements = [imported, ...imported.querySelectorAll('*')]
+      for (const el of elements) {
+        const style = getComputedStyle(el as Element)
+        if (style.display === 'none' && el !== imported) {
+          el.remove()
+          continue
+        }
+        for (const [prop, attr] of paintProps) {
+          const value = (style as unknown as Record<string, string>)[prop]
+          if (!value) continue
+          // Keep gradient references as authored; computed style may
+          // rewrite url(#id) into an absolute URL.
+          const authored = el.getAttribute(attr)
+          if (authored && /url\(/.test(authored)) continue
+          el.setAttribute(attr, value)
+        }
+        el.removeAttribute('class')
+        el.removeAttribute('style')
+      }
+      imported.querySelectorAll('style').forEach(node => node.remove())
+      return new XMLSerializer().serializeToString(imported)
+    } finally {
+      host.remove()
+    }
+  } catch {
+    return source
+  }
+}
+
 export async function prepareArtwork(
   file: File,
   options: { removeBackground: boolean; tolerance: number },
@@ -270,8 +326,9 @@ export async function prepareArtwork(
         'SVG rendered first (text/clip/mask/filter), then traced',
       )
     }
+    const inlined = inlineComputedSvgStyles(svg.source)
     return {
-      upload: file,
+      upload: new Blob([inlined], { type: 'image/svg+xml' }),
       uploadType: 'image/svg+xml',
       renderSource: svg.blob,
       sourceWidth: svg.width,
