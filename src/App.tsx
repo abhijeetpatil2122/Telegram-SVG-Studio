@@ -1048,7 +1048,7 @@ export default function App() {
             </>)}
 
             <p className="sheet-debug">
-              {tg ? `v2.9.7 · inner ${window.innerHeight} · viewport ${tg.viewportHeight ?? '-'} / stable ${tg.viewportStableHeight ?? '-'} · safe bottom ${tg.safeAreaInset?.bottom ?? '-'} · content bottom ${tg.contentSafeAreaInset?.bottom ?? '-'} · fullscreen ${String(tg.isFullscreen ?? '-')}` : 'browser mode'}
+              {tg ? `v3.0.0 · inner ${window.innerHeight} · viewport ${tg.viewportHeight ?? '-'} / stable ${tg.viewportStableHeight ?? '-'} · safe bottom ${tg.safeAreaInset?.bottom ?? '-'} · content bottom ${tg.contentSafeAreaInset?.bottom ?? '-'} · fullscreen ${String(tg.isFullscreen ?? '-')}` : 'browser mode'}
             </p>
             <button className="primary-pill sheet-done" onClick={() => setInfoOpen(false)}>Got it</button>
             </div>

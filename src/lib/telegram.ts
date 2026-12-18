@@ -177,12 +177,11 @@ export function applyTelegramTheme(tg?: TelegramWebApp) {
   setInsets('content-safe-area-inset', tg.contentSafeAreaInset)
   if (typeof tg.viewportStableHeight === 'number' && tg.viewportStableHeight > 0) {
     root.style.setProperty('--app-viewport-stable-height', `${tg.viewportStableHeight}px`)
-    // Fixed once: MainButton show/hide changes the viewport height, and a
-    // shell that follows it reflows like a reload. The shell keeps its
-    // first stable height; the dock formula accounts for the button.
-    if (!root.style.getPropertyValue('--app-shell-height')) {
-      root.style.setProperty('--app-shell-height', `${tg.viewportStableHeight}px`)
-    }
+    // Shell height follows viewportStableHeight and re-syncs on every
+    // viewport/fullscreen/inset event. Stable height does not change when
+    // the MainButton shows/hides, so the shell does not reflow like a
+    // reload, and it never keeps a stale pre-fullscreen value.
+    root.style.setProperty('--app-shell-height', `${tg.viewportStableHeight}px`)
   }
   if (typeof tg.viewportHeight === 'number' && tg.viewportHeight > 0) {
     root.style.setProperty('--app-viewport-height', `${tg.viewportHeight}px`)
@@ -213,4 +212,34 @@ export function haptic(
   } catch {
     // Haptics are progressive enhancement.
   }
+}
+
+
+/**
+ * Initialise Telegram before first render (Paradox structure): ready,
+ * expand, fullscreen, inset/theme sync and event listeners all happen
+ * before React paints, so the first frame already has correct insets
+ * and shell height instead of fallback values.
+ */
+export function initializeTelegram(): TelegramWebApp | undefined {
+  const tg = getTelegramWebApp()
+  applyTelegramTheme(tg)
+  if (!tg || !isInsideTelegram(tg)) return tg
+  try {
+    tg.ready?.()
+    tg.expand?.()
+    if (!tg.isVersionAtLeast || tg.isVersionAtLeast('8.0')) tg.requestFullscreen?.()
+    tg.lockOrientation?.()
+    tg.disableVerticalSwipes?.()
+  } catch {
+    // Older clients may not support every method.
+  }
+  const update = () => applyTelegramTheme(tg)
+  tg.onEvent?.('themeChanged', update)
+  tg.onEvent?.('safeAreaChanged', update)
+  tg.onEvent?.('contentSafeAreaChanged', update)
+  tg.onEvent?.('viewportChanged', update)
+  tg.onEvent?.('fullscreenChanged', update)
+  applyTelegramTheme(tg)
+  return tg
 }

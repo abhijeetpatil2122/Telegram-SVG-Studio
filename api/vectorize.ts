@@ -5,6 +5,7 @@ import { parse as parseSvg } from 'svg-parser'
 import svgpath from 'svgpath'
 import { createTelegramSvg, createTelegramTgs, isFullCanvasSvgPath, type MotionPreset } from './lib/sticker.js'
 import { traceFlatArtwork } from './lib/contour.js'
+import { traceGradientArtwork } from './lib/gradient.js'
 import { scoreSvgAgainstSource } from './lib/score.js'
 
 export const config = { api: { bodyParser: false }, maxDuration: 60 }
@@ -85,6 +86,27 @@ function preparePng(buffer: Buffer): { rgba: Buffer; width: number; height: numb
     data.copy(rgba, targetStart, sourceStart, sourceStart + width * 4)
   }
   return { rgba, width: paddedWidth, height: paddedHeight, hasTransparency: true }
+}
+
+/** Edge defringe: semi-transparent edge pixels adopt the colour of nearby
+ * opaque ink, removing white/matte halos before tracing. */
+function defringeEdges(data: Buffer, width: number, height: number): void {
+  for (let pass = 0; pass < 2; pass++) {
+    const src = Buffer.from(data)
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const o = (y * width + x) * 4
+      const a = src[o + 3]
+      if (a === 0 || a >= 245) continue
+      let r = 0, g = 0, b = 0, n = 0
+      for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]] as const) {
+        const nx = x + dx, ny = y + dy
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+        const j = (ny * width + nx) * 4
+        if (src[j + 3] >= 245) { r += src[j]; g += src[j + 1]; b += src[j + 2]; n++ }
+      }
+      if (n) { data[o] = Math.round(r / n); data[o + 1] = Math.round(g / n); data[o + 2] = Math.round(b / n) }
+    }
+  }
 }
 
 function distanceRgb(a: [number, number, number], b: [number, number, number]): number {
@@ -745,6 +767,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // stay sharp, which a generic spline fitter cannot guarantee. Gradients
     // and photographs return null here and use the VTracer ladder below.
     const decodedPng = type === 'image/png' ? PNG.sync.read(buffer) : null
+    if (decodedPng) defringeEdges(decodedPng.data, decodedPng.width, decodedPng.height)
+    if (png) defringeEdges(png.rgba, png.width, png.height)
     // Complexity gate: photo-like inputs skip the tournament and go straight
     // to the compact ladder instead of burning the time budget.
     const sampledColours = new Set<number>()
@@ -809,6 +833,42 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // A contour result that cannot fit TGS limits falls through to the
         // VTracer ladder instead of failing the conversion.
         console.warn('Exact contour trace did not produce a TGS; using VTracer ladder', error)
+      }
+    }
+
+    // Gradient-fit candidate: smooth colour grading fitted as one real
+    // gradient fill instead of banded flat colours. Scored like the rest.
+    let gradientCandidate: ContourCandidate | null = null
+    if (decodedPng && !photoLike && !contourCandidate?.prefer) {
+      try {
+        const grad = traceGradientArtwork(decodedPng.data, decodedPng.width, decodedPng.height)
+        if (grad) {
+          const svg = normalizeSvg(grad.svg, false)
+          const sticker = createTelegramTgs(svg, tgsOptions)
+          gradientCandidate = {
+            svg, sticker, prefer: false,
+            score: scoreSvgAgainstSource(decodedPng, svg).err,
+            response: {
+              svg: exportSvg(svg),
+              tgs: sticker.buffer.toString('base64'),
+              tgsBytes: sticker.buffer.byteLength,
+              tgsAvailable: true,
+              paths: sticker.pathCount,
+              vertices: sticker.vertexCount,
+              simplification: sticker.tolerance,
+              profile: `Gradient fit · ${grad.kind}`,
+              engine: 'gradient',
+              canvas: '512x512', fps: 60,
+              duration: motion === 'still' ? 3 : 2,
+              transparentBackground: removeBackground,
+              sourceHasTransparency: png?.hasTransparency || false,
+              quality, motion, padding: sticker.padding,
+              attempts: 1, inputFormat: 'png',
+            },
+          }
+        }
+      } catch (error) {
+        console.warn('Gradient fit did not produce a TGS; using other candidates', error)
       }
     }
 
@@ -955,11 +1015,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
-    if (contourCandidate && (!selected || contourCandidate.score <= (selected.score ?? Infinity) * (contourCandidate.prefer ? 1.15 : 1))) {
+    const special = [contourCandidate, gradientCandidate]
+      .filter((c): c is ContourCandidate => Boolean(c))
+      .sort((a, b) => a.score - b.score)[0]
+    if (special && (!selected || special.score <= (selected.score ?? Infinity) * (special.prefer ? 1.15 : 1))) {
       return res.status(200).json({
-        ...contourCandidate.response,
+        ...special.response,
         attempts: failures.length + 1,
-        tournamentScore: Math.round(contourCandidate.score * 100) / 100,
+        tournamentScore: Math.round(special.score * 100) / 100,
       })
     }
 

@@ -5,11 +5,48 @@
  */
 export type SourceImage = { data: Buffer; width: number; height: number }
 
-type Poly = { subpaths: [number, number][][]; fill: [number, number, number, number]; bbox: [number, number, number, number] }
-function parseFill(attrs: string): [number, number, number, number] | null {
+type FillFn = (x: number, y: number) => [number, number, number, number]
+type Poly = { subpaths: [number, number][][]; fill: FillFn; bbox: [number, number, number, number] }
+function parseGradients(svg: string): Map<string, FillFn> {
+  const map = new Map<string, FillFn>()
+  for (const m of svg.matchAll(/<(linearGradient|radialGradient)\b([^>]*)>([\s\S]*?)<\/\1>/g)) {
+    const attrs = m[2]
+    const num = (name: string, fallback: number) => {
+      const v = attrs.match(new RegExp(name + '="([\\d.\\-]+)"'))?.[1]
+      return v === undefined ? fallback : Number(v)
+    }
+    const stops = [...m[3].matchAll(/<stop\b([^>]*?)\/>/g)].map(sm => {
+      const off = Number(sm[1].match(/offset="([\d.]+)"/)?.[1] ?? 0)
+      const col = sm[1].match(/stop-color="#([0-9a-f]{6})"/i)?.[1] || '000000'
+      return { off, rgb: [parseInt(col.slice(0,2),16), parseInt(col.slice(2,4),16), parseInt(col.slice(4,6),16)] as number[] }
+    }).sort((a, b) => a.off - b.off)
+    if (!stops.length) continue
+    const id = attrs.match(/id="([^"]+)"/)?.[1]
+    if (!id) continue
+    const at = (t: number): [number, number, number, number] => {
+      const tt = Math.max(0, Math.min(1, t))
+      let a = stops[0], b = stops[stops.length - 1]
+      for (let i = 0; i < stops.length - 1; i++) if (tt >= stops[i].off && tt <= stops[i + 1].off) { a = stops[i]; b = stops[i + 1]; break }
+      const f = b.off > a.off ? (tt - a.off) / (b.off - a.off) : 0
+      return [a.rgb[0] + (b.rgb[0] - a.rgb[0]) * f, a.rgb[1] + (b.rgb[1] - a.rgb[1]) * f, a.rgb[2] + (b.rgb[2] - a.rgb[2]) * f, 1]
+    }
+    if (m[1] === 'linearGradient') {
+      const x1 = num('x1', 0), y1 = num('y1', 0), x2 = num('x2', 1), y2 = num('y2', 0)
+      const dx = x2 - x1, dy = y2 - y1, len2 = dx * dx + dy * dy || 1
+      map.set(id, (x, y) => at(((x - x1) * dx + (y - y1) * dy) / len2))
+    } else {
+      const cx = num('cx', 0), cy = num('cy', 0), r = num('r', 1) || 1
+      map.set(id, (x, y) => at(Math.hypot(x - cx, y - cy) / r))
+    }
+  }
+  return map
+}
+function parseFill(attrs: string, gradients: Map<string, FillFn>): FillFn | null {
   const m = attrs.match(/fill="([^"]+)"/) || attrs.match(/fill='([^']+)'/)
   const v = (m?.[1] || '#000').trim()
   if (v === 'none') return null
+  const ref = v.match(/url\(#([^)]+)\)/)
+  if (ref) return gradients.get(ref[1]) || null
   let rgb: [number, number, number] | null = null
   const hex = v.match(/^#([0-9a-f]{3,8})$/i)
   if (hex) {
@@ -21,7 +58,8 @@ function parseFill(attrs: string): [number, number, number, number] | null {
   if (fn) { const p = fn[1].split(',').map(Number); rgb = [p[0], p[1], p[2]] }
   if (!rgb) return null
   const op = Number(attrs.match(/fill-opacity="([\d.]+)"/)?.[1] ?? attrs.match(/\bopacity="([\d.]+)"/)?.[1] ?? 1)
-  return [rgb[0], rgb[1], rgb[2], Math.max(0, Math.min(1, op))]
+  const rgba: [number, number, number, number] = [rgb[0], rgb[1], rgb[2], Math.max(0, Math.min(1, op))]
+  return () => rgba
 }
 function flatten(d: string): [number, number][][] {
   const tokens = d.match(/[MmLlHhVvCcSsQqTtAaZz]|-?\d*\.?\d+(?:e[-+]?\d+)?/g) || []
@@ -79,8 +117,9 @@ function rasterize(svg: string, srcW: number, srcH: number, grid = 160): Float32
   const vb = svg.match(/viewBox="([\d.\- ]+)"/)?.[1].trim().split(/\s+/).map(Number)
   const [minX, minY, vbW, vbH] = vb && vb.length === 4 ? vb : [0, 0, srcW, srcH]
   const polys: Poly[] = []
+  const gradients = parseGradients(svg)
   for (const m of svg.matchAll(/<path\b([^>]*)>/g)) {
-    const fill = parseFill(m[1])
+    const fill = parseFill(m[1], gradients)
     const d = m[1].match(/\bd="([^"]+)"/)?.[1]
     if (!fill || !d) continue
     const subpaths = flatten(d)
@@ -103,10 +142,11 @@ function rasterize(svg: string, srcW: number, srcH: number, grid = 160): Float32
         }
       }
       if (!inside) continue
-      const sa = poly.fill[3]
-      r = (poly.fill[0] / 255) * sa + r * (1 - sa)
-      g = (poly.fill[1] / 255) * sa + g * (1 - sa)
-      b = (poly.fill[2] / 255) * sa + b * (1 - sa)
+      const fc = poly.fill(px, py)
+      const sa = fc[3]
+      r = (fc[0] / 255) * sa + r * (1 - sa)
+      g = (fc[1] / 255) * sa + g * (1 - sa)
+      b = (fc[2] / 255) * sa + b * (1 - sa)
       a = sa + a * (1 - sa)
     }
     const o = (gy * grid + gx) * 4

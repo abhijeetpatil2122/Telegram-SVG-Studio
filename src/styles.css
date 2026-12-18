@@ -1152,3 +1152,32 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; box-shadow: n
 .app-shell {
   height: var(--app-shell-height, 100dvh);
 }
+
+
+/* ── v3.0 shell structure (Paradox model, same UI) ──
+   The dock is absolutely positioned inside a shell sized by
+   viewportStableHeight, instead of fixed to the WebView layout viewport.
+   When Telegram shows/hides the MainButton it resizes the WebView; a
+   fixed dock's anchor moves and the content inset adds the button height
+   again (double-counted rise). An absolute dock anchored to the stable
+   shell does not move; only the inset term changes. */
+.app-shell {
+  position: relative;
+  height: var(--app-shell-height, 100dvh);
+  min-height: 100dvh;
+  overflow: hidden;
+}
+.tab-bar {
+  position: absolute;
+  left: 50%;
+  bottom: calc(
+    var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) +
+    var(--tg-content-safe-area-inset-bottom, 0px) + 10px
+  );
+}
+.view {
+  padding-bottom: calc(
+    var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) +
+    var(--tg-content-safe-area-inset-bottom, 0px) + 98px
+  );
+}
