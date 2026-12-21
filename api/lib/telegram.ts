@@ -84,19 +84,36 @@ export async function callTelegramBotApi<T>(
   fields: Record<string, string | number | boolean | undefined>,
   file?: { field: string; filename: string; contentType: string; data: Buffer },
 ): Promise<T> {
-  const form = new FormData()
-  for (const [key, value] of Object.entries(fields)) {
-    if (value !== undefined) form.append(key, String(value))
-  }
+  let body: FormData | string
+  let headers: Record<string, string> | undefined
   if (file) {
+    const form = new FormData()
+    for (const [key, value] of Object.entries(fields)) {
+      if (value !== undefined) form.append(key, String(value))
+    }
     form.append(file.field, new Blob([new Uint8Array(file.data)], { type: file.contentType }), file.filename)
+    body = form
+  } else {
+    // JSON body: an empty multipart form (e.g. getMe) gets HTTP 400 from
+    // Telegram. Complex fields arrive JSON-stringified; parse them back.
+    const json: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(fields)) {
+      if (value === undefined) continue
+      if (typeof value === 'string' && /^[[{]/.test(value.trim())) {
+        try { json[key] = JSON.parse(value); continue } catch { /* keep string */ }
+      }
+      json[key] = value
+    }
+    body = JSON.stringify(json)
+    headers = { 'Content-Type': 'application/json' }
   }
 
   let response: Response
   try {
     response = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
       method: 'POST',
-      body: form,
+      body,
+      headers,
       signal: AbortSignal.timeout(30_000),
     })
   } catch {

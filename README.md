@@ -132,10 +132,10 @@ Setup (once):
 
    ```bash
    curl "https://api.telegram.org/bot<TOKEN>/setWebhook" \
-     -d "url=https://telegram-svg-studi-git-e094e3-abhijeet-patils-projects-bb458b96.vercel.app/api/bot" \
+     -d "url=https://telegram-svg-studio.vercel.app/api/bot" \
      -d "secret_token=<TELEGRAM_WEBHOOK_SECRET>"
    curl "https://api.telegram.org/bot<TOKEN>/setChatMenuButton" \
-     -d 'menu_button={"type":"web_app","text":"Open StickerForge","web_app":{"url":"https://telegram-svg-studi-git-e094e3-abhijeet-patils-projects-bb458b96.vercel.app"}}'
+     -d 'menu_button={"type":"web_app","text":"Open StickerForge","web_app":{"url":"https://telegram-svg-studio.vercel.app"}}'
    ```
 
 3. Open `@TgsForgeBot`, send `/start`, and open the Mini App from the

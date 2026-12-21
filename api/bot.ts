@@ -15,8 +15,7 @@ import { callTelegramBotApi, validateTelegramInitData } from './lib/telegram.js'
    stays within the Vercel Hobby 12 serverless function limit.
    Kept side-effect free so they are unit-testable without Telegram. */
 
-export const DEFAULT_MINIAPP_URL =
-  'https://telegram-svg-studi-git-e094e3-abhijeet-patils-projects-bb458b96.vercel.app'
+export const DEFAULT_MINIAPP_URL = 'https://telegram-svg-studio.vercel.app'
 export const DEFAULT_BOT_USERNAME = 'TgsForgeBot'
 export const MAX_SEND_BYTES = 3.5 * 1024 * 1024
 
