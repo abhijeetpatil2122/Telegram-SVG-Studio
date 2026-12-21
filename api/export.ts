@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { put } from '@vercel/blob'
 import { randomUUID } from 'node:crypto'
+import { validateTelegramTgsBuffer } from './lib/sticker.js'
 
 export const config = { api: { bodyParser: false } }
 const MAX_BYTES = 4 * 1024 * 1024
@@ -8,6 +9,15 @@ const TYPES: Record<string, string> = {
   '.tgs': 'application/x-tgsticker',
   '.svg': 'image/svg+xml',
   '.webp': 'image/webp',
+  '.png': 'image/png',
+  '.webm': 'video/webm',
+}
+const MAX_BY_EXTENSION: Record<string, number> = {
+  '.tgs': 64 * 1024,
+  '.svg': 2 * 1024 * 1024,
+  '.webp': 512 * 1024,
+  '.png': 512 * 1024,
+  '.webm': 2 * 1024 * 1024,
 }
 
 async function readBody(req: VercelRequest): Promise<Buffer> {
@@ -35,12 +45,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     const body = await readBody(req)
     if (!body.length) return res.status(400).json({ error: 'The export is empty.' })
-    if (extension === '.tgs' && (body[0] !== 0x1f || body[1] !== 0x8b)) return res.status(422).json({ error: 'The TGS file is not gzip-compressed.' })
+    if (body.byteLength > MAX_BY_EXTENSION[extension]) return res.status(413).json({ error: 'The export exceeds the limit for this format.' })
+    if (extension === '.tgs') validateTelegramTgsBuffer(body)
+    if (extension === '.webp' && !(body.length > 12 && body.toString('ascii', 0, 4) === 'RIFF' && body.toString('ascii', 8, 12) === 'WEBP')) {
+      return res.status(422).json({ error: 'The WebP export is invalid.' })
+    }
+    if (extension === '.webm' && !(body.length > 4 && body[0] === 0x1a && body[1] === 0x45 && body[2] === 0xdf && body[3] === 0xa3)) {
+      return res.status(422).json({ error: 'The WebM export is invalid.' })
+    }
+    if (extension === '.png' && !body.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+      return res.status(422).json({ error: 'The PNG export is invalid.' })
+    }
+    if (extension === '.svg') {
+      const svg = body.toString('utf8')
+      if (!/<svg\b/i.test(svg) || /<script\b|<foreignObject\b|\son[a-z]+\s*=|(?:href|xlink:href)\s*=\s*["'](?!#)/i.test(svg)) {
+        return res.status(422).json({ error: 'The SVG export contains unsupported or unsafe content.' })
+      }
+    }
     const blob = await put(`exports/${randomUUID()}-${name}`, body, {
       access: 'public',
       contentType,
       addRandomSuffix: true,
-      cacheControlMaxAge: 60,
+      cacheControlMaxAge: 3600,
     })
     const downloadUrl = new URL('/api/download', `https://${req.headers.host}`)
     downloadUrl.searchParams.set('url', blob.url)
@@ -48,6 +74,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json({ url: downloadUrl.toString(), size: body.byteLength, type: contentType })
   } catch (error) {
     console.error('Export upload failed', error)
-    return res.status(500).json({ error: error instanceof Error ? error.message : 'Unable to prepare the download.' })
+    const message = error instanceof Error ? error.message : 'Unable to prepare the download.'
+    const status = /exceeds|limit/i.test(message) ? 413 : /invalid|unsupported|unsafe|gzip|Lottie|TGS/i.test(message) ? 422 : 500
+    return res.status(status).json({ error: message })
   }
 }
