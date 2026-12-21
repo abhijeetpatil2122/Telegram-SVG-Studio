@@ -114,7 +114,7 @@ Endpoints:
   `X-Telegram-Bot-Api-Secret-Token` header when
   `TELEGRAM_WEBHOOK_SECRET` is set. `GET /api/bot` reports whether the
   bot is configured (never the token).
-- `POST /api/send` — `{ initData, filename, dataBase64 | blobUrl }`.
+- `POST /api/bot?action=send` — `{ initData, filename, dataBase64 | blobUrl }`.
   `initData` is HMAC-validated with the bot token and the sticker is
   sent to the user id inside it via `sendSticker` (WebM/TGS/WebP),
   falling back to `sendDocument` if Telegram rejects it as a sticker.

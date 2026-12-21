@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildStartReply, miniAppUrl, parseSendRequest, sendTarget, verifyWebhookSecret,
-} from '../api/lib/bot.js'
+} from '../api/bot.js'
 import { typedCount } from '../src/lib/textfx.js'
 
 describe('bot /start reply', () => {
