@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDownToLine, BadgeCheck, ChevronLeft, FileImage, Film, ImagePlus,
-  LayoutGrid, LoaderCircle, Package, Play, Plus, Shapes, Sparkles,
+  Heart, LayoutGrid, LoaderCircle, Package, Play, Plus, Search, Shapes, Sparkles,
   Trash2, Type, User, Wand2,
 } from 'lucide-react'
 import { Segmented } from './components/Segmented'
+import { ColourPicker } from './components/ColourPicker'
 import { SliderRow } from './components/SliderRow'
 import { TgsPreview } from './components/TgsPreview'
 import { HeroAnimation } from './components/HeroAnimation'
@@ -21,7 +22,18 @@ type Screen = 'inventory' | 'create' | 'profile' | 'templates' | 'text' | 'strip
 type Tab = 'inventory' | 'create' | 'profile'
 type TextStyle = 'ribbon' | 'bold' | 'pill' | 'outline' | 'shadow'
 type Motion = 'still' | 'bounce' | 'pulse' | 'wiggle' | 'float' | 'pop' | 'spin'
-type ThemeName = 'telegram' | 'sheet' | 'arcade'
+type ThemeName = 'telegram' | 'paper' | 'midnight' | 'ocean' | 'rose' | 'forest' | 'mono'
+/* Our own themes, shown as colour-preview cards. Telegram follows
+   themeParams exactly (solid, no gradient); the rest are ours. */
+const THEMES: Array<{ value: ThemeName; name: string; hint: string; bg: string; card: string; accent: string; text: string }> = [
+  { value: 'telegram', name: 'Telegram', hint: 'Follows your Telegram theme', bg: '#eceaf4', card: '#ffffff', accent: '#2f7bff', text: '#16161a' },
+  { value: 'paper', name: 'Paper', hint: 'Warm paper, terracotta ink', bg: '#f6f0e4', card: '#fffdf6', accent: '#c7512c', text: '#33241a' },
+  { value: 'midnight', name: 'Midnight', hint: 'Deep plum night', bg: '#1d1226', card: '#2c1c3d', accent: '#ff5c9e', text: '#ffeef8' },
+  { value: 'ocean', name: 'Ocean', hint: 'Deep sea teal', bg: '#07222b', card: '#0d3340', accent: '#2dd4bf', text: '#e6fffb' },
+  { value: 'rose', name: 'Rose', hint: 'Soft rose light', bg: '#fbeef2', card: '#ffffff', accent: '#d6336c', text: '#3d1626' },
+  { value: 'forest', name: 'Forest', hint: 'Pine dark green', bg: '#0f2018', card: '#1a3325', accent: '#4ade80', text: '#ecfdf3' },
+  { value: 'mono', name: 'Mono', hint: 'Pure black and white', bg: '#111113', card: '#1e1e21', accent: '#f5f5f7', text: '#f5f5f7' },
+]
 type Creation = { id: string; title: string; kind: string; created: number; thumb?: string; filename?: string; dataUrl?: string }
 type ConvertResult = { svg: string; tgsBlob: Blob | null; webpBlob: Blob | null; pngBlob: Blob | null; tgsBytes: number; paths: number; profile: string; note: string }
 
@@ -69,7 +81,7 @@ const TEMPLATES: Template[] = [
   { id: 'fire', name: 'Fire', text: 'FIRE!', style: 'bold', font: 5, palette: 1, motion: 'pulse', fx: 'fire' },
   { id: 'neon', name: 'Neon', text: 'NEON', style: 'outline', font: 9, palette: 5, motion: 'pulse', fx: 'neon' },
   { id: 'ice', name: 'Ice', text: 'ICE', style: 'bold', font: 10, palette: 8, motion: 'float', fx: 'ice' },
-  { id: 'gold', name: 'Gold', text: 'GOLD', style: 'pill', font: 3, palette: 7, motion: 'pop', fx: 'shine' },
+  { id: 'gold', name: 'Gold', text: 'GOLD', style: 'pill', font: 3, palette: 7, motion: 'pop', fx: 'gold' },
   { id: 'bubble', name: 'Bubble', text: 'pop!', style: 'bold', font: 0, palette: 2, motion: 'pop', fx: 'bubble' },
   { id: 'jelly', name: 'Jelly', text: 'jelly', style: 'bold', font: 1, palette: 9, motion: 'wiggle', fx: 'jelly' },
   { id: 'spin', name: 'Spin', text: 'SPIN', style: 'ribbon', font: 7, palette: 6, motion: 'spin', fx: 'spin' },
@@ -83,14 +95,14 @@ const TEMPLATES: Template[] = [
   { id: 'ribbonwave', name: 'Ribbon Wave', text: "LET'S GO", style: 'ribbon', font: 9, palette: 1, motion: 'wiggle', fx: 'ribbon' },
   { id: 'pixel', name: 'Pixel', text: 'PIXEL', style: 'pill', font: 4, palette: 3, motion: 'still', fx: 'pixel' },
   { id: 'retro', name: 'Retro', text: 'retro', style: 'shadow', font: 2, palette: 7, motion: 'float', fx: 'retro' },
-  { id: 'chrome', name: 'Chrome', text: 'CHROME', style: 'bold', font: 11, palette: 4, motion: 'spin', fx: 'shine' },
-  { id: 'candy', name: 'Candy', text: 'candy', style: 'pill', font: 2, palette: 2, motion: 'pulse', fx: 'jelly' },
-  { id: 'midnight', name: 'Midnight', text: 'night', style: 'pill', font: 8, palette: 6, motion: 'float', fx: 'neon' },
-  { id: 'sunset', name: 'Sunset', text: 'SUNSET', style: 'ribbon', font: 5, palette: 1, motion: 'float', fx: 'wave' },
-  { id: 'forest', name: 'Forest', text: 'FOREST', style: 'bold', font: 10, palette: 3, motion: 'still', fx: 'shadow' },
+  { id: 'chrome', name: 'Chrome', text: 'CHROME', style: 'bold', font: 11, palette: 4, motion: 'spin', fx: 'chrome' },
+  { id: 'candy', name: 'Candy', text: 'candy', style: 'pill', font: 2, palette: 2, motion: 'pulse', fx: 'candy' },
+  { id: 'midnight', name: 'Midnight', text: 'night', style: 'pill', font: 8, palette: 6, motion: 'float', fx: 'midnight' },
+  { id: 'sunset', name: 'Sunset', text: 'SUNSET', style: 'ribbon', font: 5, palette: 1, motion: 'float', fx: 'sunset' },
+  { id: 'forest', name: 'Forest', text: 'FOREST', style: 'bold', font: 10, palette: 3, motion: 'still', fx: 'forest' },
   { id: 'ocean', name: 'Ocean', text: 'ocean', style: 'bold', font: 2, palette: 0, motion: 'wiggle', fx: 'water' },
-  { id: 'lava', name: 'Lava', text: 'LAVA', style: 'bold', font: 5, palette: 9, motion: 'pulse', fx: 'fire' },
-  { id: 'cloud', name: 'Cloud', text: 'cloud', style: 'pill', font: 0, palette: 8, motion: 'float', fx: 'bubble' },
+  { id: 'lava', name: 'Lava', text: 'LAVA', style: 'bold', font: 5, palette: 9, motion: 'pulse', fx: 'lava' },
+  { id: 'cloud', name: 'Cloud', text: 'cloud', style: 'pill', font: 0, palette: 8, motion: 'float', fx: 'cloud' },
 ]
 
 function loadCreations(): Creation[] {
@@ -172,6 +184,7 @@ type Ctx = {
   creations: Creation[]; setCreations: React.Dispatch<React.SetStateAction<Creation[]>>
   theme: ThemeName; setTheme: (t: ThemeName) => void
   openTemplate: (t: Template) => void
+  favourites: string[]; toggleFavourite: (id: string) => void
   inside: boolean
   setCta: (cta: CtaState | null) => void
 }
@@ -182,7 +195,15 @@ export default function App() {
   const insideTelegram = isInsideTelegram(tg)
   const [tab, setTab] = useState<Tab>('create')
   const [screen, setScreen] = useState<Screen>('create')
-  const [theme, setTheme] = useState<ThemeName>(() => (window.localStorage.getItem('sf-theme') as ThemeName) || 'telegram')
+  const [theme, setTheme] = useState<ThemeName>(() => {
+    const saved = window.localStorage.getItem('sf-theme')
+    if (saved === 'sheet') return 'paper' // v4.1 names renamed in v4.2
+    if (saved === 'arcade') return 'midnight'
+    return THEMES.some(t => t.value === saved) ? saved as ThemeName : 'telegram'
+  })
+  const [favourites, setFavourites] = useState<string[]>(() => {
+    try { return JSON.parse(window.localStorage.getItem('sf-fav-templates') || '[]') as string[] } catch { return [] }
+  })
   const [creations, setCreations] = useState<Creation[]>(loadCreations)
   const [notice, setNotice] = useState('')
   const [downloading, setDownloading] = useState('')
@@ -194,6 +215,11 @@ export default function App() {
     applyTelegramTheme(tg)
   }, [tg])
   useEffect(() => { document.documentElement.dataset.sfTheme = theme; window.localStorage.setItem('sf-theme', theme) }, [theme])
+  useEffect(() => { try { window.localStorage.setItem('sf-fav-templates', JSON.stringify(favourites)) } catch { /* quota */ } }, [favourites])
+  const toggleFavourite = useCallback((id: string) => {
+    haptic(tg, 'selection')
+    setFavourites(prev => prev.includes(id) ? prev.filter(x => x !== id) : [id, ...prev])
+  }, [tg])
   useEffect(() => { try { window.localStorage.setItem('sf-creations', JSON.stringify(creations.slice(0, 60))) } catch { /* quota */ } }, [creations])
 
   const go = useCallback((next: Screen) => {
@@ -261,7 +287,7 @@ export default function App() {
     return { svg: String(data.svg || ''), tgsBlob, webpBlob, pngBlob, tgsBytes: Number(data.tgsBytes || tgsBlob?.size || 0), paths: Number(data.paths || 0), profile: String(data.profile || 'Auto'), note: String(data.tgsError || prepared.sourceNote || '') }
   }, [])
 
-  const ctx: Ctx = { tg, go, download, downloading, setNotice, saveCreation, convert, creations, setCreations, theme, setTheme, inside: insideTelegram, setCta, openTemplate: t => { setTextPreset(t); go('text') } }
+  const ctx: Ctx = { tg, go, download, downloading, setNotice, saveCreation, convert, creations, setCreations, theme, setTheme, inside: insideTelegram, setCta, openTemplate: t => { setTextPreset(t); go('text') }, favourites, toggleFavourite }
 
   return (
     <main className="app-shell">
@@ -366,14 +392,60 @@ function ResultCard({ result, base, ctx }: { result: ConvertResult; base: string
   )
 }
 
-function TemplateCard({ template, onClick }: { template: Template; onClick: () => void }) {
-  const pal = PALETTES[template.palette]
+/* Animated template preview. Letter-split effects (wave, water, rainbow…)
+   animate per letter with stagger; Typewriter really types, holds, deletes
+   and loops with a blinking caret; the rest are whole-word effects. */
+const LETTER_FX = new Set(['water', 'wave', 'bounce', 'rainbow', 'fire', 'lava', 'bubble', 'jelly', 'candy', 'cloud', 'sunset', 'ribbon'])
+function TemplatePreview({ text, style, fx, fontStack, bg, fg, big, fontSize }: {
+  text: string; style: TextStyle; fx: string; fontStack: string; bg: string; fg: string; big?: boolean; fontSize?: number
+}) {
+  const [typed, setTyped] = useState(0)
+  useEffect(() => {
+    if (fx !== 'type') return
+    setTyped(0)
+    let count = 0, deleting = false, hold = 0
+    const id = window.setInterval(() => {
+      if (hold > 0) { hold -= 1; return }
+      if (!deleting) {
+        count += 1
+        if (count >= text.length) { count = text.length; deleting = true; hold = 9 }
+      } else {
+        count -= 1
+        if (count <= 0) { count = 0; deleting = false; hold = 3 }
+      }
+      setTyped(count)
+    }, 170)
+    return () => window.clearInterval(id)
+  }, [fx, text])
+  const shown = fx === 'type' ? text.slice(0, typed) : text
   return (
-    <button className="template-card" onClick={onClick}>
-      <span className={`template-preview style-${template.style} motion-${template.motion} fx-${template.fx}`}
-        style={{ fontFamily: FONTS[template.font].stack, ['--tpl' as string]: pal.bg, ['--tpl-text' as string]: pal.text }}>{template.text}</span>
-      <span className="template-meta">{template.name} · {MOTIONS.find(m => m.value === template.motion)?.label}</span>
-    </button>
+    <span className={`template-preview${big ? ' big' : ''} style-${style} fx-${fx}`} data-text={text}
+      style={{ fontFamily: fontStack, fontSize, ['--tpl' as string]: bg, ['--tpl-text' as string]: fg }}>
+      {LETTER_FX.has(fx)
+        ? [...shown].map((ch, i) => (
+          <span key={i} className="tpl-letter" style={{ ['--i' as string]: i }}>{ch === ' ' ? '\u00a0' : ch}</span>
+        ))
+        : shown}
+      {fx === 'type' && <span className="tpl-caret" aria-hidden="true" />}
+    </span>
+  )
+}
+
+function TemplateCard({ template, ctx, onClick }: { template: Template; ctx: Ctx; onClick: () => void }) {
+  const pal = PALETTES[template.palette]
+  const fav = ctx.favourites.includes(template.id)
+  return (
+    <div className="template-card-wrap">
+      <button className="template-card" onClick={onClick}>
+        <TemplatePreview text={template.text} style={template.style} fx={template.fx}
+          fontStack={FONTS[template.font].stack} bg={pal.bg} fg={pal.text} />
+        <span className="template-meta">{template.name} · {MOTIONS.find(m => m.value === template.motion)?.label}</span>
+      </button>
+      <button className={`fav-btn${fav ? ' is-fav' : ''}`} aria-label={fav ? `Remove ${template.name} from favourites` : `Favourite ${template.name}`}
+        aria-pressed={fav} onClick={() => ctx.toggleFavourite(template.id)}>
+        <Heart size={16} fill={fav ? 'currentColor' : 'none'} />
+      </button>
+    </div>
   )
 }
 
@@ -392,11 +464,21 @@ function CreateScreen({ ctx }: { ctx: Ctx }) {
       </div>
       <h2 className="section-title">Animated text</h2>
       <div className="carousel">
-        {TEMPLATES.slice(0, 8).map(t => <TemplateCard key={t.id} template={t} onClick={() => ctx.openTemplate(t)} />)}
+        {TEMPLATES.slice(0, 8).map(t => <TemplateCard key={t.id} template={t} ctx={ctx} onClick={() => ctx.openTemplate(t)} />)}
         <button className="template-card all-card" onClick={() => ctx.go('templates')}>
           <LayoutGrid size={26} /><strong>All templates</strong><span className="template-meta">{TEMPLATES.length} styles</span>
         </button>
       </div>
+      {ctx.favourites.length > 0 && (
+        <>
+          <h2 className="section-title">Favourites</h2>
+          <div className="carousel">
+            {TEMPLATES.filter(t => ctx.favourites.includes(t.id)).map(t => (
+              <TemplateCard key={t.id} template={t} ctx={ctx} onClick={() => ctx.openTemplate(t)} />
+            ))}
+          </div>
+        </>
+      )}
       <button className="card row-card" onClick={() => ctx.go('strip')}>
         <span className="row-icon tint-amber"><Type size={20} /></span>
         <span className="row-text"><strong>Emoji strip</strong><small>One emoji per letter, whole pack</small></span>
@@ -416,11 +498,34 @@ function CreateScreen({ ctx }: { ctx: Ctx }) {
 }
 
 function TemplatesScreen({ ctx }: { ctx: Ctx }) {
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<'all' | 'favourites'>('all')
+  const shown = TEMPLATES.filter(t =>
+    (filter === 'all' || ctx.favourites.includes(t.id))
+    && (!query.trim() || `${t.name} ${t.text}`.toLowerCase().includes(query.trim().toLowerCase())))
   return (
-    <SubPage title="Templates" sub="Tap one to open it in the text editor." ctx={ctx}>
-      <div className="template-grid">
-        {TEMPLATES.map(t => <TemplateCard key={t.id} template={t} onClick={() => ctx.openTemplate(t)} />)}
+    <SubPage title="Templates" sub="Tap one to open it in the text editor. Heart the ones you love." ctx={ctx}>
+      <label className="search-field">
+        <Search size={18} />
+        <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search templates" aria-label="Search templates" />
+      </label>
+      <div className="chip-row filter-row">
+        <button className={`chip${filter === 'all' ? ' is-active' : ''}`} onClick={() => setFilter('all')}>All {TEMPLATES.length}</button>
+        <button className={`chip${filter === 'favourites' ? ' is-active' : ''}`} onClick={() => setFilter('favourites')}>
+          <Heart size={14} fill={filter === 'favourites' ? 'currentColor' : 'none'} /> Favourites {ctx.favourites.length}
+        </button>
       </div>
+      {shown.length ? (
+        <div className="template-grid">
+          {shown.map(t => <TemplateCard key={t.id} template={t} ctx={ctx} onClick={() => ctx.openTemplate(t)} />)}
+        </div>
+      ) : (
+        <div className="card empty">
+          <Heart size={30} />
+          <strong>{filter === 'favourites' && !query ? 'No favourites yet' : 'Nothing matches'}</strong>
+          <p>{filter === 'favourites' && !query ? 'Tap the heart on any template to keep it here and on Create.' : 'Try a different search.'}</p>
+        </div>
+      )}
     </SubPage>
   )
 }
@@ -437,7 +542,18 @@ function StyleControls({ style, setStyle, font, setFont, textColour, setTextColo
   fontSize: number; setFontSize: (n: number) => void
 }) {
   const [myPalette, setMyPalette] = useState<string[]>(loadMyPalette)
-  const [hex, setHex] = useState(bgColour)
+  const [picker, setPicker] = useState<'bg' | 'text' | null>(null)
+  const [recent, setRecent] = useState<string[]>(() => {
+    try { return JSON.parse(window.localStorage.getItem('sf-recent-colours') || '[]') as string[] } catch { return [] }
+  })
+  const closePicker = (finalHex: string) => {
+    setPicker(null)
+    setRecent(prev => {
+      const next = [finalHex, ...prev.filter(c => c !== finalHex)].slice(0, 12)
+      try { window.localStorage.setItem('sf-recent-colours', JSON.stringify(next)) } catch { /* quota */ }
+      return next
+    })
+  }
   const saveMy = (list: string[]) => {
     setMyPalette(list)
     try { window.localStorage.setItem('sf-my-palette', JSON.stringify(list.slice(0, 24))) } catch { /* quota */ }
@@ -452,7 +568,7 @@ function StyleControls({ style, setStyle, font, setFont, textColour, setTextColo
           { value: 'shadow', label: 'Shadow' },
         ]} />
       <p className="field-label">Font</p>
-      <div className="chip-row">
+      <div className="font-grid">
         {FONTS.map((f, i) => <button key={f.name} className={`chip${font === i ? ' is-active' : ''}`} style={{ fontFamily: f.stack }} onClick={() => setFont(i)}>{f.name}</button>)}
       </div>
       <SliderRow icon={<Type size={17} />} tint="blue" label="Font size" value={fontSize} display={`${fontSize}%`} min={50} max={160} onChange={setFontSize} />
@@ -460,7 +576,7 @@ function StyleControls({ style, setStyle, font, setFont, textColour, setTextColo
       <div className="palette-row">
         {PALETTES.map(pal => (
           <button key={pal.name} className={`palette-chip${bgColour === pal.bg && textColour === pal.text ? ' is-active' : ''}`}
-            onClick={() => { setBgColour(pal.bg); setTextColour(pal.text); setHex(pal.bg) }}>
+            onClick={() => { setBgColour(pal.bg); setTextColour(pal.text) }}>
             <span className="palette-dots"><i style={{ background: pal.bg }} /><i style={{ background: pal.text }} /></span>
             {pal.name}
           </button>
@@ -468,20 +584,23 @@ function StyleControls({ style, setStyle, font, setFont, textColour, setTextColo
       </div>
       <p className="field-label">Custom colour</p>
       <div className="custom-colour">
-        <label className="colour-field">
-          <span>Background</span>
-          <input type="color" value={bgColour} onChange={e => { setBgColour(e.target.value); setHex(e.target.value) }} aria-label="Background colour" />
-        </label>
-        <label className="colour-field">
-          <span>Text</span>
-          <input type="color" value={textColour} onChange={e => setTextColour(e.target.value)} aria-label="Text colour" />
-        </label>
-        <input className="hex-input" value={hex} aria-label="Background hex"
-          onChange={e => { setHex(e.target.value); if (/^#[0-9a-f]{6}$/i.test(e.target.value)) setBgColour(e.target.value) }} />
-        <button className="chip" onClick={() => { if (!myPalette.includes(bgColour)) saveMy([bgColour, ...myPalette]) }}>
+        <button className="colour-trigger" onClick={() => setPicker('bg')} aria-haspopup="dialog">
+          <span className="colour-dot" style={{ background: bgColour }} />
+          <span className="row-text"><strong>Background</strong><small>{bgColour}</small></span>
+        </button>
+        <button className="colour-trigger" onClick={() => setPicker('text')} aria-haspopup="dialog">
+          <span className="colour-dot" style={{ background: textColour }} />
+          <span className="row-text"><strong>Text</strong><small>{textColour}</small></span>
+        </button>
+        <button className="chip save-colour" onClick={() => { if (!myPalette.includes(bgColour)) saveMy([bgColour, ...myPalette]) }}>
           <Plus size={15} /> Save colour
         </button>
       </div>
+      {picker && (
+        <ColourPicker label={picker === 'bg' ? 'Background' : 'Text'}
+          value={picker === 'bg' ? bgColour : textColour} recent={recent}
+          onChange={picker === 'bg' ? setBgColour : setTextColour} onClose={closePicker} />
+      )}
       {myPalette.length > 0 && (
         <>
           <p className="field-label">My palette</p>
@@ -489,7 +608,7 @@ function StyleControls({ style, setStyle, font, setFont, textColour, setTextColo
             {myPalette.map(c => (
               <button key={c} className={`swatch${bgColour === c ? ' is-active' : ''}`} style={{ background: c }}
                 aria-label={`Use ${c}`} title={`${c} — long-press to remove`}
-                onClick={() => { setBgColour(c); setHex(c) }}
+                onClick={() => setBgColour(c)}
                 onContextMenu={e => { e.preventDefault(); saveMy(myPalette.filter(x => x !== c)) }} />
             ))}
           </div>
@@ -529,8 +648,8 @@ function TextScreen({ ctx, preset }: { ctx: Ctx; preset: Template }) {
       cta={{ label: busy ? 'Making…' : 'Make sticker', onClick: () => void make(), busy }}>
       <div className="card pad">
         <div className="text-preview checker">
-          <span className={`template-preview big style-${style} motion-${motion} fx-${preset.fx}`}
-            style={{ fontFamily: FONTS[font].stack, fontSize: previewPx, ['--tpl' as string]: bgColour, ['--tpl-text' as string]: textColour }}>{shown}</span>
+          <TemplatePreview big text={shown} style={style} fx={preset.fx}
+            fontStack={FONTS[font].stack} fontSize={previewPx} bg={bgColour} fg={textColour} />
         </div>
         <input className="text-input" value={text} maxLength={40} placeholder="Your text"
           onChange={e => setText(e.target.value)} aria-label="Sticker text" />
@@ -700,8 +819,20 @@ function ProfileScreen({ ctx }: { ctx: Ctx }) {
       <h2 className="section-title">Settings</h2>
       <div className="card pad">
         <p className="field-label">Theme</p>
-        <Segmented columns={3} value={ctx.theme} onChange={ctx.setTheme}
-          options={[{ value: 'telegram', label: 'Telegram' }, { value: 'sheet', label: 'Sheet' }, { value: 'arcade', label: 'Arcade' }]} />
+        <div className="theme-grid">
+          {THEMES.map(theme => (
+            <button key={theme.value} className={`theme-card${ctx.theme === theme.value ? ' is-active' : ''}`}
+              aria-pressed={ctx.theme === theme.value} onClick={() => ctx.setTheme(theme.value)}>
+              <span className="theme-mock" style={{ background: theme.bg }}>
+                <span className="theme-mock-card" style={{ background: theme.card }}>
+                  <i style={{ background: theme.text }} /><i style={{ background: theme.text }} />
+                </span>
+                <span className="theme-mock-btn" style={{ background: theme.accent }} />
+              </span>
+              <span className="row-text"><strong>{theme.name}</strong><small>{theme.hint}</small></span>
+            </button>
+          ))}
+        </div>
       </div>
       <h2 className="section-title">Guide</h2>
       <div className="card pad guide">
@@ -709,7 +840,7 @@ function ProfileScreen({ ctx }: { ctx: Ctx }) {
         <p>Open @Stickers → /newanimated for TGS stickers or /newemojipack for custom emoji → upload the downloaded .tgs → choose an emoji → /publish. Static WebP/PNG packs use /newpack.</p>
         <p><strong>Telegram limits</strong></p>
         <p>TGS: 512×512 canvas, 60 FPS, up to 3s loop, max 64 KB. Static sticker: one side 512px. Static emoji: 100×100.</p>
-        <p className="sheet-debug">v4.1.0 · inner {window.innerHeight} · viewport {ctx.tg?.viewportHeight ?? '-'} / stable {ctx.tg?.viewportStableHeight ?? '-'} · safe bottom {ctx.tg?.safeAreaInset?.bottom ?? '-'} · content bottom {ctx.tg?.contentSafeAreaInset?.bottom ?? '-'} · fullscreen {String(ctx.tg?.isFullscreen ?? '-')}</p>
+        <p className="sheet-debug">v4.2.0 · inner {window.innerHeight} · viewport {ctx.tg?.viewportHeight ?? '-'} / stable {ctx.tg?.viewportStableHeight ?? '-'} · safe bottom {ctx.tg?.safeAreaInset?.bottom ?? '-'} · content bottom {ctx.tg?.contentSafeAreaInset?.bottom ?? '-'} · fullscreen {String(ctx.tg?.isFullscreen ?? '-')}</p>
       </div>
     </section>
   )
@@ -769,9 +900,9 @@ function SvgToolsScreen({ ctx }: { ctx: Ctx }) {
           <>
             <p className="field-label">Size</p>
             <Segmented columns={3} value={size} onChange={setSize} options={[{ value: '512', label: '512' }, { value: '1024', label: '1024' }, { value: '2048', label: '2048' }]} />
-            <label className="switch-row"><span>Transparent background</span>
+            <div className="switch-row"><span>Transparent background</span>
               <button role="switch" aria-checked={transparent} className={`switch${transparent ? ' is-on' : ''}`} onClick={() => setTransparent(!transparent)}><span /></button>
-            </label>
+            </div>
           </>
         )}
       </div>
@@ -826,9 +957,9 @@ function ImageScreen({ ctx }: { ctx: Ctx }) {
         <Segmented columns={4} value={quality} onChange={setQuality}
           options={[{ value: 'auto', label: 'Auto' }, { value: 'detail', label: 'Detail' }, { value: 'balanced', label: 'Balanced' }, { value: 'compact', label: 'Compact' }]} />
         <SliderRow icon={<Shapes size={17} />} tint="blue" label="Padding" value={padding} display={`${padding}%`} min={0} max={10} onChange={setPadding} />
-        <label className="switch-row"><span>Remove edge background</span>
+        <div className="switch-row"><span>Remove edge background</span>
           <button role="switch" aria-checked={removeBg} className={`switch${removeBg ? ' is-on' : ''}`} onClick={() => setRemoveBg(!removeBg)}><span /></button>
-        </label>
+        </div>
         <SliderRow icon={<Wand2 size={17} />} tint="green" label="Background tolerance" value={tolerance} display={String(tolerance)} min={0} max={80} disabled={!removeBg} onChange={setTolerance} />
       </div>
       {result && file && <ResultCard result={result} base={fileBaseName(file)} ctx={ctx} />}

@@ -13,7 +13,7 @@ export function Segmented<T extends string>({
   const row = Math.floor(index / columns)
   return (
     <div
-      className="segmented"
+      className={`segmented${rows > 1 ? ' is-multiline' : ''}`}
       role="radiogroup"
       style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}
     >
