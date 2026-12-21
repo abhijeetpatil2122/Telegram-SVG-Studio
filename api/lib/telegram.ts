@@ -147,8 +147,9 @@ export function parseEmojiList(value: unknown): string[] {
     ? value.map(String)
     : String(value || '').split(/[\s,]+/).filter(Boolean)
   const expanded: string[] = []
-  const segmenter = typeof Intl !== 'undefined' && 'Segmenter' in Intl
-    ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+  const SegmenterCtor = (Intl as unknown as { Segmenter?: new (locales?: string, options?: { granularity: string }) => { segment: (input: string) => Iterable<{ segment: string }> } }).Segmenter
+  const segmenter = typeof Intl !== 'undefined' && SegmenterCtor
+    ? new SegmenterCtor(undefined, { granularity: 'grapheme' })
     : null
   for (const item of values) {
     if (segmenter && [...item].length > 2) {
