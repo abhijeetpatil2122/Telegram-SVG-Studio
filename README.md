@@ -100,6 +100,51 @@ The server validates Telegram `initData` with the official HMAC-SHA256 WebApp al
 
 Pack short names are completed with Telegram's required `_by_<bot_username>` suffix. A bot can only edit packs it created. Custom-emoji use requires Telegram Premium, and adaptive/repainting emoji are intended for simple monochrome icons.
 
+## Bot (@TgsForgeBot) and Send to chat
+
+The bot is **Sticker Forge** (`@TgsForgeBot`). It has one job: `/start`
+(or any message) replies with a welcome and an **Open StickerForge**
+Mini App button, and results made in the Mini App can be sent straight
+to the user's chat with it (**Send to chat** is the primary result
+button inside Telegram; download is the small icon beside it).
+
+Endpoints:
+
+- `POST /api/bot` — Telegram webhook. Validates the
+  `X-Telegram-Bot-Api-Secret-Token` header when
+  `TELEGRAM_WEBHOOK_SECRET` is set. `GET /api/bot` reports whether the
+  bot is configured (never the token).
+- `POST /api/send` — `{ initData, filename, dataBase64 | blobUrl }`.
+  `initData` is HMAC-validated with the bot token and the sticker is
+  sent to the user id inside it via `sendSticker` (WebM/TGS/WebP),
+  falling back to `sendDocument` if Telegram rejects it as a sticker.
+- `GET /api/config` — includes `botUsername` (default `TgsForgeBot`),
+  `sendConfigured` and `miniAppUrl`.
+
+Setup (once):
+
+1. In Vercel (Production + Preview) add `TELEGRAM_BOT_TOKEN` from
+   BotFather — never commit it or paste it in chat. Optionally set
+   `TELEGRAM_BOT_USERNAME=TgsForgeBot`, `MINIAPP_URL` and
+   `TELEGRAM_WEBHOOK_SECRET`.
+2. Redeploy, then register the webhook and menu button with the Bot API
+   (replace the placeholders; run from anywhere with curl):
+
+   ```bash
+   curl "https://api.telegram.org/bot<TOKEN>/setWebhook" \
+     -d "url=https://telegram-svg-studi-git-e094e3-abhijeet-patils-projects-bb458b96.vercel.app/api/bot" \
+     -d "secret_token=<TELEGRAM_WEBHOOK_SECRET>"
+   curl "https://api.telegram.org/bot<TOKEN>/setChatMenuButton" \
+     -d 'menu_button={"type":"web_app","text":"Open StickerForge","web_app":{"url":"https://telegram-svg-studi-git-e094e3-abhijeet-patils-projects-bb458b96.vercel.app"}}'
+   ```
+
+3. Open `@TgsForgeBot`, send `/start`, and open the Mini App from the
+   button. Make a sticker and tap **Send to chat**.
+
+Animated text/template output is a real-effect 3s WebM video sticker
+(512×512, emoji 100×100, seamless loop) recorded in the browser;
+TGS/WebP/PNG/SVG remain secondary downloads.
+
 ## Downloads and Vercel Blob
 
 Inside Telegram, downloads use Telegram's native `downloadFile`, which needs a public HTTPS URL. When a user taps download, StickerForge validates the file and stores it briefly in Vercel Blob:

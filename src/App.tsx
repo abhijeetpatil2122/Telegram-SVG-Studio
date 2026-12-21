@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDownToLine, BadgeCheck, ChevronLeft, FileImage, Film, ImagePlus,
-  Heart, LayoutGrid, LoaderCircle, Package, Play, Plus, Search, Shapes, Sparkles,
+  Heart, LayoutGrid, LoaderCircle, Package, Play, Plus, Search, Send, Shapes, Sparkles,
   Trash2, Type, User, Wand2,
 } from 'lucide-react'
 import { Segmented } from './components/Segmented'
@@ -12,6 +12,7 @@ import { HeroAnimation } from './components/HeroAnimation'
 import { prepareArtwork, renderStaticExport, type ArtworkTarget } from './lib/image'
 import { applyTelegramTheme, getTelegramWebApp, haptic, isInsideTelegram } from './lib/telegram'
 import { fileBaseName, formatBytes } from './lib/format'
+import { FX_OPTIONS, recordTextFxWebM } from './lib/textfx'
 
 /* StickerForge v4 — Feed / Create / Profile dock only. No Telegram
    MainButton/SecondaryButton anywhere; every action is in-app. Heading
@@ -35,7 +36,7 @@ const THEMES: Array<{ value: ThemeName; name: string; hint: string; bg: string; 
   { value: 'mono', name: 'Mono', hint: 'Pure black and white', bg: '#111113', card: '#1e1e21', accent: '#f5f5f7', text: '#f5f5f7' },
 ]
 type Creation = { id: string; title: string; kind: string; created: number; thumb?: string; filename?: string; dataUrl?: string }
-type ConvertResult = { svg: string; tgsBlob: Blob | null; webpBlob: Blob | null; pngBlob: Blob | null; tgsBytes: number; paths: number; profile: string; note: string }
+type ConvertResult = { svg: string; tgsBlob: Blob | null; webpBlob: Blob | null; pngBlob: Blob | null; webmBlob?: Blob | null; webmNote?: string; tgsBytes: number; paths: number; profile: string; note: string }
 
 const FONTS = [
   { name: 'Baloo', stack: '"Baloo 2", ui-rounded, system-ui, sans-serif', family: 'Baloo 2' },
@@ -186,6 +187,10 @@ type Ctx = {
   openTemplate: (t: Template) => void
   favourites: string[]; toggleFavourite: (id: string) => void
   inside: boolean
+  canSend: boolean
+  sendConfigured: boolean
+  sending: string
+  sendToChat: (blob: Blob | null, filename: string) => Promise<void>
   setCta: (cta: CtaState | null) => void
 }
 type CtaState = { label: string; onClick: () => void; disabled?: boolean; busy?: boolean }
@@ -209,6 +214,35 @@ export default function App() {
   const [downloading, setDownloading] = useState('')
   const [textPreset, setTextPreset] = useState<Template>(TEMPLATES[16])
   const [cta, setCta] = useState<CtaState | null>(null)
+  const [sendConfigured, setSendConfigured] = useState(false)
+  const [sending, setSending] = useState('')
+  useEffect(() => {
+    fetch('/api/config').then(r => r.json())
+      .then((d: { sendConfigured?: boolean }) => setSendConfigured(Boolean(d.sendConfigured)))
+      .catch(() => setSendConfigured(false))
+  }, [])
+  const canSend = insideTelegram && sendConfigured && Boolean(tg?.initData)
+  const sendToChat = useCallback(async (blob: Blob | null, filename: string) => {
+    if (!blob || sending) return
+    if (!tg?.initData) { setNotice('Open StickerForge inside Telegram to send to chat.'); return }
+    setSending(filename)
+    try {
+      const bytes = new Uint8Array(await blob.arrayBuffer())
+      let binary = ''
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+      const response = await fetch('/api/send', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ initData: tg.initData, filename, mime: blob.type, dataBase64: btoa(binary) }),
+      })
+      const data = await response.json().catch(() => ({})) as { ok?: boolean; error?: string; deliveredAs?: string }
+      if (!response.ok || !data.ok) throw new Error(data.error || 'Send to chat failed.')
+      setNotice(data.deliveredAs === 'document'
+        ? 'Sent to your chat with @TgsForgeBot as a file.'
+        : 'Sent to your chat with @TgsForgeBot — tap it there to save or forward.')
+      haptic(tg, 'success')
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Send to chat failed.') }
+    finally { setSending('') }
+  }, [sending, tg])
 
   useEffect(() => {
     try { tg?.MainButton?.hide(); tg?.SecondaryButton?.hide() } catch { /* optional */ }
@@ -287,7 +321,7 @@ export default function App() {
     return { svg: String(data.svg || ''), tgsBlob, webpBlob, pngBlob, tgsBytes: Number(data.tgsBytes || tgsBlob?.size || 0), paths: Number(data.paths || 0), profile: String(data.profile || 'Auto'), note: String(data.tgsError || prepared.sourceNote || '') }
   }, [])
 
-  const ctx: Ctx = { tg, go, download, downloading, setNotice, saveCreation, convert, creations, setCreations, theme, setTheme, inside: insideTelegram, setCta, openTemplate: t => { setTextPreset(t); go('text') }, favourites, toggleFavourite }
+  const ctx: Ctx = { tg, go, download, downloading, setNotice, saveCreation, convert, creations, setCreations, theme, setTheme, inside: insideTelegram, canSend, sendConfigured, sending, sendToChat, setCta, openTemplate: t => { setTextPreset(t); go('text') }, favourites, toggleFavourite }
 
   return (
     <main className="app-shell">
@@ -367,6 +401,7 @@ function UploadZone({ accept, label, hint, file, onFile }: { accept: string; lab
 function ResultCard({ result, base, ctx }: { result: ConvertResult; base: string; ctx: Ctx }) {
   const [tgsUrl, setTgsUrl] = useState('')
   const [pngUrl, setPngUrl] = useState('')
+  const [webmUrl, setWebmUrl] = useState('')
   useEffect(() => {
     if (!result.tgsBlob) { setTgsUrl(''); return }
     const u = URL.createObjectURL(result.tgsBlob); setTgsUrl(u); return () => URL.revokeObjectURL(u)
@@ -375,18 +410,68 @@ function ResultCard({ result, base, ctx }: { result: ConvertResult; base: string
     if (!result.pngBlob) { setPngUrl(''); return }
     const u = URL.createObjectURL(result.pngBlob); setPngUrl(u); return () => URL.revokeObjectURL(u)
   }, [result.pngBlob])
+  useEffect(() => {
+    if (!result.webmBlob) { setWebmUrl(''); return }
+    const u = URL.createObjectURL(result.webmBlob); setWebmUrl(u); return () => URL.revokeObjectURL(u)
+  }, [result.webmBlob])
   const svgBlob = result.svg ? new Blob([result.svg], { type: 'image/svg+xml' }) : null
+  const primary = result.webmBlob
+    ? { blob: result.webmBlob, filename: `${base}.webm`, type: 'video/webm', label: 'WebM' }
+    : result.tgsBlob
+      ? { blob: result.tgsBlob, filename: `${base}.tgs`, type: 'application/x-tgsticker', label: 'TGS' }
+      : result.webpBlob
+        ? { blob: result.webpBlob, filename: `${base}.webp`, type: 'image/webp', label: 'WebP' }
+        : null
+  const files: Array<{ blob: Blob | null; filename: string; type: string; label: string }> = [
+    ...(result.webmBlob ? [{ blob: result.webmBlob, filename: `${base}.webm`, type: 'video/webm', label: 'WebM' }] : []),
+    { blob: result.tgsBlob, filename: `${base}.tgs`, type: 'application/x-tgsticker', label: 'TGS' },
+    { blob: result.webpBlob, filename: `${base}.webp`, type: 'image/webp', label: 'WebP' },
+    { blob: result.pngBlob, filename: `${base}.png`, type: 'image/png', label: 'PNG' },
+    { blob: svgBlob, filename: `${base}.svg`, type: 'image/svg+xml', label: 'SVG' },
+  ]
   return (
     <div className="card result-card">
       <div className="result-stage checker">
-        {tgsUrl ? <TgsPreview src={tgsUrl} /> : pngUrl ? <img src={pngUrl} alt="Result" /> : <p>No preview</p>}
+        {webmUrl ? <video src={webmUrl} className="result-video" autoPlay loop muted playsInline />
+          : tgsUrl ? <TgsPreview src={tgsUrl} /> : pngUrl ? <img src={pngUrl} alt="Result" /> : <p>No preview</p>}
       </div>
-      <p className="result-meta">{result.tgsBlob ? `TGS ready · ${formatBytes(result.tgsBytes)} · ${result.paths} paths · ${result.profile}` : 'Static export ready'}{result.note ? ` · ${result.note}` : ''}</p>
-      <div className="download-row">
-        <button className="dl is-primary" disabled={!result.tgsBlob || Boolean(ctx.downloading)} onClick={() => void ctx.download(result.tgsBlob, `${base}.tgs`, 'application/x-tgsticker')}><ArrowDownToLine size={17} /> TGS</button>
-        <button className="dl" disabled={!result.webpBlob || Boolean(ctx.downloading)} onClick={() => void ctx.download(result.webpBlob, `${base}.webp`, 'image/webp')}>WebP</button>
-        <button className="dl" disabled={!result.pngBlob || Boolean(ctx.downloading)} onClick={() => void ctx.download(result.pngBlob, `${base}.png`, 'image/png')}>PNG</button>
-        <button className="dl" disabled={!svgBlob || Boolean(ctx.downloading)} onClick={() => void ctx.download(svgBlob, `${base}.svg`, 'image/svg+xml')}>SVG</button>
+      <p className="result-meta">
+        {result.webmBlob ? `Animated WebM · ${formatBytes(result.webmBlob.size)}${result.webmBlob.size > 256 * 1024 ? ' · over Telegram 256 KB video-sticker cap' : ''} · ` : ''}
+        {result.tgsBlob ? `TGS ${formatBytes(result.tgsBytes)} · ${result.paths} paths · ${result.profile}` : 'Static export ready'}
+        {result.webmNote ? ` · ${result.webmNote}` : ''}{result.note ? ` · ${result.note}` : ''}
+      </p>
+      {primary && (ctx.canSend ? (
+        <div className="send-row">
+          <button className="dl is-primary send-main" disabled={Boolean(ctx.sending)}
+            onClick={() => void ctx.sendToChat(primary.blob, primary.filename)}>
+            {ctx.sending ? <LoaderCircle className="spin" size={17} /> : <Send size={17} />}
+            {ctx.sending ? 'Sending…' : 'Send to chat'}
+          </button>
+          <button className="dl dl-icon" aria-label={`Download ${primary.label}`} title={`Download ${primary.label}`}
+            disabled={Boolean(ctx.downloading)} onClick={() => void ctx.download(primary.blob, primary.filename, primary.type)}>
+            <ArrowDownToLine size={18} />
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="send-row">
+            <button className="dl is-primary send-main" disabled={Boolean(ctx.downloading)}
+              onClick={() => void ctx.download(primary.blob, primary.filename, primary.type)}>
+              <ArrowDownToLine size={17} /> Download {primary.label}
+            </button>
+          </div>
+          <p className="hint send-hint">{ctx.inside
+            ? 'Send to chat unlocks once @TgsForgeBot is connected (bot token in Vercel).'
+            : 'Open inside Telegram via @TgsForgeBot to send stickers straight to chat.'}</p>
+        </>
+      ))}
+      <div className="download-row secondary-files">
+        {files.map(f => (
+          <button key={f.label} className="dl" disabled={!f.blob || Boolean(ctx.downloading)}
+            onClick={() => void ctx.download(f.blob, f.filename, f.type)}>
+            <ArrowDownToLine size={15} /> {f.label}
+          </button>
+        ))}
       </div>
     </div>
   )
@@ -439,7 +524,7 @@ function TemplateCard({ template, ctx, onClick }: { template: Template; ctx: Ctx
       <button className="template-card" onClick={onClick}>
         <TemplatePreview text={template.text} style={template.style} fx={template.fx}
           fontStack={FONTS[template.font].stack} bg={pal.bg} fg={pal.text} />
-        <span className="template-meta">{template.name} · {MOTIONS.find(m => m.value === template.motion)?.label}</span>
+        <span className="template-meta">{template.name}</span>
       </button>
       <button className={`fav-btn${fav ? ' is-fav' : ''}`} aria-label={fav ? `Remove ${template.name} from favourites` : `Favourite ${template.name}`}
         aria-pressed={fav} onClick={() => ctx.toggleFavourite(template.id)}>
@@ -626,9 +711,10 @@ function TextScreen({ ctx, preset }: { ctx: Ctx; preset: Template }) {
   const [textColour, setTextColour] = useState(PALETTES[preset.palette].text)
   const [bgColour, setBgColour] = useState(PALETTES[preset.palette].bg)
   const [fontSize, setFontSize] = useState(100)
-  const [motion, setMotion] = useState<Motion>(preset.motion)
+  const [fx, setFx] = useState(preset.fx)
   const [target, setTarget] = useState<ArtworkTarget>('sticker')
   const [busy, setBusy] = useState(false)
+  const [phase, setPhase] = useState('')
   const [result, setResult] = useState<ConvertResult | null>(null)
   const shown = text || 'Sticker'
   const previewPx = Math.round(44 * (fontSize / 100) * Math.min(1, 9 / Math.max(4, shown.length)))
@@ -636,19 +722,35 @@ function TextScreen({ ctx, preset }: { ctx: Ctx; preset: Template }) {
     setBusy(true); setResult(null)
     try {
       const file = await renderTextPng(shown, style, font, textColour, bgColour, fontSize / 100)
-      const made = await ctx.convert(file, { motion, target })
+      setPhase('Making…')
+      const made = await ctx.convert(file, { motion: preset.motion, target })
+      // Primary output: the real template effect, recorded as a seamless
+      // 3s WebM loop at Telegram video-sticker size. TGS/WebP/PNG/SVG
+      // stay as secondary downloads.
+      try {
+        setPhase('Recording effect… 3s')
+        const recorded = await recordTextFxWebM({
+          text: shown, style, fx, fontStack: FONTS[font].stack, fontFamily: FONTS[font].family,
+          textColour, bgColour, fontSizeScale: fontSize / 100, size: target === 'emoji' ? 100 : 512,
+        })
+        made.webmBlob = recorded.blob
+        if (!recorded.alphaAttempted) made.webmNote = 'This WebView encoder has no VP9 alpha, so transparency may be lost in the WebM.'
+      } catch (e) {
+        made.webmNote = e instanceof Error ? e.message : 'Animated WebM could not be recorded here.'
+      }
       setResult(made)
-      await ctx.saveCreation(shown, 'Text', made.tgsBlob, 'text-sticker.tgs', made.pngBlob)
+      await ctx.saveCreation(shown, 'Text', made.webmBlob || made.tgsBlob,
+        made.webmBlob ? 'text-sticker.webm' : 'text-sticker.tgs', made.pngBlob)
       haptic(ctx.tg, 'success')
     } catch (e) { ctx.setNotice(e instanceof Error ? e.message : 'Could not make it.') }
-    finally { setBusy(false) }
+    finally { setBusy(false); setPhase('') }
   }
   return (
     <SubPage title="Animated text" sub={`${preset.name} template — type it, style it, send it.`} ctx={ctx}
-      cta={{ label: busy ? 'Making…' : 'Make sticker', onClick: () => void make(), busy }}>
+      cta={{ label: busy ? (phase || 'Making…') : 'Make sticker', onClick: () => void make(), busy }}>
       <div className="card pad">
         <div className="text-preview checker">
-          <TemplatePreview big text={shown} style={style} fx={preset.fx}
+          <TemplatePreview big text={shown} style={style} fx={fx}
             fontStack={FONTS[font].stack} fontSize={previewPx} bg={bgColour} fg={textColour} />
         </div>
         <input className="text-input" value={text} maxLength={40} placeholder="Your text"
@@ -658,8 +760,13 @@ function TextScreen({ ctx, preset }: { ctx: Ctx; preset: Template }) {
         textColour={textColour} setTextColour={setTextColour} bgColour={bgColour} setBgColour={setBgColour}
         fontSize={fontSize} setFontSize={setFontSize} />
       <div className="card pad">
-        <p className="field-label">Motion</p>
-        <Segmented columns={3} value={motion} onChange={setMotion} options={MOTIONS} />
+        <p className="field-label">Effect</p>
+        <div className="chip-row fx-row">
+          {FX_OPTIONS.map(o => (
+            <button key={o.value} className={`chip${fx === o.value ? ' is-active' : ''}`} onClick={() => setFx(o.value)}>{o.label}</button>
+          ))}
+        </div>
+        <p className="hint">The effect is baked into the animated WebM exactly as previewed — 3s seamless loop, Telegram video-sticker size.</p>
         <p className="field-label">Output</p>
         <Segmented columns={2} value={target} onChange={setTarget}
           options={[{ value: 'sticker', label: 'Sticker 512' }, { value: 'emoji', label: 'Emoji 100' }]} />
@@ -676,8 +783,9 @@ function StripScreen({ ctx }: { ctx: Ctx }) {
   const [textColour, setTextColour] = useState(PALETTES[2].text)
   const [bgColour, setBgColour] = useState(PALETTES[2].bg)
   const [fontSize, setFontSize] = useState(100)
-  const [motion, setMotion] = useState<Motion>('pop')
+  const [fx, setFx] = useState('pop')
   const [busy, setBusy] = useState(false)
+  const [phase, setPhase] = useState('')
   const [results, setResults] = useState<Array<{ letter: string; result: ConvertResult }>>([])
   const letters = title.toUpperCase().replace(/\s+/g, '').split('').slice(0, 16)
   const make = async () => {
@@ -685,19 +793,33 @@ function StripScreen({ ctx }: { ctx: Ctx }) {
     setBusy(true); setResults([])
     try {
       const made: Array<{ letter: string; result: ConvertResult }> = []
-      for (const letter of letters) {
+      for (const [index, letter] of letters.entries()) {
+        setPhase(`Making ${index + 1}/${letters.length}…`)
         const file = await renderTextPng(letter, style, font, textColour, bgColour, fontSize / 100)
-        made.push({ letter, result: await ctx.convert(file, { motion, target: 'emoji' }) })
+        const result = await ctx.convert(file, { motion: 'pop', target: 'emoji' })
+        try {
+          setPhase(`Recording ${letter}… ${index + 1}/${letters.length}`)
+          const recorded = await recordTextFxWebM({
+            text: letter, style, fx, fontStack: FONTS[font].stack, fontFamily: FONTS[font].family,
+            textColour, bgColour, fontSizeScale: fontSize / 100, size: 100,
+          })
+          result.webmBlob = recorded.blob
+          if (!recorded.alphaAttempted) result.webmNote = 'No VP9 alpha in this WebView encoder.'
+        } catch (e) {
+          result.webmNote = e instanceof Error ? e.message : 'Animated WebM could not be recorded here.'
+        }
+        made.push({ letter, result })
         setResults([...made])
       }
-      await ctx.saveCreation(`${title} strip`, 'Emoji strip', made[0]?.result.tgsBlob || null, 'emoji-strip.tgs', made[0]?.result.pngBlob)
+      await ctx.saveCreation(`${title} strip`, 'Emoji strip', made[0]?.result.webmBlob || made[0]?.result.tgsBlob || null,
+        made[0]?.result.webmBlob ? 'emoji-strip.webm' : 'emoji-strip.tgs', made[0]?.result.pngBlob)
       haptic(ctx.tg, 'success')
     } catch (e) { ctx.setNotice(e instanceof Error ? e.message : 'Could not make the pack.') }
-    finally { setBusy(false) }
+    finally { setBusy(false); setPhase('') }
   }
   return (
     <SubPage title="Emoji strip" sub="One custom emoji per letter." ctx={ctx}
-      cta={{ label: busy ? 'Making pack…' : 'Make emoji pack', onClick: () => void make(), busy, disabled: !letters.length }}>
+      cta={{ label: busy ? (phase || 'Making pack…') : 'Make emoji pack', onClick: () => void make(), busy, disabled: !letters.length }}>
       <div className="card pad">
         <input className="text-input" value={title} maxLength={32} placeholder="Pack title / letters"
           onChange={e => setTitle(e.target.value)} aria-label="Strip title" />
@@ -712,9 +834,13 @@ function StripScreen({ ctx }: { ctx: Ctx }) {
         textColour={textColour} setTextColour={setTextColour} bgColour={bgColour} setBgColour={setBgColour}
         fontSize={fontSize} setFontSize={setFontSize} />
       <div className="card pad">
-        <p className="field-label">Motion</p>
-        <Segmented columns={3} value={motion} onChange={setMotion} options={MOTIONS} />
-        <p className="hint">Download each letter, then add them as a custom emoji pack via @Stickers (/newemojipack). Guide is in Profile.</p>
+        <p className="field-label">Effect</p>
+        <div className="chip-row fx-row">
+          {FX_OPTIONS.filter(o => o.value !== 'type').map(o => (
+            <button key={o.value} className={`chip${fx === o.value ? ' is-active' : ''}`} onClick={() => setFx(o.value)}>{o.label}</button>
+          ))}
+        </div>
+        <p className="hint">Each letter is recorded as a real 3s animated WebM emoji (100×100), so a pack takes about 3 seconds per letter. Send them to chat, or download and add via @Stickers (/newemojipack).</p>
       </div>
       {results.map(({ letter, result }, i) => (
         <div key={`${letter}-${i}`} className="strip-result">
@@ -763,6 +889,12 @@ function InventoryScreen({ ctx }: { ctx: Ctx }) {
               <div className="feed-thumb checker">{c.thumb ? <img src={c.thumb} alt="" /> : <Sparkles size={26} />}</div>
               <strong>{c.title}</strong><small>{c.kind} · {new Date(c.created).toLocaleDateString()}</small>
               <div className="feed-actions">
+                {ctx.canSend && c.dataUrl && (
+                  <button className="icon-btn" aria-label="Send to chat" disabled={Boolean(ctx.sending)}
+                    onClick={() => void fetch(c.dataUrl as string).then(r => r.blob()).then(b => ctx.sendToChat(b, c.filename || 'sticker.webm'))}>
+                    <Send size={17} />
+                  </button>
+                )}
                 <button className="icon-btn" aria-label="Download" onClick={() => void downloadCreation(c)}><ArrowDownToLine size={17} /></button>
                 <button className="icon-btn danger" aria-label="Delete" onClick={() => ctx.setCreations(prev => prev.filter(x => x.id !== c.id))}><Trash2 size={17} /></button>
               </div>
@@ -780,12 +912,6 @@ function ProfileScreen({ ctx }: { ctx: Ctx }) {
   const [photoOk, setPhotoOk] = useState(true)
   const downloads = Number(window.localStorage.getItem('sf-downloads') || 0)
   const packs = ctx.creations.filter(c => /strip|pack/i.test(c.kind)).length
-  const downloadCreation = async (c: Creation) => {
-    if (!c.dataUrl) { ctx.setNotice('This creation was too large to keep locally; remake it to download again.'); return }
-    const blob = await (await fetch(c.dataUrl)).blob()
-    const type = c.filename?.endsWith('.webm') ? 'video/webm' : c.filename?.endsWith('.svg') ? 'image/svg+xml' : 'application/x-tgsticker'
-    await ctx.download(blob, c.filename || 'sticker.tgs', type)
-  }
   return (
     <section className="page">
       <h1>Profile</h1>
@@ -803,19 +929,11 @@ function ProfileScreen({ ctx }: { ctx: Ctx }) {
         <div className="card stat"><strong>{packs}</strong><small>Packs</small></div>
         <div className="card stat"><strong>{downloads}</strong><small>Downloads</small></div>
       </div>
-      <h2 className="section-title">Packs & creations</h2>
-      {!ctx.creations.length ? <div className="card pad"><p className="hint">No creations yet. They will be saved here with downloads.</p></div> : (
-        <div className="card list">
-          {ctx.creations.map(c => (
-            <div key={c.id} className="list-item">
-              <span className="list-thumb checker">{c.thumb ? <img src={c.thumb} alt="" /> : <Sparkles size={18} />}</span>
-              <span className="row-text"><strong>{c.title}</strong><small>{c.kind} · {new Date(c.created).toLocaleDateString()}</small></span>
-              <button className="icon-btn" aria-label="Download" onClick={() => void downloadCreation(c)}><ArrowDownToLine size={18} /></button>
-              <button className="icon-btn danger" aria-label="Delete" onClick={() => ctx.setCreations(prev => prev.filter(x => x.id !== c.id))}><Trash2 size={18} /></button>
-            </div>
-          ))}
-        </div>
-      )}
+      <button className="card row-card" onClick={() => ctx.go('inventory')}>
+        <span className="row-icon tint-blue"><Package size={20} /></span>
+        <span className="row-text"><strong>Inventory</strong><small>Your packs & creations, downloads and deletes</small></span>
+        <ChevronLeft size={18} className="row-chevron" />
+      </button>
       <h2 className="section-title">Settings</h2>
       <div className="card pad">
         <p className="field-label">Theme</p>
@@ -837,10 +955,12 @@ function ProfileScreen({ ctx }: { ctx: Ctx }) {
       <h2 className="section-title">Guide</h2>
       <div className="card pad guide">
         <p><strong>Add downloads to a pack</strong></p>
+        <p><strong>Send to chat</strong></p>
+        <p>Inside Telegram, results have a Send to chat button — @TgsForgeBot delivers the sticker to your chat with it. Animated text exports as a 3s WebM video sticker with the real template effect.</p>
         <p>Open @Stickers → /newanimated for TGS stickers or /newemojipack for custom emoji → upload the downloaded .tgs → choose an emoji → /publish. Static WebP/PNG packs use /newpack.</p>
         <p><strong>Telegram limits</strong></p>
         <p>TGS: 512×512 canvas, 60 FPS, up to 3s loop, max 64 KB. Static sticker: one side 512px. Static emoji: 100×100.</p>
-        <p className="sheet-debug">v4.2.0 · inner {window.innerHeight} · viewport {ctx.tg?.viewportHeight ?? '-'} / stable {ctx.tg?.viewportStableHeight ?? '-'} · safe bottom {ctx.tg?.safeAreaInset?.bottom ?? '-'} · content bottom {ctx.tg?.contentSafeAreaInset?.bottom ?? '-'} · fullscreen {String(ctx.tg?.isFullscreen ?? '-')}</p>
+        <p className="sheet-debug">v4.3.0 · inner {window.innerHeight} · viewport {ctx.tg?.viewportHeight ?? '-'} / stable {ctx.tg?.viewportStableHeight ?? '-'} · safe bottom {ctx.tg?.safeAreaInset?.bottom ?? '-'} · content bottom {ctx.tg?.contentSafeAreaInset?.bottom ?? '-'} · fullscreen {String(ctx.tg?.isFullscreen ?? '-')}</p>
       </div>
     </section>
   )
@@ -1045,9 +1165,18 @@ function VideoScreen({ ctx }: { ctx: Ctx }) {
         <div className="card result-card">
           <div className="result-stage checker"><video src={outUrl} className="video-preview" autoPlay loop muted playsInline /></div>
           <p className="result-meta">WebM ready · {outBlob ? formatBytes(outBlob.size) : ''}</p>
-          <div className="download-row">
-            <button className="dl is-primary" disabled={!outBlob || Boolean(ctx.downloading)} onClick={() => void ctx.download(outBlob, 'video-sticker.webm', 'video/webm')}><ArrowDownToLine size={17} /> WebM</button>
-          </div>
+          {ctx.canSend ? (
+            <div className="send-row">
+              <button className="dl is-primary send-main" disabled={!outBlob || Boolean(ctx.sending)} onClick={() => void ctx.sendToChat(outBlob, 'video-sticker.webm')}>
+                {ctx.sending ? <LoaderCircle className="spin" size={17} /> : <Send size={17} />} {ctx.sending ? 'Sending…' : 'Send to chat'}
+              </button>
+              <button className="dl dl-icon" aria-label="Download WebM" disabled={!outBlob || Boolean(ctx.downloading)} onClick={() => void ctx.download(outBlob, 'video-sticker.webm', 'video/webm')}><ArrowDownToLine size={18} /></button>
+            </div>
+          ) : (
+            <div className="download-row">
+              <button className="dl is-primary" disabled={!outBlob || Boolean(ctx.downloading)} onClick={() => void ctx.download(outBlob, 'video-sticker.webm', 'video/webm')}><ArrowDownToLine size={17} /> Download WebM</button>
+            </div>
+          )}
         </div>
       )}
     </SubPage>

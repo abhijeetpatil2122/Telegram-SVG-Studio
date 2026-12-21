@@ -711,3 +711,63 @@ button:active { transform: scale(.96, .93); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* ===== v4.3: contained spring, Telegram toggle, send-to-chat ===== */
+/* Spring toned down: small overshoot, shorter travel, and indicators are
+   clipped inside their containers so the glide never slips through. */
+:root {
+  --spring: cubic-bezier(.3, 1.15, .5, 1);
+  --spring-soft: cubic-bezier(.3, 1.08, .45, 1);
+}
+button { transition: transform .26s var(--spring), background-color .2s ease, color .2s ease, opacity .18s ease, box-shadow .22s ease; }
+button:active { transform: scale(.985, .975); }
+.cta-float:active, .cta-inline:active { transform: scale(.99, .98); }
+.tab-bar { overflow: hidden; }
+.dock-indicator { transition: transform .42s var(--spring); will-change: transform; }
+.tab-bar button { transition: color .22s ease, transform .26s var(--spring); }
+.tab-bar button.is-active svg { animation: select-pop .32s var(--spring); }
+.action-bar { animation: cta-in .38s var(--spring-soft); }
+.page { animation: view-in .34s var(--spring-soft); }
+.chip.is-active, .palette-chip.is-active, .motion-card.is-active, .theme-card.is-active { animation: select-pop .3s var(--spring); }
+@keyframes select-pop { 0% { scale: .97; } 60% { scale: 1.02; } 100% { scale: 1; } }
+.segmented { overflow: hidden; }
+.segmented-indicator { transition: transform .38s var(--spring); will-change: transform; }
+.picker-sheet { animation: picker-up .38s var(--spring-soft); }
+.fav-btn.is-fav { animation: select-pop .32s var(--spring); }
+.swatch.is-active { transform: scale(1.06); }
+
+/* Toggle exactly like Telegram's own (Power Saving screenshot):
+   ON = solid accent pill, dark thumb with accent ring at right;
+   OFF = grey pill, dark thumb with grey ring at left. 50x30, thumb 24. */
+.switch {
+  position: relative; width: 50px; height: 30px; flex: 0 0 50px; padding: 0;
+  border: 0; border-radius: 999px;
+  background: color-mix(in srgb, var(--hint) 55%, transparent);
+  transition: background-color .22s ease, transform .26s var(--spring);
+}
+.switch span {
+  position: absolute; left: 3px; top: 3px;
+  display: block; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--app-bg);
+  border: 2.5px solid color-mix(in srgb, var(--hint) 80%, transparent);
+  transition: transform .34s var(--spring), border-color .22s ease, background-color .22s ease;
+}
+.switch:active span { transform: scale(1.05, .96); }
+.switch.is-on { background: var(--button); }
+.switch.is-on span {
+  transform: translateX(20px);
+  background: var(--app-bg);
+  border-color: var(--button);
+}
+.switch.is-on:active span { transform: translateX(20px) scale(1.05, .96); }
+
+/* Send to chat primary + small download icon; secondary formats below. */
+.send-row { display: flex; gap: 8px; align-items: stretch; }
+.send-main { flex: 1; padding: 15px 18px; font-size: 15.5px; }
+.dl-icon { flex: 0 0 52px; min-width: 52px; padding: 0; border-radius: 999px; }
+.secondary-files { margin-top: 8px; }
+.secondary-files .dl { padding: 10px 8px; font-size: 13px; }
+.send-hint { margin: 8px 2px 0; text-align: center; }
+.result-video { width: min(300px, 84%); aspect-ratio: 1; object-fit: contain; }
+.fx-row { max-height: 132px; overflow-y: auto; scrollbar-width: none; padding: 2px; }
+.fx-row::-webkit-scrollbar { display: none; }

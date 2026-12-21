@@ -10,12 +10,14 @@ const TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.webp': 'image/webp',
   '.png': 'image/png',
+  '.webm': 'video/webm',
 }
 const MAX_BY_EXTENSION: Record<string, number> = {
   '.tgs': 64 * 1024,
   '.svg': 2 * 1024 * 1024,
   '.webp': 512 * 1024,
   '.png': 512 * 1024,
+  '.webm': 2 * 1024 * 1024,
 }
 
 async function readBody(req: VercelRequest): Promise<Buffer> {
@@ -47,6 +49,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (extension === '.tgs') validateTelegramTgsBuffer(body)
     if (extension === '.webp' && !(body.length > 12 && body.toString('ascii', 0, 4) === 'RIFF' && body.toString('ascii', 8, 12) === 'WEBP')) {
       return res.status(422).json({ error: 'The WebP export is invalid.' })
+    }
+    if (extension === '.webm' && !(body.length > 4 && body[0] === 0x1a && body[1] === 0x45 && body[2] === 0xdf && body[3] === 0xa3)) {
+      return res.status(422).json({ error: 'The WebM export is invalid.' })
     }
     if (extension === '.png' && !body.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
       return res.status(422).json({ error: 'The PNG export is invalid.' })

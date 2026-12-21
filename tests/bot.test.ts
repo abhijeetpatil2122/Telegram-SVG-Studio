@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest'
+import {
+  buildStartReply, miniAppUrl, parseSendRequest, sendTarget, verifyWebhookSecret,
+} from '../api/lib/bot.js'
+import { typedCount } from '../src/lib/textfx.js'
+
+describe('bot /start reply', () => {
+  it('builds welcome + Mini App button for a message', () => {
+    const reply = buildStartReply(
+      { message: { chat: { id: 42 }, text: '/start', from: { first_name: 'Abhi' } } },
+      'https://example.vercel.app',
+    )
+    expect(reply?.chat_id).toBe(42)
+    expect(reply?.text).toContain('Abhi')
+    const markup = JSON.parse(reply?.reply_markup || '{}') as {
+      inline_keyboard: Array<Array<{ text: string; web_app: { url: string } }>>
+    }
+    expect(markup.inline_keyboard[0][0].text).toContain('Open StickerForge')
+    expect(markup.inline_keyboard[0][0].web_app.url).toBe('https://example.vercel.app')
+  })
+
+  it('ignores updates without a chat', () => {
+    expect(buildStartReply({ poll: {} }, 'https://x.app')).toBeNull()
+    expect(buildStartReply(null, 'https://x.app')).toBeNull()
+  })
+
+  it('defaults the Mini App URL and honours https override', () => {
+    expect(miniAppUrl({})).toContain('vercel.app')
+    expect(miniAppUrl({ MINIAPP_URL: 'https://custom.app' })).toBe('https://custom.app')
+    expect(miniAppUrl({ MINIAPP_URL: 'http://insecure.app' })).toContain('vercel.app')
+  })
+
+  it('verifies the webhook secret only when configured', () => {
+    expect(verifyWebhookSecret(undefined, undefined)).toBe(true)
+    expect(verifyWebhookSecret('s3cret', 's3cret')).toBe(true)
+    expect(verifyWebhookSecret('wrong', 's3cret')).toBe(false)
+    expect(verifyWebhookSecret(undefined, 's3cret')).toBe(false)
+  })
+})
+
+describe('send-to-chat validation', () => {
+  it('routes sticker formats to sendSticker and others to sendDocument', () => {
+    expect(sendTarget('a.webm')?.method).toBe('sendSticker')
+    expect(sendTarget('a.tgs')?.method).toBe('sendSticker')
+    expect(sendTarget('a.webp')?.method).toBe('sendSticker')
+    expect(sendTarget('a.png')?.method).toBe('sendDocument')
+    expect(sendTarget('a.exe')).toBeNull()
+  })
+
+  it('accepts base64 payloads and sanitizes the filename', () => {
+    const req = parseSendRequest({ initData: 'x', filename: 'my sticker!.webm', dataBase64: 'AAAA' })
+    expect(req.filename).toBe('my-sticker-.webm')
+    expect(req.mime).toBe('video/webm')
+  })
+
+  it('rejects missing initData, missing data and foreign blob URLs', () => {
+    expect(() => parseSendRequest({ filename: 'a.webm', dataBase64: 'AAAA' })).toThrow(/inside Telegram/)
+    expect(() => parseSendRequest({ initData: 'x', filename: 'a.webm' })).toThrow(/No sticker/)
+    expect(() => parseSendRequest({
+      initData: 'x', filename: 'a.webm', blobUrl: 'https://evil.example.com/a.webm',
+    })).toThrow(/StickerForge-hosted/)
+    expect(parseSendRequest({
+      initData: 'x', filename: 'a.webm',
+      blobUrl: 'https://abc.public.blob.vercel-storage.com/a.webm',
+    }).blobUrl).toContain('vercel-storage')
+  })
+})
+
+describe('typing effect phase', () => {
+  it('types, holds, deletes and loops seamlessly', () => {
+    expect(typedCount(7, 0)).toBe(0)
+    expect(typedCount(7, 0.45)).toBe(7)
+    expect(typedCount(7, 0.6)).toBe(7)
+    expect(typedCount(7, 0.95)).toBe(0)
+    expect(typedCount(7, 1)).toBe(0)
+  })
+})
