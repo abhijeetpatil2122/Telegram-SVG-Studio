@@ -223,23 +223,27 @@ async function handleSetup(req: VercelRequest, res: VercelResponse) {
     return res.status(503).json({ ok: false, configured: true, tokenFormatValid: false, error: 'TELEGRAM_BOT_TOKEN does not look like a BotFather token (expected 123456:ABC...). Re-copy it in Vercel env.' })
   }
   const url = miniAppUrl()
+  let step = 'getMe'
   try {
     const me = await callTelegramBotApi<{ id: number; username?: string }>(token, 'getMe', {})
+    step='setWebhook'
     const webhook = await callTelegramBotApi(token, 'setWebhook', {
       url: `${url}/api/bot`,
       secret_token: process.env.TELEGRAM_WEBHOOK_SECRET || undefined,
       allowed_updates: JSON.stringify(['message', 'callback_query']),
       drop_pending_updates: true,
     })
+    step='setChatMenuButton'
     const menuButton = await callTelegramBotApi(token, 'setChatMenuButton', {
       menu_button: JSON.stringify({ type: 'web_app', text: 'Open StickerForge', web_app: { url } }),
     })
+    step='setMyCommands'
     const commands = await callTelegramBotApi(token, 'setMyCommands', {
       commands: JSON.stringify([{ command: 'start', description: 'Open StickerForge' }]),
     })
     return res.status(200).json({ ok: true, configured: true, botUsername: me.username, miniAppUrl: url, webhook, menuButton, commands })
   } catch (error) {
-    return res.status(502).json({ ok: false, configured: true, error: error instanceof Error ? error.message : 'Bot setup failed.' })
+    return res.status(502).json({ ok: false, configured: true, error: `${step}: ${error instanceof Error ? error.message : 'Bot setup failed.'}` })
   }
 }
 
