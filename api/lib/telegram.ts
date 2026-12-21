@@ -107,7 +107,7 @@ export async function callTelegramBotApi<T>(
   try {
     payload = await response.json() as BotApiResponse<T>
   } catch {
-    throw new TelegramBotApiError('Telegram returned an unreadable response.', 502)
+    throw new TelegramBotApiError(`Telegram returned an unreadable response (HTTP ${response.status}).`, 502)
   }
   if (!response.ok || !payload.ok || payload.result === undefined) {
     throw new TelegramBotApiError(
