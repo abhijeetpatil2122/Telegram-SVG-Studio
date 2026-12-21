@@ -1,1060 +1,949 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowDownToLine, BadgeCheck, Check, ChevronRight, Eye, FileCode2,
-  FileImage, Gauge, ImagePlus, Info, LoaderCircle, Maximize2, RefreshCw,
-  CircleHelp, Image as ImageIcon, Scissors, SlidersHorizontal,
-  Smile, Sparkles, Sticker, TriangleAlert, WandSparkles, X,
+  ArrowDownToLine, ChevronLeft, Clapperboard, Eraser, FileImage, Film, Home,
+  ImagePlus, LayoutGrid, LoaderCircle, Paintbrush, Play, Plus, Shapes, Sparkles,
+  Trash2, Type, Undo2, User, Wand2,
 } from 'lucide-react'
-import {
-  isSvgDocument, prepareArtwork, renderStaticExport, sampleArtworkFile,
-  type ArtworkTarget, type PreparedArtwork,
-} from './lib/image'
-import { applyTelegramTheme, getTelegramWebApp, haptic, isInsideTelegram } from './lib/telegram'
-import { fileBaseName, formatBytes } from './lib/format'
 import { Segmented } from './components/Segmented'
 import { SliderRow } from './components/SliderRow'
-import { HeroAnimation } from './components/HeroAnimation'
 import { TgsPreview } from './components/TgsPreview'
+import { HeroAnimation } from './components/HeroAnimation'
+import { prepareArtwork, renderStaticExport, type ArtworkTarget } from './lib/image'
+import { applyTelegramTheme, getTelegramWebApp, haptic, isInsideTelegram } from './lib/telegram'
+import { fileBaseName, formatBytes } from './lib/format'
 
-type Quality = 'auto' | 'detail' | 'balanced' | 'compact'
-type Motion = 'still' | 'bounce' | 'pulse' | 'wiggle' | 'float'
-type PreviewFormat = 'tgs' | 'webp' | 'png' | 'svg'
-type PreviewBackground = 'checker' | 'dark' | 'light'
-type View = 'create' | 'preview'
-type HelpTopic = 'guide' | 'quality' | 'motion' | 'downloads'
+/* StickerForge v4 — Feed / Create / Profile dock only. No Telegram
+   MainButton/SecondaryButton anywhere; every action is in-app. Heading
+   style kept: small thin centred sticky name, solid top zone, blur fade. */
 
-type ConversionResult = {
-  svg: string
-  tgsBlob: Blob | null
-  webpBlob: Blob | null
-  pngBlob: Blob | null
-  tgsBytes: number
-  paths: number
-  vertices: number
-  profile: string
-  tgsError: string
-  staticWidth: number
-  staticHeight: number
-  hasTransparency: boolean
-  backgroundRemoved: boolean
-  trimmed: boolean
-  attempts: number
-  engine: string
-  paletteCoverage: number
-  sourceNote: string
+type Screen = 'feed' | 'create' | 'profile' | 'templates' | 'text' | 'strip'
+  | 'svgtools' | 'image' | 'video' | 'tosvg' | 'studio'
+type Tab = 'feed' | 'create' | 'profile'
+type Motion = 'still' | 'bounce' | 'pulse' | 'wiggle' | 'float' | 'pop' | 'spin'
+type ThemeName = 'telegram' | 'sheet' | 'arcade'
+type Creation = { id: string; title: string; kind: string; created: number; thumb?: string; filename?: string; dataUrl?: string }
+type ConvertResult = { svg: string; tgsBlob: Blob | null; webpBlob: Blob | null; pngBlob: Blob | null; tgsBytes: number; paths: number; profile: string; note: string }
+
+const FONTS = [
+  { name: 'Rounded', stack: 'ui-rounded, "SF Pro Rounded", system-ui, sans-serif' },
+  { name: 'Bold', stack: 'system-ui, sans-serif' },
+  { name: 'Serif', stack: 'Georgia, "Times New Roman", serif' },
+  { name: 'Mono', stack: 'ui-monospace, "SF Mono", Menlo, monospace' },
+  { name: 'Condensed', stack: '"Arial Narrow", system-ui, sans-serif' },
+  { name: 'Display', stack: 'Impact, "Arial Black", sans-serif' },
+  { name: 'Hand', stack: '"Segoe Print", "Bradley Hand", cursive' },
+  { name: 'Grotesk', stack: '"Helvetica Neue", Arial, sans-serif' },
+]
+const COLOURS = [
+  { name: 'Theme', value: '#2f7bff' }, { name: 'Pink', value: '#ff5c9e' },
+  { name: 'Amber', value: '#f5a623' }, { name: 'Green', value: '#2fbf71' },
+  { name: 'Blue', value: '#2f7bff' }, { name: 'Violet', value: '#8b5cf6' },
+]
+const MOTIONS: Array<{ value: Motion; label: string }> = [
+  { value: 'pop', label: 'Pop' }, { value: 'wiggle', label: 'Wobble' },
+  { value: 'float', label: 'Float' }, { value: 'spin', label: 'Spin' },
+  { value: 'pulse', label: 'Pulse' }, { value: 'still', label: 'Still' },
+]
+type Template = { id: string; text: string; style: 'ribbon' | 'bold' | 'pill'; font: number; colour: number; motion: Motion }
+const TEMPLATES: Template[] = [
+  { id: 't1', text: 'WOW!', style: 'ribbon', font: 0, colour: 1, motion: 'pop' },
+  { id: 't2', text: 'hello', style: 'pill', font: 6, colour: 3, motion: 'float' },
+  { id: 't3', text: 'BOOM', style: 'bold', font: 5, colour: 2, motion: 'pulse' },
+  { id: 't4', text: 'thanks!', style: 'pill', font: 0, colour: 4, motion: 'wiggle' },
+  { id: 't5', text: 'YES', style: 'ribbon', font: 1, colour: 3, motion: 'pop' },
+  { id: 't6', text: 'nope', style: 'bold', font: 3, colour: 5, motion: 'wiggle' },
+  { id: 't7', text: 'love it', style: 'pill', font: 6, colour: 1, motion: 'pulse' },
+  { id: 't8', text: "LET'S GO", style: 'ribbon', font: 4, colour: 4, motion: 'float' },
+  { id: 't9', text: 'oops', style: 'bold', font: 2, colour: 2, motion: 'wiggle' },
+  { id: 't10', text: 'cool', style: 'pill', font: 7, colour: 5, motion: 'spin' },
+  { id: 't11', text: 'HAHA', style: 'ribbon', font: 5, colour: 1, motion: 'pulse' },
+  { id: 't12', text: 'bye!', style: 'pill', font: 0, colour: 2, motion: 'float' },
+]
+
+function loadCreations(): Creation[] {
+  try { return JSON.parse(window.localStorage.getItem('sf-creations') || '[]') as Creation[] } catch { return [] }
+}
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(new Error('read failed')); r.readAsDataURL(blob)
+  })
+}
+async function thumbFromBlob(blob: Blob): Promise<string | undefined> {
+  try {
+    const url = URL.createObjectURL(blob); const img = new Image(); img.src = url; await img.decode()
+    const c = document.createElement('canvas'); c.width = 160; c.height = 160
+    const scale = Math.min(160 / img.naturalWidth, 160 / img.naturalHeight)
+    c.getContext('2d')!.drawImage(img, (160 - img.naturalWidth * scale) / 2, (160 - img.naturalHeight * scale) / 2, img.naturalWidth * scale, img.naturalHeight * scale)
+    URL.revokeObjectURL(url); return c.toDataURL('image/png')
+  } catch { return undefined }
 }
 
-const qualityOptions: Array<{ value: Quality; label: string; hint: string }> = [
-  { value: 'auto', label: 'Auto', hint: 'Best fit' },
-  { value: 'detail', label: 'Detail', hint: 'Sharpest' },
-  { value: 'balanced', label: 'Balanced', hint: 'Cleaner' },
-  { value: 'compact', label: 'Compact', hint: 'Smallest' },
-]
-const motionOptions: Array<{ value: Motion; label: string }> = [
-  { value: 'still', label: 'Still' },
-  { value: 'bounce', label: 'Bounce' },
-  { value: 'pulse', label: 'Pulse' },
-  { value: 'wiggle', label: 'Wiggle' },
-  { value: 'float', label: 'Float' },
-]
+async function renderTextPng(text: string, style: Template['style'], fontIdx: number, colour: string): Promise<File> {
+  const size = 1024
+  const canvas = document.createElement('canvas'); canvas.width = size; canvas.height = size
+  const ctx = canvas.getContext('2d')!
+  const words = text.trim().split(/\s+/).filter(Boolean)
+  const lines: string[] = []; let line = ''
+  for (const w of words) { if ((line + ' ' + w).trim().length > 10 && line) { lines.push(line); line = w } else line = (line + ' ' + w).trim() }
+  if (line) lines.push(line)
+  const shown = lines.length ? lines : ['Sticker']
+  let fontSize = 300
+  const setFont = () => { ctx.font = `800 ${fontSize}px ${FONTS[fontIdx].stack}` }
+  setFont()
+  while (fontSize > 60 && Math.max(...shown.map(l => ctx.measureText(l).width)) > size * 0.78) { fontSize -= 12; setFont() }
+  const lineH = fontSize * 1.12, blockH = lineH * shown.length
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+  if (style === 'pill') {
+    const w = Math.max(...shown.map(l => ctx.measureText(l).width)) + fontSize * 0.9
+    const h = blockH + fontSize * 0.55
+    ctx.fillStyle = colour; ctx.beginPath(); ctx.roundRect((size - w) / 2, (size - h) / 2, w, h, h / 2); ctx.fill()
+    ctx.fillStyle = '#ffffff'
+  } else if (style === 'ribbon') {
+    ctx.save(); ctx.translate(size / 2, size / 2); ctx.rotate(-0.06)
+    const w = size * 0.92, h = blockH + fontSize * 0.5
+    ctx.fillStyle = colour; ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, 36); ctx.fill()
+    ctx.fillStyle = '#ffffff'
+    shown.forEach((l, i) => ctx.fillText(l, 0, -blockH / 2 + lineH * (i + 0.5)))
+    ctx.restore()
+  } else {
+    ctx.fillStyle = colour; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = fontSize * 0.14; ctx.lineJoin = 'round'
+  }
+  if (style !== 'ribbon') shown.forEach((l, i) => {
+    const y = size / 2 - blockH / 2 + lineH * (i + 0.5)
+    if (style === 'bold') ctx.strokeText(l, size / 2, y)
+    ctx.fillText(l, size / 2, y)
+  })
+  const blob = await new Promise<Blob>((res, rej) => canvas.toBlob(b => b ? res(b) : rej(new Error('encode failed')), 'image/png'))
+  return new File([blob], 'text-sticker.png', { type: 'image/png' })
+}
 
-function useObjectUrl(blob: Blob | null): string {
-  const url = useMemo(() => blob ? URL.createObjectURL(blob) : '', [blob])
-  useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
-  return url
+type Ctx = {
+  tg: ReturnType<typeof getTelegramWebApp>
+  go: (s: Screen) => void
+  download: (blob: Blob | null, filename: string, type: string) => Promise<void>
+  downloading: string; setNotice: (s: string) => void
+  saveCreation: (title: string, kind: string, blob: Blob | null, filename: string, thumb?: Blob | null) => Promise<void>
+  convert: (file: File, opts: { motion: Motion; target: ArtworkTarget; quality?: string; padding?: number; removeBackground?: boolean; tolerance?: number }) => Promise<ConvertResult>
+  creations: Creation[]; setCreations: React.Dispatch<React.SetStateAction<Creation[]>>
+  theme: ThemeName; setTheme: (t: ThemeName) => void
+  openTemplate: (t: Template) => void
 }
 
 export default function App() {
-  const tg = getTelegramWebApp()
+  const tg = useMemo(() => getTelegramWebApp(), [])
   const insideTelegram = isInsideTelegram(tg)
-  const picker = useRef<HTMLInputElement>(null)
-  const mainActionRef = useRef<() => void>(() => undefined)
-  const secondaryActionRef = useRef<() => void>(() => undefined)
-  const createViewRef = useRef<HTMLDivElement>(null)
-  const previewViewRef = useRef<HTMLDivElement>(null)
-  const artworkRef = useRef<HTMLHeadingElement>(null)
-
-  const scrollCreateToArtwork = useCallback(() => {
-    requestAnimationFrame(() => {
-      const viewEl = createViewRef.current
-      const target = artworkRef.current
-      if (!viewEl || !target) return
-      viewEl.scrollTo({ top: Math.max(0, target.offsetTop - 12), behavior: 'smooth' })
-    })
-  }, [])
-
-  const [view, setView] = useState<View>('create')
-  const [file, setFile] = useState<File | null>(null)
-  const [sourceUrl, setSourceUrl] = useState('')
-  const [target, setTarget] = useState<ArtworkTarget>('sticker')
-  const [quality, setQuality] = useState<Quality>('auto')
-  const [motion, setMotion] = useState<Motion>('still')
-  const [padding, setPadding] = useState(2)
-  const [removeBackground, setRemoveBackground] = useState(true)
-  const [tolerance, setTolerance] = useState(34)
-  const [result, setResult] = useState<ConversionResult | null>(null)
-  const [resultSignature, setResultSignature] = useState('')
-  const [previewFormat, setPreviewFormat] = useState<PreviewFormat>('tgs')
-  const [previewBackground, setPreviewBackground] = useState<PreviewBackground>('checker')
-  const [busy, setBusy] = useState(false)
-  const [downloading, setDownloading] = useState('')
-  const [dragging, setDragging] = useState(false)
-  const [infoOpen, setInfoOpen] = useState(false)
-  const [sheetDrag, setSheetDrag] = useState(0)
-  const [helpTopic, setHelpTopic] = useState<HelpTopic>('guide')
-  const sheetStart = useRef<number | null>(null)
-  const [error, setError] = useState('')
+  const [tab, setTab] = useState<Tab>('create')
+  const [screen, setScreen] = useState<Screen>('create')
+  const [theme, setTheme] = useState<ThemeName>(() => (window.localStorage.getItem('sf-theme') as ThemeName) || 'telegram')
+  const [creations, setCreations] = useState<Creation[]>(loadCreations)
   const [notice, setNotice] = useState('')
-
-  const svgBlob = useMemo(
-    () => result?.svg ? new Blob([result.svg], { type: 'image/svg+xml' }) : null,
-    [result?.svg],
-  )
-  const tgsUrl = useObjectUrl(result?.tgsBlob || null)
-  const webpUrl = useObjectUrl(result?.webpBlob || null)
-  const pngUrl = useObjectUrl(result?.pngBlob || null)
-  const svgUrl = useObjectUrl(svgBlob)
-  const baseName = file ? fileBaseName(file) : 'telegram-sticker'
+  const [downloading, setDownloading] = useState('')
+  const [textPreset, setTextPreset] = useState<Template>(TEMPLATES[0])
 
   useEffect(() => {
-    const applySaved = (saved: string | null | undefined) => {
-      if (!saved) return
-      try {
-        const settings = JSON.parse(saved) as Partial<{
-          target: ArtworkTarget; quality: Quality; motion: Motion; padding: number
-          removeBackground: boolean; tolerance: number
-        }>
-        if (settings.target) setTarget(settings.target)
-        if (settings.quality) setQuality(settings.quality)
-        if (settings.motion) setMotion(settings.motion)
-        // Padding range narrowed to 0-10%: legacy large values made the
-        // artwork sit small in the TGS canvas, so migrate them back.
-        if (typeof settings.padding === 'number') setPadding(settings.padding > 10 ? 3 : Math.max(0, settings.padding))
-        if (typeof settings.removeBackground === 'boolean') setRemoveBackground(settings.removeBackground)
-        if (typeof settings.tolerance === 'number') setTolerance(settings.tolerance)
-      } catch {
-        // Ignore stale local settings.
-      }
-    }
-    applySaved(window.localStorage.getItem('stickerforge-settings'))
-    try {
-      tg?.DeviceStorage?.getItem('stickerforge-settings', (storageError, value) => {
-        if (!storageError && value) applySaved(value)
-      })
-    } catch { /* localStorage already applied */ }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  useEffect(() => {
-    const serialized = JSON.stringify({
-      target, quality, motion, padding, removeBackground, tolerance,
-    })
-    window.localStorage.setItem('stickerforge-settings', serialized)
-    try { tg?.DeviceStorage?.setItem('stickerforge-settings', serialized) } catch { /* optional */ }
-  }, [target, quality, motion, padding, removeBackground, tolerance, tg])
-
-  useEffect(() => {
+    try { tg?.MainButton?.hide(); tg?.SecondaryButton?.hide() } catch { /* optional */ }
     applyTelegramTheme(tg)
-    tg?.ready?.()
-    tg?.expand?.()
-    if (insideTelegram) {
-      try {
-        if (!tg?.isVersionAtLeast || tg.isVersionAtLeast('8.0')) tg?.requestFullscreen?.()
-        if (window.innerHeight >= window.innerWidth) tg?.lockOrientation?.()
-        tg?.disableVerticalSwipes?.()
-      } catch { /* older clients simply stay expanded */ }
-    }
-    const update = () => applyTelegramTheme(tg)
-    tg?.onEvent?.('themeChanged', update)
-    tg?.onEvent?.('safeAreaChanged', update)
-    tg?.onEvent?.('contentSafeAreaChanged', update)
-    tg?.onEvent?.('viewportChanged', update)
-    tg?.onEvent?.('fullscreenChanged', update)
-    return () => {
-      tg?.offEvent?.('themeChanged', update)
-      tg?.offEvent?.('safeAreaChanged', update)
-      tg?.offEvent?.('contentSafeAreaChanged', update)
-      tg?.offEvent?.('viewportChanged', update)
-      tg?.offEvent?.('fullscreenChanged', update)
-    }
-  }, [insideTelegram, tg])
+  }, [tg])
+  useEffect(() => { document.documentElement.dataset.sfTheme = theme; window.localStorage.setItem('sf-theme', theme) }, [theme])
+  useEffect(() => { try { window.localStorage.setItem('sf-creations', JSON.stringify(creations.slice(0, 60))) } catch { /* quota */ } }, [creations])
 
-  useEffect(() => {
-    if (result) tg?.enableClosingConfirmation?.()
-    else tg?.disableClosingConfirmation?.()
-    return () => tg?.disableClosingConfirmation?.()
-  }, [result, tg])
-
-  // Telegram BackButton: closes the guide sheet first, then returns from
-  // Preview to Create. Hidden on the root view.
-  useEffect(() => {
-    if (!infoOpen && view === 'create') {
-      tg?.BackButton?.hide()
-      return
-    }
-    const onBack = () => {
-      if (infoOpen) setInfoOpen(false)
-      else setView('create')
-    }
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onBack() }
-    if (infoOpen) document.body.style.overflow = 'hidden'
-    window.addEventListener('keydown', onKeyDown)
-    tg?.BackButton?.show()
-    tg?.BackButton?.onClick(onBack)
-    return () => {
-      document.body.style.overflow = ''
-      window.removeEventListener('keydown', onKeyDown)
-      tg?.BackButton?.offClick(onBack)
-      tg?.BackButton?.hide()
-    }
-  }, [infoOpen, view, tg])
-
-  const choose = useCallback(async (next: File) => {
-    const extensionAllowed = /\.(?:png|svg|xml)$/i.test(next.name)
-    const typeAllowed = ['image/png', 'image/svg+xml', 'application/xml', 'text/xml'].includes(next.type)
-    if (!typeAllowed && !extensionAllowed) {
-      setError('That file type is not supported. Choose a PNG or an SVG/XML file.')
-      haptic(tg, 'error')
-      scrollCreateToArtwork()
-      return
-    }
-    if (next.size > 10 * 1024 * 1024) {
-      setError('Source files are limited to 10 MB. The prepared upload is kept under 4 MB.')
-      haptic(tg, 'error')
-      return
-    }
-    let preview: Blob = next
-    if (isSvgDocument(next)) {
-      try {
-        const source = await next.text()
-        if (!/<svg\b/i.test(source) || /<!DOCTYPE|<!ENTITY/i.test(source)) {
-          setError('This XML file does not contain a supported SVG document.')
-          return
-        }
-        preview = new Blob([source], { type: 'image/svg+xml' })
-      } catch {
-        setError('The SVG/XML file could not be read.')
-        return
-      }
-    }
-    setFile(next)
-    setSourceUrl(URL.createObjectURL(preview))
-    setResult(null)
-    setError('')
+  const go = useCallback((next: Screen) => {
+    haptic(tg, 'selection'); setScreen(next)
+    if (next === 'feed' || next === 'create' || next === 'profile') setTab(next)
     setNotice('')
-    haptic(tg, 'selection')
-    scrollCreateToArtwork()
-  }, [scrollCreateToArtwork, tg])
+  }, [tg])
 
-  useEffect(() => () => { if (sourceUrl) URL.revokeObjectURL(sourceUrl) }, [sourceUrl])
-
-  const currentSignature = file
-    ? [file.name, file.size, file.lastModified, target, quality, motion, padding, removeBackground, tolerance].join('|')
-    : ''
-  const resultIsCurrent = Boolean(result && resultSignature && resultSignature === currentSignature)
-
-  const convert = useCallback(async () => {
-    if (!file || busy) return
-    const signatureAtStart = [file.name, file.size, file.lastModified, target, quality, motion, padding, removeBackground, tolerance].join('|')
-    setBusy(true)
-    setError('')
-    setNotice('')
-    haptic(tg, 'light')
-    const messages: string[] = []
-    let prepared: PreparedArtwork
-    try {
-      prepared = await prepareArtwork(file, { removeBackground, tolerance })
-    } catch (prepareError) {
-      setBusy(false)
-      setError(prepareError instanceof Error ? prepareError.message : 'The artwork could not be prepared.')
-      haptic(tg, 'error')
-      return
-    }
-
-    let webpBlob: Blob | null = null
-    let pngBlob: Blob | null = null
-    let staticWidth = target === 'emoji' ? 100 : 512
-    let staticHeight = target === 'emoji' ? 100 : 512
-    let hasTransparency = prepared.hasTransparency
-    try {
-      const webp = await renderStaticExport(prepared, target, 'webp', padding / 100)
-      webpBlob = webp.blob
-      staticWidth = webp.width
-      staticHeight = webp.height
-      hasTransparency = webp.hasTransparency
-    } catch (staticError) {
-      messages.push(staticError instanceof Error ? staticError.message : 'Static WebP export is unavailable.')
-    }
-    try {
-      const png = await renderStaticExport(prepared, target, 'png', padding / 100)
-      pngBlob = png.blob
-      staticWidth = png.width
-      staticHeight = png.height
-      hasTransparency = png.hasTransparency
-    } catch {
-      // PNG is a bonus export; WebP is the preferred static format.
-    }
-
-    let svg = ''
-    let tgsBlob: Blob | null = null
-    let tgsBytes = 0
-    let paths = 0
-    let vertices = 0
-    let profile = 'Auto'
-    let tgsError = ''
-    let attempts = 0
-    let engine = ''
-    let paletteCoverage = 0
-    try {
-      const response = await fetch('/api/vectorize', {
-        method: 'POST',
-        headers: {
-          'Content-Type': prepared.uploadType,
-          'X-Trace-Options': JSON.stringify({ removeBackground, quality, motion, padding: padding / 100 }),
-        },
-        body: prepared.upload,
-      })
-      const data = await response.json().catch(() => ({})) as Record<string, unknown>
-      if (!response.ok) {
-        tgsError = String(data.error || 'Vector tracing failed.')
-        messages.push(tgsError)
-      } else {
-        svg = String(data.svg || '')
-        paths = Number(data.paths || 0)
-        vertices = Number(data.vertices || 0)
-        profile = String(data.profile || 'Auto')
-        attempts = Number(data.attempts || 0)
-        engine = String(data.engine || '')
-        paletteCoverage = Number(data.paletteCoverage || 0)
-        tgsError = String(data.tgsError || '')
-        if (typeof data.tgs === 'string' && data.tgs) {
-          const binary = Uint8Array.from(atob(data.tgs), char => char.charCodeAt(0))
-          tgsBlob = new Blob([binary], { type: 'application/x-tgsticker' })
-          tgsBytes = Number(data.tgsBytes || tgsBlob.size)
-        } else if (tgsError) {
-          messages.push(tgsError)
-        }
-      }
-    } catch (vectorError) {
-      tgsError = vectorError instanceof Error ? vectorError.message : 'Vector tracing failed.'
-      messages.push(tgsError)
-    }
-
-    if (!svg && !webpBlob && !pngBlob) {
-      setBusy(false)
-      setError(messages[0] || 'No sticker output could be created.')
-      haptic(tg, 'error')
-      return
-    }
-
-    setResult({
-      svg, tgsBlob, webpBlob, pngBlob, tgsBytes, paths, vertices, profile, tgsError,
-      staticWidth, staticHeight, hasTransparency,
-      backgroundRemoved: prepared.backgroundRemoved,
-      trimmed: prepared.trimmed,
-      attempts, engine, paletteCoverage,
-      sourceNote: prepared.sourceNote || '',
-    })
-    setResultSignature(signatureAtStart)
-    setPreviewFormat(tgsBlob ? 'tgs' : webpBlob ? 'webp' : svg ? 'svg' : 'png')
-    setNotice(messages.filter(Boolean).join(' '))
-    setBusy(false)
-    previewViewRef.current?.scrollTo({ top: 0 })
-    setView('preview')
-    haptic(tg, tgsBlob ? 'success' : 'warning')
-  }, [busy, file, motion, padding, quality, removeBackground, target, tolerance, tg])
-
-  async function download(blob: Blob | null, filename: string, contentType: string) {
+  const download = useCallback(async (blob: Blob | null, filename: string, contentType: string) => {
     if (!blob || downloading) return
-    setDownloading(filename)
-    setError('')
-    let handedToTelegram = false
+    setDownloading(filename); let handed = false
     try {
       if (insideTelegram && tg?.downloadFile && (!tg.isVersionAtLeast || tg.isVersionAtLeast('8.0'))) {
-        const response = await fetch('/api/export', {
-          method: 'POST',
-          headers: { 'X-Export-Type': contentType, 'X-Export-Name': filename },
-          body: blob,
-        })
+        const response = await fetch('/api/export', { method: 'POST', headers: { 'X-Export-Type': contentType, 'X-Export-Name': filename }, body: blob })
         const data = await response.json().catch(() => ({})) as { url?: string; error?: string }
-        if (!response.ok || !data.url) throw new Error(data.error || 'The download could not be prepared.')
-        handedToTelegram = true
+        if (!response.ok || !data.url) throw new Error(data.error || 'Download could not be prepared.')
+        handed = true
         tg.downloadFile({ url: data.url, file_name: filename }, accepted => {
-          setDownloading('')
-          setNotice(accepted ? `${filename} download accepted by Telegram.` : 'Download cancelled.')
-          haptic(tg, accepted ? 'success' : 'warning')
+          setDownloading(''); setNotice(accepted ? `${filename} download accepted by Telegram.` : 'Download cancelled.')
         })
       } else {
-        const url = URL.createObjectURL(blob)
-        const anchor = document.createElement('a')
-        anchor.href = url
-        anchor.download = filename
-        document.body.appendChild(anchor)
-        anchor.click()
-        anchor.remove()
+        const url = URL.createObjectURL(blob); const a = document.createElement('a')
+        a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove()
         window.setTimeout(() => URL.revokeObjectURL(url), 1000)
         setNotice(`${filename} download started.`)
       }
-    } catch (downloadError) {
-      setError(downloadError instanceof Error ? downloadError.message : 'The download could not be prepared.')
-      haptic(tg, 'error')
-    } finally {
-      if (!handedToTelegram) setDownloading('')
-    }
-  }
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Download failed.') }
+    finally { if (!handed) setDownloading('') }
+  }, [downloading, insideTelegram, tg])
 
-  const reset = useCallback(() => {
-    const run = () => {
-      setFile(null)
-      setSourceUrl('')
-      setResult(null)
-      setError('')
-      setNotice('')
-      createViewRef.current?.scrollTo({ top: 0 })
-      setView('create')
-    }
-    if (tg?.showPopup) {
-      tg.showPopup({
-        title: 'Start a new sticker?',
-        message: 'Your current artwork and previews will be cleared.',
-        buttons: [
-          { id: 'cancel', type: 'cancel', text: 'Keep artwork' },
-          { id: 'reset', type: 'destructive', text: 'Start over' },
-        ],
-      }, id => { if (id === 'reset') run() })
-    } else if (window.confirm('Clear the current artwork and start over?')) {
-      run()
-    }
-  }, [tg])
+  const saveCreation = useCallback(async (title: string, kind: string, blob: Blob | null, filename: string, thumbBlob?: Blob | null) => {
+    const thumb = thumbBlob ? await thumbFromBlob(thumbBlob) : undefined
+    let dataUrl: string | undefined
+    if (blob && blob.size < 300_000) { try { dataUrl = await blobToDataUrl(blob) } catch { /* optional */ } }
+    setCreations(prev => [{ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, title, kind, created: Date.now(), thumb, filename, dataUrl }, ...prev])
+  }, [])
 
-  // One native MainButton, always the primary action of the current view.
-  // No SecondaryButton: secondary actions live in the interface itself.
-  useEffect(() => {
-    mainActionRef.current = () => {
-      if (file && !resultIsCurrent) {
-        void convert()
-      } else if (result?.tgsBlob) {
-        void download(result.tgsBlob, `${baseName}.tgs`, 'application/x-tgsticker')
-      } else if (!file) {
-        picker.current?.click()
-      } else {
-        void convert()
-      }
+  const convert = useCallback(async (file: File, opts: { motion: Motion; target: ArtworkTarget; quality?: string; padding?: number; removeBackground?: boolean; tolerance?: number }): Promise<ConvertResult> => {
+    const prepared = await prepareArtwork(file, { removeBackground: Boolean(opts.removeBackground), tolerance: opts.tolerance ?? 32 })
+    const padding = (opts.padding ?? 2) / 100
+    let webpBlob: Blob | null = null, pngBlob: Blob | null = null
+    try { webpBlob = (await renderStaticExport(prepared, opts.target, 'webp', padding)).blob } catch { /* optional */ }
+    try { pngBlob = (await renderStaticExport(prepared, opts.target, 'png', padding)).blob } catch { /* optional */ }
+    const response = await fetch('/api/vectorize', {
+      method: 'POST',
+      headers: { 'Content-Type': prepared.uploadType, 'X-Trace-Options': JSON.stringify({ removeBackground: Boolean(opts.removeBackground), quality: opts.quality || 'auto', motion: opts.motion, padding }) },
+      body: prepared.upload,
+    })
+    const data = await response.json().catch(() => ({})) as Record<string, unknown>
+    if (!response.ok) throw new Error(String(data.error || 'Conversion failed.'))
+    let tgsBlob: Blob | null = null
+    if (typeof data.tgs === 'string' && data.tgs) {
+      tgsBlob = new Blob([Uint8Array.from(atob(data.tgs), c => c.charCodeAt(0))], { type: 'application/x-tgsticker' })
     }
-  })
+    return { svg: String(data.svg || ''), tgsBlob, webpBlob, pngBlob, tgsBytes: Number(data.tgsBytes || tgsBlob?.size || 0), paths: Number(data.paths || 0), profile: String(data.profile || 'Auto'), note: String(data.tgsError || prepared.sourceNote || '') }
+  }, [])
 
-  useEffect(() => {
-    secondaryActionRef.current = () => {
-      if (result || file) reset()
-    }
-  })
-
-  useEffect(() => {
-    const button = tg?.MainButton || tg?.BottomButton
-    if (!insideTelegram || !button) return
-    const onClick = () => mainActionRef.current()
-    button.onClick(onClick)
-    const secondary = tg?.SecondaryButton
-    const onSecondaryClick = () => secondaryActionRef.current()
-    secondary?.onClick(onSecondaryClick)
-    return () => {
-      button.offClick(onClick)
-      button.hide()
-      secondary?.offClick(onSecondaryClick)
-      secondary?.hide()
-    }
-  }, [insideTelegram, tg])
-
-  useEffect(() => {
-    const button = tg?.MainButton || tg?.BottomButton
-    if (!insideTelegram || !button) return
-    // Buttons follow the current action and hide when there is none.
-    // The app shell keeps a fixed height (see telegram.ts) so showing or
-    // hiding them does not reflow/reload the interface.
-    const showMain = Boolean(
-      busy || downloading ||
-      (file && !resultIsCurrent) ||
-      (view === 'preview' && result?.tgsBlob),
-    )
-    if (!showMain) {
-      button.hide()
-    } else {
-      const text = downloading
-        ? 'Preparing download…'
-        : busy
-          ? 'Creating sticker…'
-          : file && !resultIsCurrent
-            ? result ? 'Create again' : target === 'emoji' ? 'Create custom emoji' : 'Create sticker'
-            : result?.tgsBlob
-              ? 'Download TGS'
-              : !file
-                ? 'Choose artwork'
-                : 'Create again'
-      button.setParams({
-        text,
-        color: tg?.themeParams?.button_color,
-        text_color: tg?.themeParams?.button_text_color,
-        is_active: !busy && !infoOpen && !downloading,
-        is_visible: true,
-        has_shine_effect: Boolean(file && !busy && view === 'create' && !resultIsCurrent),
-      })
-      if (busy || downloading) button.showProgress(false)
-      else button.hideProgress()
-    }
-    const secondary = tg?.SecondaryButton
-    if (secondary) {
-      if (view === 'preview' && result && showMain && (!tg?.isVersionAtLeast || tg.isVersionAtLeast('7.10'))) {
-        secondary.setParams({
-          text: 'New artwork',
-          position: 'left',
-          color: tg?.themeParams?.secondary_bg_color,
-          text_color: tg?.themeParams?.accent_text_color || tg?.themeParams?.link_color,
-          is_active: !infoOpen && !downloading && Boolean(file || result),
-          is_visible: true,
-        })
-      } else {
-        secondary.hide()
-      }
-    }
-  }, [busy, downloading, file, infoOpen, insideTelegram, result, resultIsCurrent, target, tg, view])
-
-  const previewUrl = previewFormat === 'webp' ? webpUrl : previewFormat === 'png' ? pngUrl : svgUrl
-  const select = (action: () => void) => () => { action(); haptic(tg, 'selection') }
-  const openHelp = (topic: HelpTopic) => { setHelpTopic(topic); setInfoOpen(true); haptic(tg, 'selection') }
-  const sheetTitle = helpTopic === 'quality' ? 'Tracing quality'
-    : helpTopic === 'motion' ? 'TGS motion'
-    : helpTopic === 'downloads' ? 'Downloads & packs'
-    : 'How StickerForge works'
-  const sheetSubtitle = helpTopic === 'quality' ? 'How your artwork becomes clean vector paths.'
-    : helpTopic === 'motion' ? 'Movement presets for the animated TGS file.'
-    : helpTopic === 'downloads' ? 'Which file to use, and how to add it to a pack.'
-    : 'Formats, limits and tips for cleaner Telegram artwork.'
+  const ctx: Ctx = { tg, go, download, downloading, setNotice, saveCreation, convert, creations, setCreations, theme, setTheme, openTemplate: t => { setTextPreset(t); go('text') } }
 
   return (
     <main className="app-shell">
-      <header className="app-header">
-        <div className="header-title">
-          <strong>StickerForge</strong>
+      <header className="app-header"><div className="header-title"><strong>StickerForge</strong></div></header>
+      <div className="views"><div className="view">
+        {screen === 'feed' && <FeedScreen ctx={ctx} />}
+        {screen === 'create' && <CreateScreen ctx={ctx} />}
+        {screen === 'profile' && <ProfileScreen ctx={ctx} />}
+        {screen === 'templates' && <TemplatesScreen ctx={ctx} />}
+        {screen === 'text' && <TextScreen key={textPreset.id} ctx={ctx} preset={textPreset} />}
+        {screen === 'strip' && <StripScreen ctx={ctx} />}
+        {screen === 'svgtools' && <SvgToolsScreen ctx={ctx} />}
+        {screen === 'image' && <ImageScreen ctx={ctx} />}
+        {screen === 'video' && <VideoScreen ctx={ctx} />}
+        {screen === 'tosvg' && <ToSvgScreen ctx={ctx} />}
+        {screen === 'studio' && <StudioScreen ctx={ctx} />}
+        {notice && <p className="notice" role="status">{notice}</p>}
+      </div></div>
+      <nav className="tab-bar" aria-label="Main">
+        {([['feed', Home, 'Feed'], ['create', Sparkles, 'Create'], ['profile', User, 'Profile']] as const).map(([value, Icon, label]) => (
+          <button key={value} className={tab === value ? 'is-active' : ''} onClick={() => go(value)} aria-current={tab === value ? 'page' : undefined}>
+            <Icon size={21} /><span>{label}</span>
+          </button>
+        ))}
+      </nav>
+    </main>
+  )
+}
+
+function SubPage({ title, sub, ctx, children, cta }: { title: string; sub?: string; ctx: Ctx; children: React.ReactNode; cta?: { label: string; onClick: () => void; disabled?: boolean; busy?: boolean } }) {
+  return (
+    <section className="page">
+      <div className="page-head">
+        <button className="back-btn" aria-label="Back" onClick={() => ctx.go('create')}><ChevronLeft size={22} /></button>
+        <div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>
+      </div>
+      {children}
+      {cta && <button className="cta-float" disabled={cta.disabled || cta.busy} onClick={cta.onClick}>{cta.busy ? <LoaderCircle className="spin" size={19} /> : <Wand2 size={19} />} {cta.label}</button>}
+    </section>
+  )
+}
+
+function UploadZone({ accept, label, hint, file, onFile }: { accept: string; label: string; hint: string; file: File | null; onFile: (f: File) => void }) {
+  const ref = useRef<HTMLInputElement>(null)
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    if (!file || !file.type.startsWith('image/')) { setUrl(''); return }
+    const u = URL.createObjectURL(file); setUrl(u); return () => URL.revokeObjectURL(u)
+  }, [file])
+  return (
+    <button className="upload-zone" onClick={() => ref.current?.click()} onDragOver={e => e.preventDefault()}
+      onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) onFile(f) }}>
+      <input ref={ref} type="file" accept={accept} hidden onChange={e => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = '' }} />
+      {url ? <img src={url} alt="" className="upload-thumb" /> : <ImagePlus size={30} />}
+      <strong>{file ? file.name : label}</strong>
+      <span>{file ? `${formatBytes(file.size)} · tap to replace` : hint}</span>
+    </button>
+  )
+}
+
+function ResultCard({ result, base, ctx }: { result: ConvertResult; base: string; ctx: Ctx }) {
+  const [tgsUrl, setTgsUrl] = useState('')
+  const [pngUrl, setPngUrl] = useState('')
+  useEffect(() => {
+    if (!result.tgsBlob) { setTgsUrl(''); return }
+    const u = URL.createObjectURL(result.tgsBlob); setTgsUrl(u); return () => URL.revokeObjectURL(u)
+  }, [result.tgsBlob])
+  useEffect(() => {
+    if (!result.pngBlob) { setPngUrl(''); return }
+    const u = URL.createObjectURL(result.pngBlob); setPngUrl(u); return () => URL.revokeObjectURL(u)
+  }, [result.pngBlob])
+  const svgBlob = result.svg ? new Blob([result.svg], { type: 'image/svg+xml' }) : null
+  return (
+    <div className="card result-card">
+      <div className="result-stage checker">
+        {tgsUrl ? <TgsPreview src={tgsUrl} /> : pngUrl ? <img src={pngUrl} alt="Result" /> : <p>No preview</p>}
+      </div>
+      <p className="result-meta">{result.tgsBlob ? `TGS ready · ${formatBytes(result.tgsBytes)} · ${result.paths} paths · ${result.profile}` : 'Static export ready'}{result.note ? ` · ${result.note}` : ''}</p>
+      <div className="download-row">
+        <button className="dl is-primary" disabled={!result.tgsBlob || Boolean(ctx.downloading)} onClick={() => void ctx.download(result.tgsBlob, `${base}.tgs`, 'application/x-tgsticker')}><ArrowDownToLine size={17} /> TGS</button>
+        <button className="dl" disabled={!result.webpBlob || Boolean(ctx.downloading)} onClick={() => void ctx.download(result.webpBlob, `${base}.webp`, 'image/webp')}>WebP</button>
+        <button className="dl" disabled={!result.pngBlob || Boolean(ctx.downloading)} onClick={() => void ctx.download(result.pngBlob, `${base}.png`, 'image/png')}>PNG</button>
+        <button className="dl" disabled={!svgBlob || Boolean(ctx.downloading)} onClick={() => void ctx.download(svgBlob, `${base}.svg`, 'image/svg+xml')}>SVG</button>
+      </div>
+    </div>
+  )
+}
+
+function TemplateCard({ template, onClick }: { template: Template; onClick: () => void }) {
+  return (
+    <button className="template-card" onClick={onClick}>
+      <span className={`template-preview style-${template.style} motion-${template.motion}`}
+        style={{ fontFamily: FONTS[template.font].stack, ['--tpl' as string]: COLOURS[template.colour].value }}>{template.text}</span>
+      <span className="template-meta">{template.style} · {MOTIONS.find(m => m.value === template.motion)?.label}</span>
+    </button>
+  )
+}
+
+function CreateScreen({ ctx }: { ctx: Ctx }) {
+  const tools: Array<{ screen: Screen; icon: React.ReactNode; title: string; sub: string; tint: string }> = [
+    { screen: 'svgtools', icon: <Shapes size={22} />, title: 'SVG tools', sub: 'Shrink or export PNG', tint: 'violet' },
+    { screen: 'image', icon: <FileImage size={22} />, title: 'Image to sticker', sub: 'PNG, JPG, WebP, GIF', tint: 'blue' },
+    { screen: 'video', icon: <Film size={22} />, title: 'Video sticker', sub: 'MP4, MOV, WebM, GIF', tint: 'pink' },
+    { screen: 'tosvg', icon: <Wand2 size={22} />, title: 'Image to SVG', sub: 'Trace a picture', tint: 'green' },
+  ]
+  return (
+    <section className="page">
+      <div className="create-hero">
+        <div><h1>Create</h1><p>Stickers & custom emoji, made here.</p></div>
+        <div className="hero-small"><HeroAnimation /></div>
+      </div>
+      <h2 className="section-title">Animated text</h2>
+      <div className="carousel">
+        {TEMPLATES.slice(0, 6).map(t => <TemplateCard key={t.id} template={t} onClick={() => ctx.openTemplate(t)} />)}
+        <button className="template-card all-card" onClick={() => ctx.go('templates')}>
+          <LayoutGrid size={26} /><strong>All templates</strong><span className="template-meta">{TEMPLATES.length} styles</span>
+        </button>
+      </div>
+      <button className="card row-card" onClick={() => ctx.go('strip')}>
+        <span className="row-icon tint-amber"><Type size={20} /></span>
+        <span className="row-text"><strong>Emoji strip</strong><small>One emoji per letter, whole pack</small></span>
+        <ChevronLeft size={18} className="row-chevron" />
+      </button>
+      <h2 className="section-title">Convert</h2>
+      <div className="tool-grid">
+        {tools.map(tool => (
+          <button key={tool.screen} className="card tool-card" onClick={() => ctx.go(tool.screen)}>
+            <span className={`row-icon tint-${tool.tint}`}>{tool.icon}</span>
+            <strong>{tool.title}</strong><small>{tool.sub}</small>
+          </button>
+        ))}
+      </div>
+      <h2 className="section-title">Studio</h2>
+      <button className="card row-card" onClick={() => ctx.go('studio')}>
+        <span className="row-icon tint-pink"><Clapperboard size={20} /></span>
+        <span className="row-text"><strong>Animation studio</strong><small>Draw frames, export WebM</small></span>
+        <ChevronLeft size={18} className="row-chevron" />
+      </button>
+    </section>
+  )
+}
+
+function TemplatesScreen({ ctx }: { ctx: Ctx }) {
+  return (
+    <SubPage title="Templates" sub="Tap one to open it in the text editor." ctx={ctx}>
+      <div className="template-grid">
+        {TEMPLATES.map(t => <TemplateCard key={t.id} template={t} onClick={() => ctx.openTemplate(t)} />)}
+      </div>
+    </SubPage>
+  )
+}
+
+function StyleControls({ style, setStyle, font, setFont, colour, setColour }: {
+  style: Template['style']; setStyle: (s: Template['style']) => void
+  font: number; setFont: (n: number) => void; colour: number; setColour: (n: number) => void
+}) {
+  return (
+    <>
+      <div className="card pad">
+        <p className="field-label">Style</p>
+        <Segmented columns={3} value={style} onChange={setStyle}
+          options={[{ value: 'ribbon', label: 'Ribbon' }, { value: 'bold', label: 'Bold' }, { value: 'pill', label: 'Pill' }]} />
+        <p className="field-label">Font</p>
+        <div className="chip-row">
+          {FONTS.map((f, i) => <button key={f.name} className={`chip${font === i ? ' is-active' : ''}`} style={{ fontFamily: f.stack }} onClick={() => setFont(i)}>{f.name}</button>)}
         </div>
-      </header>
-
-      <div className="views">
-        <div
-          className={`view${view === 'create' ? '' : ' is-hidden'}`}
-          key="create" ref={createViewRef} aria-hidden={view !== 'create'}
-        >
-          <section className="hero">
-            <button className="round-icon-button intro-help" onClick={() => openHelp('guide')} aria-label="How StickerForge works">
-              <Info size={19} />
-            </button>
-            <HeroAnimation />
-            <div className="format-pills" aria-label="Telegram limits">
-              <span><strong>512²</strong> TGS canvas</span>
-              <span><strong>64 KB</strong> max TGS</span>
-              <span><strong>60 FPS</strong> loop</span>
-              <span><strong>100²</strong> static emoji</span>
-            </div>
-          </section>
-
-          <h2 className="group-title" ref={artworkRef}>Artwork</h2>
-          <section className="group">
-            {!file ? (
-              <>
-                <button
-                  className={`upload-zone${dragging ? ' is-dragging' : ''}`}
-                  onClick={() => picker.current?.click()}
-                  onDragOver={event => { event.preventDefault(); setDragging(true) }}
-                  onDragLeave={() => setDragging(false)}
-                  onDrop={event => {
-                    event.preventDefault()
-                    setDragging(false)
-                    const next = event.dataTransfer.files[0]
-                    if (next) void choose(next)
-                  }}
-                >
-                  <span className="upload-symbol"><ImagePlus size={28} /></span>
-                  <strong>Choose image</strong>
-                  <span>Tap to browse or drop artwork here</span>
-                  <small>PNG · SVG · XML · up to 10 MB</small>
-                </button>
-                <button className="list-row action-row" onClick={() => void choose(sampleArtworkFile())}>
-                  <span className="row-icon tint-blue"><Sparkles size={19} /></span>
-                  <span className="row-main"><strong>Try sample artwork</strong><small>See the full flow instantly</small></span>
-                  <ChevronRight size={18} className="row-chevron" />
-                </button>
-              </>
-            ) : (
-              <div className="list-row selected-row">
-                <span className="selected-thumb"><img src={sourceUrl} alt="Selected artwork" /></span>
-                <span className="row-main">
-                  <strong className="selected-name">{file.name}</strong>
-                  <small>{formatBytes(file.size)} · {(file.type.split('/')[1] || file.name.split('.').pop() || 'FILE').toUpperCase()}</small>
-                  <button className="inline-action" onClick={() => picker.current?.click()}>Replace artwork</button>
-                </span>
-                <button
-                  className="round-icon-button" aria-label="Remove artwork"
-                  onClick={() => { setFile(null); setSourceUrl(''); setResult(null); setError(''); setNotice('') }}
-                ><X size={18} /></button>
-              </div>
-            )}
-            <input
-              ref={picker} type="file" hidden
-              accept="image/png,image/svg+xml,application/xml,text/xml,.png,.svg,.xml"
-              onChange={event => {
-                const next = event.target.files?.[0]
-                if (next) void choose(next)
-                event.currentTarget.value = ''
-              }}
-            />
-          </section>
-          {error && <div className="message error-message" role="alert"><TriangleAlert size={17} />{error}</div>}
-
-          <h2 className="group-title">Create for</h2>
-          <section className="group padded-group">
-            <div className="target-cards">
-              <button
-                className={target === 'sticker' ? 'is-active' : ''}
-                onClick={select(() => { setTarget('sticker'); setResult(null) })}
-              >
-                <Sticker size={22} />
-                <strong>Sticker</strong>
-                <small>512 px static</small>
-                <span className="radio-dot" />
-              </button>
-              <button
-                className={target === 'emoji' ? 'is-active' : ''}
-                onClick={select(() => { setTarget('emoji'); setResult(null) })}
-              >
-                <Smile size={22} />
-                <strong>Custom emoji</strong>
-                <small>100 px static</small>
-                <span className="radio-dot" />
-              </button>
-            </div>
-          </section>
-
-          <h2 className="group-title with-help">Tracing quality
-            <button className="help-button" aria-label="About tracing quality" onClick={() => openHelp('quality')}><CircleHelp size={17} /></button>
-          </h2>
-          <section className="group padded-group">
-            <Segmented
-              options={qualityOptions}
-              value={quality}
-              columns={4}
-              onChange={value => select(() => setQuality(value))()}
-            />
-            <p className="group-footnote">Flat-colour art is traced from exact ink contours. Gradients and detailed art use adaptive profiles until the TGS fits.</p>
-          </section>
-
-          <h2 className="group-title with-help">TGS motion
-            <button className="help-button" aria-label="About tgs motion" onClick={() => openHelp('motion')}><CircleHelp size={17} /></button>
-          </h2>
-          <section className="group padded-group">
-            <div className="chip-row motion-row" role="group" aria-label="TGS motion preset">
-              {motionOptions.map(option => (
-                <button
-                  key={option.value}
-                  className={motion === option.value ? 'is-active' : ''}
-                  onClick={select(() => setMotion(option.value))}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          </section>
-
-          <h2 className="group-title">Adjust</h2>
-          <section className="group">
-            <SliderRow
-              icon={<Maximize2 size={19} />}
-              tint="cyan"
-              label="Padding"
-              value={padding}
-              display={`${padding}%`}
-              min={0}
-              max={10}
-              onChange={setPadding}
-            />
-            <SliderRow
-              icon={<SlidersHorizontal size={19} />}
-              tint="amber"
-              label="Background tolerance"
-              value={tolerance}
-              display={String(tolerance)}
-              min={0}
-              max={80}
-              disabled={!removeBackground}
-              onChange={setTolerance}
-            />
-            <button
-              className={`list-row toggle-row${removeBackground ? ' is-on' : ''}`}
-              aria-pressed={removeBackground}
-              onClick={select(() => setRemoveBackground(value => !value))}
-            >
-              <span className="row-icon tint-teal"><Scissors size={19} /></span>
-              <span className="row-main">
-                <strong>Remove edge background</strong>
-                <small>Only colours connected to the image edges</small>
-              </span>
-              <span className="toggle"><span /></span>
-            </button>
-          </section>
-
-          {!insideTelegram && (
-            <button
-              className="primary-pill" disabled={!file || busy}
-              onClick={() => resultIsCurrent ? setView('preview') : void convert()}
-            >
-              {busy
-                ? <><LoaderCircle className="spin" size={19} /> Creating sticker…</>
-                : resultIsCurrent
-                  ? <><Eye size={19} /> View preview</>
-                  : <><WandSparkles size={19} /> {result ? 'Create again' : target === 'emoji' ? 'Create custom emoji' : 'Create sticker'}</>}
-            </button>
-          )}
-        </div>
-
-        <div
-          className={`view${view === 'preview' ? '' : ' is-hidden'}`}
-          key="preview" ref={previewViewRef} aria-hidden={view !== 'preview'}
-        >
-          {!result ? (
-            <section className="group empty-group">
-              <span className="empty-icon"><Eye size={30} /></span>
-              <strong>No preview yet</strong>
-              <p>Choose artwork and create your sticker first. The exact exported files will appear here.</p>
-              <button className="primary-pill" onClick={() => setView('create')}>Go to create</button>
-            </section>
-          ) : (
-            <>
-              <section className="group padded-group">
-                <div className="preview-head">
-                  <span className={`result-status ${result.tgsBlob ? 'is-ready' : 'is-warning'}`}>
-                    {result.tgsBlob ? <><BadgeCheck size={15} /> TGS ready</> : 'Static / vector'}
-                  </span>
-                  <button className="new-file-pill" onClick={reset}><RefreshCw size={15} /> New</button>
-                </div>
-                <Segmented
-                  options={(['tgs', 'webp', 'png', 'svg'] as PreviewFormat[]).map(format => ({
-                    value: format, label: format.toUpperCase(),
-                  }))}
-                  value={previewFormat}
-                  columns={4}
-                  onChange={value => select(() => setPreviewFormat(value))()}
-                />
-                <div className={`preview-stage bg-${previewBackground}`} key={previewFormat}>
-                  {previewFormat === 'tgs' ? (
-                    tgsUrl
-                      ? <TgsPreview src={tgsUrl} />
-                      : <div className="preview-placeholder">{result.tgsError || 'A TGS file could not be created for this artwork.'}</div>
-                  ) : previewUrl ? (
-<img className="image-preview" src={previewUrl} alt={`${previewFormat.toUpperCase()} output preview`} decoding="async" />
-                  ) : (
-                    <div className="preview-placeholder">This format is unavailable for the current artwork.</div>
-                  )}
-                </div>
-                <div className="chip-row background-row" aria-label="Preview background">
-                  {(['checker', 'dark', 'light'] as PreviewBackground[]).map(background => (
-                    <button
-                      key={background}
-                      className={previewBackground === background ? 'is-active' : ''}
-                      onClick={select(() => setPreviewBackground(background))}
-                    >
-                      {background}
-                    </button>
-                  ))}
-                </div>
-                {(webpUrl || pngUrl) && (
-                  <div className="scale-preview">
-                    <span>Emoji size check</span>
-                    {[64, 40, 24].map(size => (
-                      <img key={size} src={webpUrl || pngUrl} alt="" style={{ width: size, height: size }} />
-                    ))}
-                    <small>{result.staticWidth} × {result.staticHeight}px static</small>
-                  </div>
-                )}
-              </section>
-
-              <h2 className="group-title">Export details</h2>
-              <section className="group">
-                <div className="list-row">
-                  <span className="row-icon tint-pink"><FileImage size={19} /></span>
-                  <span className="row-main"><strong>TGS size</strong><small>{result.paths.toLocaleString()} paths · {result.vertices.toLocaleString()} vertices</small></span>
-                  <span className="row-value">{formatBytes(result.tgsBytes)}</span>
-                </div>
-                <div className="list-row">
-                  <span className="row-icon tint-orange"><Gauge size={19} /></span>
-                  <span className="row-main"><strong>Profile</strong><small>{result.engine === 'contour' ? `Exact ink contours · ${result.paletteCoverage}% palette match` : 'Adaptive tracing profiles'}</small></span>
-                  <span className="row-value">{result.profile}</span>
-                </div>
-                <div className="list-row">
-                  <span className="row-icon tint-teal"><Sparkles size={19} /></span>
-                  <span className="row-main"><strong>Motion</strong><small>{result.hasTransparency ? 'Transparency preserved' : 'No transparency detected'}</small></span>
-                  <span className="row-value capitalize">{motion}</span>
-                </div>
-                {(result.backgroundRemoved || result.trimmed || result.attempts > 1 || result.sourceNote) && (
-                  <div className="result-notes">
-                    {result.backgroundRemoved && <span><Check size={14} /> Edge background removed</span>}
-                    {result.trimmed && <span><Check size={14} /> Margins trimmed</span>}
-                    {result.attempts > 1 && <span><Check size={14} /> {result.attempts} profiles checked</span>}
-                    {result.sourceNote && <span><Check size={14} /> {result.sourceNote}</span>}
-                  </div>
-                )}
-              </section>
-
-              <h2 className="group-title with-help">Downloads
-            <button className="help-button" aria-label="About downloads" onClick={() => openHelp('downloads')}><CircleHelp size={17} /></button>
-          </h2>
-              <section className="download-stack">
-                <button
-                  className="list-row download-row is-primary"
-                  disabled={!result.tgsBlob || Boolean(downloading)}
-                  onClick={() => void download(result.tgsBlob, `${baseName}.tgs`, 'application/x-tgsticker')}
-                >
-                  <span className="row-icon tint-blue"><Sparkles size={19} /></span>
-                  <span className="row-main">
-                    <strong>Download TGS</strong>
-                    <small>{result.tgsBlob ? 'Animated vector · 512 × 512 · 60 FPS' : result.tgsError || 'TGS unavailable'}</small>
-                  </span>
-                  {downloading.endsWith('.tgs') ? <LoaderCircle className="spin" size={20} /> : <ArrowDownToLine size={20} />}
-                </button>
-                <button
-                  className="list-row download-row"
-                  disabled={!result.webpBlob || Boolean(downloading)}
-                  onClick={() => void download(result.webpBlob, `${baseName}.webp`, 'image/webp')}
-                >
-                  <span className="row-icon tint-indigo"><FileImage size={19} /></span>
-                  <span className="row-main">
-                    <strong>Download WebP</strong>
-                    <small>{target === 'emoji' ? 'Static custom emoji · 100 × 100' : 'Static sticker · one side 512 px'}</small>
-                  </span>
-                  {downloading.endsWith('.webp') ? <LoaderCircle className="spin" size={20} /> : <ArrowDownToLine size={20} />}
-                </button>
-                <button
-                  className="list-row download-row"
-                  disabled={!result.pngBlob || Boolean(downloading)}
-                  onClick={() => void download(result.pngBlob, `${baseName}.png`, 'image/png')}
-                >
-                  <span className="row-icon tint-rose"><ImageIcon size={19} /></span>
-                  <span className="row-main">
-                    <strong>Download PNG</strong>
-                    <small>Static raster copy with transparency</small>
-                  </span>
-                  {downloading.endsWith('.png') ? <LoaderCircle className="spin" size={20} /> : <ArrowDownToLine size={20} />}
-                </button>
-                <button
-                  className="list-row download-row"
-                  disabled={!svgBlob || Boolean(downloading)}
-                  onClick={() => void download(svgBlob, `${baseName}.svg`, 'image/svg+xml')}
-                >
-                  <span className="row-icon tint-amber"><FileCode2 size={19} /></span>
-                  <span className="row-main">
-                    <strong>Download SVG</strong>
-                    <small>Editable vector source</small>
-                  </span>
-                  {downloading.endsWith('.svg') ? <LoaderCircle className="spin" size={20} /> : <ArrowDownToLine size={20} />}
-                </button>
-              </section>
-
-              {error && <div className="message error-message"><TriangleAlert size={17} />{error}</div>}
-              {notice && <p className="status-note" role="status">{notice}</p>}
-              <button className="text-action" onClick={() => setView('create')}>Adjust settings and create again</button>
-            </>
-          )}
+        <p className="field-label">Colour</p>
+        <div className="swatch-row">
+          {COLOURS.map((c, i) => (
+            <button key={c.name} className={`swatch${colour === i ? ' is-active' : ''}`} aria-label={c.name} title={c.name}
+              style={{ background: c.value }} onClick={() => setColour(i)} />
+          ))}
         </div>
       </div>
+    </>
+  )
+}
 
-      <nav className="tab-bar" aria-label="StickerForge sections">
-        <span
-          className="tab-indicator"
-          style={{ transform: `translateX(${view === 'preview' ? 100 : 0}%)` }}
-        />
-        <button className={view === 'create' ? 'is-active' : ''} onClick={select(() => setView('create'))}>
-          <WandSparkles size={21} /><span>Create</span>
-        </button>
-        <button className={view === 'preview' ? 'is-active' : ''} onClick={select(() => setView('preview'))}>
-          <Eye size={21} /><span>Preview</span>
-          {result && view !== 'preview' && <i className="tab-badge" />}
-        </button>
-      </nav>
+function TextScreen({ ctx, preset }: { ctx: Ctx; preset: Template }) {
+  const [text, setText] = useState(preset.text)
+  const [style, setStyle] = useState<Template['style']>(preset.style)
+  const [font, setFont] = useState(preset.font)
+  const [colour, setColour] = useState(preset.colour)
+  const [motion, setMotion] = useState<Motion>(preset.motion)
+  const [target, setTarget] = useState<ArtworkTarget>('sticker')
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<ConvertResult | null>(null)
+  const make = async () => {
+    setBusy(true); setResult(null)
+    try {
+      const file = await renderTextPng(text || 'Sticker', style, font, COLOURS[colour].value)
+      const made = await ctx.convert(file, { motion, target })
+      setResult(made)
+      await ctx.saveCreation(text || 'Text sticker', 'Text', made.tgsBlob, 'text-sticker.tgs', made.pngBlob)
+      haptic(ctx.tg, 'success')
+    } catch (e) { ctx.setNotice(e instanceof Error ? e.message : 'Could not make it.') }
+    finally { setBusy(false) }
+  }
+  return (
+    <SubPage title="Animated text" sub="Type it, style it, send it." ctx={ctx}
+      cta={{ label: busy ? 'Making…' : 'Make sticker', onClick: () => void make(), busy }}>
+      <div className="card pad">
+        <div className="text-preview checker">
+          <span className={`template-preview big style-${style} motion-${motion}`}
+            style={{ fontFamily: FONTS[font].stack, ['--tpl' as string]: COLOURS[colour].value }}>{text || 'Sticker'}</span>
+        </div>
+        <input className="text-input" value={text} maxLength={40} placeholder="Your text"
+          onChange={e => setText(e.target.value)} aria-label="Sticker text" />
+      </div>
+      <StyleControls style={style} setStyle={setStyle} font={font} setFont={setFont} colour={colour} setColour={setColour} />
+      <div className="card pad">
+        <p className="field-label">Motion</p>
+        <Segmented columns={3} value={motion} onChange={setMotion} options={MOTIONS} />
+        <p className="field-label">Output</p>
+        <Segmented columns={2} value={target} onChange={setTarget}
+          options={[{ value: 'sticker', label: 'Sticker 512' }, { value: 'emoji', label: 'Emoji 100' }]} />
+      </div>
+      {result && <ResultCard result={result} base="text-sticker" ctx={ctx} />}
+    </SubPage>
+  )
+}
 
-      {infoOpen && (
-        <div className="sheet-backdrop" role="presentation" onClick={() => setInfoOpen(false)}>
-          <section
-            className={`sheet${helpTopic === 'guide' ? '' : ' sheet-topic'}`} role="dialog" aria-modal="true" aria-labelledby="sheet-title"
-            onClick={event => event.stopPropagation()}
-            style={sheetDrag ? { transform: `translateY(${sheetDrag}px)`, animation: 'none' } : undefined}
-          >
-            <div
-              className="sheet-top"
-              onPointerDown={event => {
-                sheetStart.current = event.clientY
-                event.currentTarget.setPointerCapture(event.pointerId)
-              }}
-              onPointerMove={event => {
-                if (sheetStart.current === null) return
-                const delta = event.clientY - sheetStart.current
-                if (delta > 0) setSheetDrag(delta)
-              }}
-              onPointerUp={() => {
-                if (sheetDrag > 110) setInfoOpen(false)
-                setSheetDrag(0)
-                sheetStart.current = null
-              }}
-              onPointerCancel={() => { setSheetDrag(0); sheetStart.current = null }}
-            >
-              <div className="sheet-grabber" />
-              <div className="sheet-header">
-                <div>
-                  <h2 id="sheet-title">{sheetTitle}</h2>
-                  <p>{sheetSubtitle}</p>
-                </div>
-                <button className="round-icon-button" onClick={() => setInfoOpen(false)} aria-label="Close guide">
-                  <X size={18} />
-                </button>
-              </div>
-            </div>
-            <div className="sheet-body">
-            {helpTopic === 'guide' && (<>
-            <h3 className="group-title">Telegram limits</h3>
-            <div className="group">
-              <div className="list-row">
-                <span className="row-icon tint-cyan"><Sparkles size={19} /></span>
-                <span className="row-main"><strong>TGS animated sticker</strong><small>512 × 512 · 60 FPS · loops · max 3 s</small></span>
-                <span className="row-value">64 KB</span>
-              </div>
-              <div className="list-row">
-                <span className="row-icon tint-fuchsia"><Sticker size={19} /></span>
-                <span className="row-main"><strong>Static sticker</strong><small>WebP/PNG · one side exactly 512 px</small></span>
-                <span className="row-value">512 KB</span>
-              </div>
-              <div className="list-row">
-                <span className="row-icon tint-emerald"><Smile size={19} /></span>
-                <span className="row-main"><strong>Static custom emoji</strong><small>Exactly 100 × 100 px · Premium to use</small></span>
-                <span className="row-value">100²</span>
-              </div>
-            </div>
+function StripScreen({ ctx }: { ctx: Ctx }) {
+  const [title, setTitle] = useState('HELLO')
+  const [style, setStyle] = useState<Template['style']>('pill')
+  const [font, setFont] = useState(0)
+  const [colour, setColour] = useState(1)
+  const [motion, setMotion] = useState<Motion>('pop')
+  const [busy, setBusy] = useState(false)
+  const [results, setResults] = useState<Array<{ letter: string; result: ConvertResult }>>([])
+  const letters = title.toUpperCase().replace(/\s+/g, '').split('').slice(0, 16)
+  const make = async () => {
+    if (!letters.length) return
+    setBusy(true); setResults([])
+    try {
+      const made: Array<{ letter: string; result: ConvertResult }> = []
+      for (const letter of letters) {
+        const file = await renderTextPng(letter, style, font, COLOURS[colour].value)
+        made.push({ letter, result: await ctx.convert(file, { motion, target: 'emoji' }) })
+        setResults([...made])
+      }
+      await ctx.saveCreation(`${title} strip`, 'Emoji strip', made[0]?.result.tgsBlob || null, 'emoji-strip.tgs', made[0]?.result.pngBlob)
+      haptic(ctx.tg, 'success')
+    } catch (e) { ctx.setNotice(e instanceof Error ? e.message : 'Could not make the pack.') }
+    finally { setBusy(false) }
+  }
+  return (
+    <SubPage title="Emoji strip" sub="One custom emoji per letter." ctx={ctx}
+      cta={{ label: busy ? 'Making pack…' : 'Make emoji pack', onClick: () => void make(), busy, disabled: !letters.length }}>
+      <div className="card pad">
+        <input className="text-input" value={title} maxLength={32} placeholder="Pack title / letters"
+          onChange={e => setTitle(e.target.value)} aria-label="Strip title" />
+        <div className="strip-preview">
+          {letters.map((l, i) => (
+            <span key={i} className={`strip-tile style-${style}`}
+              style={{ fontFamily: FONTS[font].stack, ['--tpl' as string]: COLOURS[colour].value }}>{l}</span>
+          ))}
+        </div>
+      </div>
+      <StyleControls style={style} setStyle={setStyle} font={font} setFont={setFont} colour={colour} setColour={setColour} />
+      <div className="card pad">
+        <p className="field-label">Motion</p>
+        <Segmented columns={3} value={motion} onChange={setMotion} options={MOTIONS} />
+        <p className="hint">Download each letter, then add them as a custom emoji pack via @Stickers (/newemojipack). Guide is in Profile.</p>
+      </div>
+      {results.map(({ letter, result }, i) => (
+        <div key={`${letter}-${i}`} className="strip-result">
+          <strong className="strip-letter">{letter}</strong>
+          <ResultCard result={result} base={`emoji-${letter.toLowerCase()}`} ctx={ctx} />
+        </div>
+      ))}
+    </SubPage>
+  )
+}
 
-            <h3 className="group-title">Conversion pipeline</h3>
-            <div className="group">
-              <div className="list-row align-start">
-                <span className="row-icon tint-sky"><WandSparkles size={19} /></span>
-                <span className="row-main">
-                  <strong>PNG → SVG → TGS</strong>
-                  <small>Flat-colour art (including semi-transparent fills) is traced from its exact sub-pixel ink contours, so straight edges stay straight. Gradients and detailed art use adaptive tracing profiles until the TGS fits.</small>
-                </span>
-              </div>
-              <div className="list-row align-start">
-                <span className="row-icon tint-red"><FileCode2 size={19} /></span>
-                <span className="row-main">
-                  <strong>SVG/XML → TGS</strong>
-                  <small>Groups, transforms, use references, CSS classes, strokes, opacity and gradients are flattened as vectors. SVGs with text, embedded images, clips, masks or filters are rendered first, then traced, so design-tool exports still convert.</small>
-                </span>
-              </div>
-              <div className="list-row align-start">
-                <span className="row-icon tint-lime"><FileImage size={19} /></span>
-                <span className="row-main">
-                  <strong>Static fallback</strong>
-                  <small>WebP and PNG preserve the prepared pixels when detailed art cannot fit the 64 KB TGS limit without losing important detail.</small>
-                </span>
-              </div>
+function FeedScreen({ ctx }: { ctx: Ctx }) {
+  return (
+    <section className="page">
+      <h1>Feed</h1>
+      <p className="page-sub">Everything you make lands here.</p>
+      {!ctx.creations.length ? (
+        <div className="card empty">
+          <Sparkles size={34} />
+          <strong>Nothing here yet</strong>
+          <p>Make a sticker or emoji and it will show up in your feed.</p>
+          <button className="cta-inline" onClick={() => ctx.go('create')}>Start creating</button>
+        </div>
+      ) : (
+        <div className="feed-grid">
+          {ctx.creations.map(c => (
+            <div key={c.id} className="card feed-card">
+              <div className="feed-thumb checker">{c.thumb ? <img src={c.thumb} alt="" /> : <Sparkles size={26} />}</div>
+              <strong>{c.title}</strong><small>{c.kind} · {new Date(c.created).toLocaleDateString()}</small>
             </div>
-
-            <h3 className="group-title">Add downloads to a pack</h3>
-            <div className="group">
-              <div className="list-row align-start">
-                <span className="row-icon tint-blue"><Sticker size={19} /></span>
-                <span className="row-main">
-                  <strong>Use the @Stickers bot</strong>
-                  <small>Send /newanimated for stickers or /newemojipack for custom emoji, upload the downloaded .tgs file, choose an emoji, then /publish. Static WebP/PNG uses /newpack or /newemojipack.</small>
-                </span>
-              </div>
-            </div>
-
-            <h3 className="group-title">Better source artwork</h3>
-            <div className="group sheet-tips">
-              <p><Check size={15} /> Transparent PNG or clean SVG traces best.</p>
-              <p><Check size={15} /> Flat colours, bold shapes and clean edges stay sharp.</p>
-              <p><Check size={15} /> Photos, hair and soft shadows usually belong in static WebP.</p>
-              <p><Check size={15} /> Check the 24 px preview before using custom emoji.</p>
-            </div>
-
-            </>)}
-            {helpTopic === 'quality' && (<>
-            <h3 className="group-title">Which one should I pick?</h3>
-            <div className="group">
-              <div className="list-row align-start">
-                <span className="row-icon tint-violet"><Gauge size={19} /></span>
-                <span className="row-main"><strong>Auto — best for most artwork</strong><small>Flat-colour art is traced from its exact ink contours. Detailed art tries adaptive profiles until the TGS fits Telegram's 64 KB limit.</small></span>
-              </div>
-              <div className="list-row align-start">
-                <span className="row-icon tint-pink"><Sparkles size={19} /></span>
-                <span className="row-main"><strong>Detail — sharpest</strong><small>Keeps the most small detail and the tightest outlines. Use it for clean logos and icons.</small></span>
-              </div>
-              <div className="list-row align-start">
-                <span className="row-icon tint-orange"><Check size={19} /></span>
-                <span className="row-main"><strong>Balanced / Compact — cleaner, smaller</strong><small>Smooths noisy edges and drops tiny specks. Use these when Detail looks rough or the TGS is too big.</small></span>
-              </div>
-            </div>
-            <h3 className="group-title">Good to know</h3>
-            <div className="group sheet-tips">
-              <p><Check size={15} /> Transparent, flat-colour artwork traces sharpest — including semi-transparent fills.</p>
-              <p><Check size={15} /> Gradients and photos are simplified into colour bands; static WebP keeps them exact.</p>
-              <p><Check size={15} /> Tracing reconstructs artwork as vectors, it does not copy pixels.</p>
-            </div>
-            </>)}
-            {helpTopic === 'motion' && (<>
-            <h3 className="group-title">Presets</h3>
-            <div className="group">
-              <div className="list-row align-start">
-                <span className="row-icon tint-teal"><Sticker size={19} /></span>
-                <span className="row-main"><strong>Still</strong><small>No movement. The sharpest, smallest TGS — best for logos and custom emoji.</small></span>
-              </div>
-              <div className="list-row align-start">
-                <span className="row-icon tint-indigo"><Sparkles size={19} /></span>
-                <span className="row-main"><strong>Bounce / Pulse / Wiggle / Float</strong><small>Gentle looping movement of the whole artwork, 2 seconds at 60 FPS. Extra padding is added automatically so nothing leaves the 512 × 512 canvas.</small></span>
-              </div>
-            </div>
-            <h3 className="group-title">Telegram limits</h3>
-            <div className="group sheet-tips">
-              <p><Check size={15} /> TGS canvas is always 512 × 512, even for custom emoji — Telegram scales it down.</p>
-              <p><Check size={15} /> Maximum 3 seconds, 60 FPS, 64 KB, and it must loop.</p>
-              <p><Check size={15} /> Motion only affects the TGS file, not WebP/PNG/SVG downloads.</p>
-            </div>
-            </>)}
-            {helpTopic === 'downloads' && (<>
-            <h3 className="group-title">Which file?</h3>
-            <div className="group">
-              <div className="list-row align-start">
-                <span className="row-icon tint-rose"><Sparkles size={19} /></span>
-                <span className="row-main"><strong>TGS — animated sticker / emoji</strong><small>Vector animation, 512 × 512, max 64 KB. This is the main file for @Stickers.</small></span>
-              </div>
-              <div className="list-row align-start">
-                <span className="row-icon tint-amber"><FileImage size={19} /></span>
-                <span className="row-main"><strong>WebP / PNG — static</strong><small>Exact pixels with transparency. Stickers get one side at 512 px, custom emoji exactly 100 × 100.</small></span>
-              </div>
-              <div className="list-row align-start">
-                <span className="row-icon tint-cyan"><FileCode2 size={19} /></span>
-                <span className="row-main"><strong>SVG — editable vector</strong><small>Open it in Illustrator, Figma or Inkscape to tweak paths and colours.</small></span>
-              </div>
-            </div>
-            <h3 className="group-title">Add to a pack</h3>
-            <div className="group">
-              <div className="list-row align-start">
-                <span className="row-icon tint-fuchsia"><Sticker size={19} /></span>
-                <span className="row-main"><strong>Use the @Stickers bot</strong><small>Send /newanimated for stickers or /newemojipack for custom emoji, upload the downloaded .tgs file, choose an emoji, then /publish. Static WebP/PNG uses /newpack or /newemojipack.</small></span>
-              </div>
-            </div>
-            </>)}
-
-            <p className="sheet-debug">
-              {tg ? `v3.0.0 · inner ${window.innerHeight} · viewport ${tg.viewportHeight ?? '-'} / stable ${tg.viewportStableHeight ?? '-'} · safe bottom ${tg.safeAreaInset?.bottom ?? '-'} · content bottom ${tg.contentSafeAreaInset?.bottom ?? '-'} · fullscreen ${String(tg.isFullscreen ?? '-')}` : 'browser mode'}
-            </p>
-            <button className="primary-pill sheet-done" onClick={() => setInfoOpen(false)}>Got it</button>
-            </div>
-          </section>
+          ))}
         </div>
       )}
-    </main>
+    </section>
+  )
+}
+
+function ProfileScreen({ ctx }: { ctx: Ctx }) {
+  const user = ctx.tg?.initDataUnsafe?.user
+  const name = user ? [user.first_name, user.last_name].filter(Boolean).join(' ') : 'Guest'
+  const downloadCreation = async (c: Creation) => {
+    if (!c.dataUrl) { ctx.setNotice('This creation was too large to keep locally; remake it to download again.'); return }
+    const blob = await (await fetch(c.dataUrl)).blob()
+    const type = c.filename?.endsWith('.webm') ? 'video/webm' : c.filename?.endsWith('.svg') ? 'image/svg+xml' : 'application/x-tgsticker'
+    await ctx.download(blob, c.filename || 'sticker.tgs', type)
+  }
+  return (
+    <section className="page">
+      <h1>Profile</h1>
+      <div className="card row-card static">
+        <span className="avatar">{name.slice(0, 1).toUpperCase()}</span>
+        <span className="row-text"><strong>{name}</strong><small>{user?.username ? `@${user.username}` : 'Open inside Telegram for your account'}</small></span>
+      </div>
+      <h2 className="section-title">Packs & creations</h2>
+      {!ctx.creations.length ? <div className="card pad"><p className="hint">No creations yet. They will be saved here with downloads.</p></div> : (
+        <div className="card list">
+          {ctx.creations.map(c => (
+            <div key={c.id} className="list-item">
+              <span className="list-thumb checker">{c.thumb ? <img src={c.thumb} alt="" /> : <Sparkles size={18} />}</span>
+              <span className="row-text"><strong>{c.title}</strong><small>{c.kind} · {new Date(c.created).toLocaleDateString()}</small></span>
+              <button className="icon-btn" aria-label="Download" onClick={() => void downloadCreation(c)}><ArrowDownToLine size={18} /></button>
+              <button className="icon-btn danger" aria-label="Delete" onClick={() => ctx.setCreations(prev => prev.filter(x => x.id !== c.id))}><Trash2 size={18} /></button>
+            </div>
+          ))}
+        </div>
+      )}
+      <h2 className="section-title">Settings</h2>
+      <div className="card pad">
+        <p className="field-label">Theme</p>
+        <Segmented columns={3} value={ctx.theme} onChange={ctx.setTheme}
+          options={[{ value: 'telegram', label: 'Telegram' }, { value: 'sheet', label: 'Sheet' }, { value: 'arcade', label: 'Arcade' }]} />
+      </div>
+      <h2 className="section-title">Guide</h2>
+      <div className="card pad guide">
+        <p><strong>Add downloads to a pack</strong></p>
+        <p>Open @Stickers → /newanimated for TGS stickers or /newemojipack for custom emoji → upload the downloaded .tgs → choose an emoji → /publish. Static WebP/PNG packs use /newpack.</p>
+        <p><strong>Telegram limits</strong></p>
+        <p>TGS: 512×512 canvas, 60 FPS, up to 3s loop, max 64 KB. Static sticker: one side 512px. Static emoji: 100×100.</p>
+        <p className="sheet-debug">v4.0.0 · inner {window.innerHeight} · viewport {ctx.tg?.viewportHeight ?? '-'} / stable {ctx.tg?.viewportStableHeight ?? '-'} · safe bottom {ctx.tg?.safeAreaInset?.bottom ?? '-'} · content bottom {ctx.tg?.contentSafeAreaInset?.bottom ?? '-'} · fullscreen {String(ctx.tg?.isFullscreen ?? '-')}</p>
+      </div>
+    </section>
+  )
+}
+
+function SvgToolsScreen({ ctx }: { ctx: Ctx }) {
+  const [file, setFile] = useState<File | null>(null)
+  const [source, setSource] = useState('')
+  const [mode, setMode] = useState<'shrink' | 'png'>('shrink')
+  const [decimals, setDecimals] = useState(2)
+  const [size, setSize] = useState<'512' | '1024' | '2048'>('1024')
+  const [transparent, setTransparent] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const pick = async (f: File) => { setFile(f); setSource(await f.text()) }
+  const shrunk = useMemo(() => source.replace(/-?\d+\.\d+/g, m => {
+    const v = Number(m).toFixed(decimals).replace(/\.?0+$/, '')
+    return v === '-0' ? '0' : v
+  }), [source, decimals])
+  const make = async () => {
+    if (!file || !source) return
+    setBusy(true)
+    try {
+      const base = fileBaseName(file)
+      if (mode === 'shrink') {
+        const blob = new Blob([shrunk], { type: 'image/svg+xml' })
+        await ctx.saveCreation(file.name, 'SVG shrink', blob, `${base}.svg`, null)
+        await ctx.download(blob, `${base}.svg`, 'image/svg+xml')
+      } else {
+        const px = Number(size)
+        const url = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml' }))
+        const img = new Image(); img.src = url; await img.decode()
+        const canvas = document.createElement('canvas'); canvas.width = px; canvas.height = px
+        const c = canvas.getContext('2d')!
+        if (!transparent) { c.fillStyle = '#ffffff'; c.fillRect(0, 0, px, px) }
+        const scale = Math.min(px / img.naturalWidth, px / img.naturalHeight)
+        c.drawImage(img, (px - img.naturalWidth * scale) / 2, (px - img.naturalHeight * scale) / 2, img.naturalWidth * scale, img.naturalHeight * scale)
+        URL.revokeObjectURL(url)
+        const blob = await new Promise<Blob>((res, rej) => canvas.toBlob(b => b ? res(b) : rej(new Error('encode failed')), 'image/png'))
+        await ctx.saveCreation(file.name, 'SVG to PNG', blob, `${base}.png`, blob)
+        await ctx.download(blob, `${base}.png`, 'image/png')
+      }
+    } catch (e) { ctx.setNotice(e instanceof Error ? e.message : 'Could not process the SVG.') }
+    finally { setBusy(false) }
+  }
+  return (
+    <SubPage title="SVG tools" sub="Shrink an SVG or export it as PNG." ctx={ctx}
+      cta={{ label: busy ? 'Working…' : mode === 'shrink' ? 'Download shrunk SVG' : 'Download PNG', onClick: () => void make(), busy, disabled: !file }}>
+      <UploadZone accept=".svg,.xml,image/svg+xml" label="Choose SVG" hint="SVG or XML file" file={file} onFile={f => void pick(f)} />
+      <div className="card pad">
+        <Segmented columns={2} value={mode} onChange={setMode} options={[{ value: 'shrink', label: 'Shrink' }, { value: 'png', label: 'To PNG' }]} />
+        {mode === 'shrink' ? (
+          <>
+            <SliderRow icon={<Shapes size={17} />} tint="violet" label="Decimal places" value={decimals} display={String(decimals)} min={0} max={5} onChange={setDecimals} />
+            {source && <p className="hint">Before {formatBytes(new Blob([source]).size)} · after {formatBytes(new Blob([shrunk]).size)} · saved {formatBytes(Math.max(0, new Blob([source]).size - new Blob([shrunk]).size))}</p>}
+          </>
+        ) : (
+          <>
+            <p className="field-label">Size</p>
+            <Segmented columns={3} value={size} onChange={setSize} options={[{ value: '512', label: '512' }, { value: '1024', label: '1024' }, { value: '2048', label: '2048' }]} />
+            <label className="switch-row"><span>Transparent background</span>
+              <button role="switch" aria-checked={transparent} className={`switch${transparent ? ' is-on' : ''}`} onClick={() => setTransparent(!transparent)}><span /></button>
+            </label>
+          </>
+        )}
+      </div>
+      {source && <div className="card pad"><div className="svg-preview checker" dangerouslySetInnerHTML={{ __html: source.replace(/<script[\s\S]*?<\/script>/gi, '') }} /></div>}
+    </SubPage>
+  )
+}
+
+function ImageScreen({ ctx }: { ctx: Ctx }) {
+  const [file, setFile] = useState<File | null>(null)
+  const [motion, setMotion] = useState<Motion>('pop')
+  const [target, setTarget] = useState<ArtworkTarget>('sticker')
+  const [quality, setQuality] = useState('auto')
+  const [padding, setPadding] = useState(2)
+  const [removeBg, setRemoveBg] = useState(false)
+  const [tolerance, setTolerance] = useState(32)
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<ConvertResult | null>(null)
+  const [thumbUrl, setThumbUrl] = useState('')
+  useEffect(() => {
+    if (!file) { setThumbUrl(''); return }
+    const u = URL.createObjectURL(file); setThumbUrl(u); return () => URL.revokeObjectURL(u)
+  }, [file])
+  const make = async () => {
+    if (!file) return
+    setBusy(true); setResult(null)
+    try {
+      const made = await ctx.convert(file, { motion, target, quality, padding, removeBackground: removeBg, tolerance })
+      setResult(made)
+      await ctx.saveCreation(file.name, 'Image sticker', made.tgsBlob, `${fileBaseName(file)}.tgs`, made.pngBlob)
+      haptic(ctx.tg, 'success')
+    } catch (e) { ctx.setNotice(e instanceof Error ? e.message : 'Conversion failed.') }
+    finally { setBusy(false) }
+  }
+  return (
+    <SubPage title="Image to sticker" sub="PNG, JPG, WebP or GIF (first frame)." ctx={ctx}
+      cta={{ label: busy ? 'Making…' : 'Make sticker', onClick: () => void make(), busy, disabled: !file }}>
+      <UploadZone accept="image/png,image/jpeg,image/webp,image/gif" label="Choose image" hint="Up to 10 MB" file={file} onFile={setFile} />
+      <div className="card pad">
+        <p className="field-label">Motion</p>
+        <div className="motion-grid">
+          {MOTIONS.map(m => (
+            <button key={m.value} className={`motion-card${motion === m.value ? ' is-active' : ''}`} onClick={() => setMotion(m.value)}>
+              <span className={`motion-thumb motion-${m.value}`}>{thumbUrl ? <img src={thumbUrl} alt="" /> : <Sparkles size={22} />}</span>
+              <small>{m.label}</small>
+            </button>
+          ))}
+        </div>
+        <p className="field-label">Size</p>
+        <Segmented columns={2} value={target} onChange={setTarget} options={[{ value: 'sticker', label: 'Sticker 512' }, { value: 'emoji', label: 'Emoji 100' }]} />
+        <p className="field-label">Tracing quality</p>
+        <Segmented columns={4} value={quality} onChange={setQuality}
+          options={[{ value: 'auto', label: 'Auto' }, { value: 'detail', label: 'Detail' }, { value: 'balanced', label: 'Balanced' }, { value: 'compact', label: 'Compact' }]} />
+        <SliderRow icon={<Shapes size={17} />} tint="blue" label="Padding" value={padding} display={`${padding}%`} min={0} max={10} onChange={setPadding} />
+        <label className="switch-row"><span>Remove edge background</span>
+          <button role="switch" aria-checked={removeBg} className={`switch${removeBg ? ' is-on' : ''}`} onClick={() => setRemoveBg(!removeBg)}><span /></button>
+        </label>
+        <SliderRow icon={<Wand2 size={17} />} tint="green" label="Background tolerance" value={tolerance} display={String(tolerance)} min={0} max={80} disabled={!removeBg} onChange={setTolerance} />
+      </div>
+      {result && file && <ResultCard result={result} base={fileBaseName(file)} ctx={ctx} />}
+    </SubPage>
+  )
+}
+
+function VideoScreen({ ctx }: { ctx: Ctx }) {
+  const [file, setFile] = useState<File | null>(null)
+  const [speed, setSpeed] = useState<'0.5' | '1' | '2'>('1')
+  const [target, setTarget] = useState<ArtworkTarget>('sticker')
+  const [start, setStart] = useState(0)
+  const [duration, setDuration] = useState(3)
+  const [busy, setBusy] = useState(false)
+  const [outUrl, setOutUrl] = useState('')
+  const [outBlob, setOutBlob] = useState<Blob | null>(null)
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const [srcUrl, setSrcUrl] = useState('')
+  useEffect(() => {
+    if (!file) { setSrcUrl(''); return }
+    const u = URL.createObjectURL(file); setSrcUrl(u); return () => URL.revokeObjectURL(u)
+  }, [file])
+  const make = async () => {
+    const video = videoRef.current
+    if (!file || !video) return
+    if (typeof MediaRecorder === 'undefined' || !('captureStream' in HTMLCanvasElement.prototype)) {
+      ctx.setNotice('Video export is not supported in this browser/WebView. Try Chrome or Telegram on Android.')
+      return
+    }
+    setBusy(true); setOutBlob(null); setOutUrl('')
+    try {
+      const px = target === 'emoji' ? 100 : 512
+      const canvas = document.createElement('canvas'); canvas.width = px; canvas.height = px
+      const c = canvas.getContext('2d')!
+      const stream = (canvas as HTMLCanvasElement & { captureStream: (fps: number) => MediaStream }).captureStream(30)
+      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm'
+      const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 600_000 })
+      const chunks: Blob[] = []
+      recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data) }
+      const done = new Promise<Blob>(res => { recorder.onstop = () => res(new Blob(chunks, { type: 'video/webm' })) })
+      video.currentTime = start
+      video.playbackRate = Number(speed)
+      await new Promise<void>(res => { video.onseeked = () => res() })
+      recorder.start()
+      await video.play()
+      const clipMs = Math.min(3000, (duration / Number(speed)) * 1000)
+      const t0 = performance.now()
+      await new Promise<void>(res => {
+        const draw = () => {
+          const scale = Math.max(px / video.videoWidth, px / video.videoHeight)
+          const w = video.videoWidth * scale, h = video.videoHeight * scale
+          c.clearRect(0, 0, px, px); c.drawImage(video, (px - w) / 2, (px - h) / 2, w, h)
+          if (performance.now() - t0 < clipMs && !video.ended) requestAnimationFrame(draw)
+          else res()
+        }
+        draw()
+      })
+      video.pause(); recorder.stop()
+      const blob = await done
+      setOutBlob(blob); setOutUrl(URL.createObjectURL(blob))
+      await ctx.saveCreation(file.name, 'Video sticker', blob, 'video-sticker.webm', null)
+      if (blob.size > 256 * 1024) ctx.setNotice(`WebM is ${formatBytes(blob.size)} — Telegram video stickers cap at 256 KB; try a shorter clip.`)
+      haptic(ctx.tg, 'success')
+    } catch (e) { ctx.setNotice(e instanceof Error ? e.message : 'Video export failed.') }
+    finally { setBusy(false) }
+  }
+  return (
+    <SubPage title="Video sticker" sub="MP4, MOV, WebM or GIF, up to ~8 MB. Exports a 3s WebM loop." ctx={ctx}
+      cta={{ label: busy ? 'Recording…' : 'Make video sticker', onClick: () => void make(), busy, disabled: !file }}>
+      <UploadZone accept="video/mp4,video/quicktime,video/webm,image/gif" label="Choose video" hint="Up to ~8 MB" file={file}
+        onFile={f => { if (f.size > 8 * 1024 * 1024) ctx.setNotice('That file is over ~8 MB; pick a smaller clip.'); else setFile(f) }} />
+      {srcUrl && <div className="card pad"><video ref={videoRef} src={srcUrl} className="video-preview" muted loop playsInline controls /></div>}
+      <div className="card pad">
+        <p className="field-label">Speed</p>
+        <Segmented columns={3} value={speed} onChange={setSpeed} options={[{ value: '0.5', label: '0.5×' }, { value: '1', label: '1×' }, { value: '2', label: '2×' }]} />
+        <p className="field-label">Size</p>
+        <Segmented columns={2} value={target} onChange={setTarget} options={[{ value: 'sticker', label: 'Sticker 512' }, { value: 'emoji', label: 'Emoji 100' }]} />
+        <SliderRow icon={<Film size={17} />} tint="pink" label="Clip start" value={start} display={`${start}s`} min={0} max={30} onChange={setStart} />
+        <SliderRow icon={<Play size={17} />} tint="violet" label="Duration" value={duration} display={`${duration}s`} min={1} max={3} onChange={setDuration} />
+        <p className="hint">Crop: fill (centre-cropped to square). GIFs play as video where the browser supports it.</p>
+      </div>
+      {outUrl && (
+        <div className="card result-card">
+          <div className="result-stage checker"><video src={outUrl} className="video-preview" autoPlay loop muted playsInline /></div>
+          <p className="result-meta">WebM ready · {outBlob ? formatBytes(outBlob.size) : ''}</p>
+          <div className="download-row">
+            <button className="dl is-primary" disabled={!outBlob || Boolean(ctx.downloading)} onClick={() => void ctx.download(outBlob, 'video-sticker.webm', 'video/webm')}><ArrowDownToLine size={17} /> WebM</button>
+          </div>
+        </div>
+      )}
+    </SubPage>
+  )
+}
+
+function ToSvgScreen({ ctx }: { ctx: Ctx }) {
+  const [file, setFile] = useState<File | null>(null)
+  const [style, setStyle] = useState<'poster' | 'photo' | 'bw'>('poster')
+  const [detail, setDetail] = useState(6)
+  const [edges, setEdges] = useState<'smooth' | 'straight'>('smooth')
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<ConvertResult | null>(null)
+  const make = async () => {
+    if (!file) return
+    setBusy(true); setResult(null)
+    try {
+      let input = file
+      if (style === 'bw') {
+        const url = URL.createObjectURL(file); const img = new Image(); img.src = url; await img.decode()
+        const canvas = document.createElement('canvas')
+        const scale = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight))
+        canvas.width = Math.round(img.naturalWidth * scale); canvas.height = Math.round(img.naturalHeight * scale)
+        const c = canvas.getContext('2d', { willReadFrequently: true })!
+        c.drawImage(img, 0, 0, canvas.width, canvas.height); URL.revokeObjectURL(url)
+        const data = c.getImageData(0, 0, canvas.width, canvas.height)
+        for (let i = 0; i < data.data.length; i += 4) {
+          const lum = 0.299 * data.data[i] + 0.587 * data.data[i + 1] + 0.114 * data.data[i + 2]
+          const v = lum > 140 ? 255 : 0
+          data.data[i] = v; data.data[i + 1] = v; data.data[i + 2] = v
+          if (v === 255) data.data[i + 3] = 0
+        }
+        c.putImageData(data, 0, 0)
+        const blob = await new Promise<Blob>((res, rej) => canvas.toBlob(b => b ? res(b) : rej(new Error('encode failed')), 'image/png'))
+        input = new File([blob], 'bw.png', { type: 'image/png' })
+      }
+      const quality = style === 'photo' ? 'detail' : detail >= 8 ? 'detail' : detail >= 5 ? 'auto' : detail >= 3 ? 'balanced' : 'compact'
+      const made = await ctx.convert(input, { motion: 'still', target: 'sticker', quality: edges === 'straight' && quality === 'auto' ? 'balanced' : quality })
+      setResult(made)
+      const svgBlob = made.svg ? new Blob([made.svg], { type: 'image/svg+xml' }) : null
+      await ctx.saveCreation(file.name, 'Image to SVG', svgBlob, `${fileBaseName(file)}.svg`, made.pngBlob)
+      haptic(ctx.tg, 'success')
+    } catch (e) { ctx.setNotice(e instanceof Error ? e.message : 'Tracing failed.') }
+    finally { setBusy(false) }
+  }
+  return (
+    <SubPage title="Image to SVG" sub="Trace a picture into clean vector paths." ctx={ctx}
+      cta={{ label: busy ? 'Tracing…' : 'Make SVG', onClick: () => void make(), busy, disabled: !file }}>
+      <UploadZone accept="image/png,image/jpeg,image/webp,image/gif" label="Choose picture" hint="PNG, JPG, WebP or GIF" file={file} onFile={setFile} />
+      <div className="card pad">
+        <p className="field-label">Style</p>
+        <Segmented columns={3} value={style} onChange={setStyle} options={[{ value: 'poster', label: 'Poster' }, { value: 'photo', label: 'Photo' }, { value: 'bw', label: 'B&W' }]} />
+        <SliderRow icon={<Shapes size={17} />} tint="green" label="Detail" value={detail} display={`${detail}/10`} min={1} max={10} onChange={setDetail} />
+        <p className="field-label">Edges</p>
+        <Segmented columns={2} value={edges} onChange={setEdges} options={[{ value: 'smooth', label: 'Smooth' }, { value: 'straight', label: 'Straight' }]} />
+      </div>
+      {result && file && (
+        <>
+          <div className="card pad"><div className="svg-preview checker" dangerouslySetInnerHTML={{ __html: result.svg }} /></div>
+          <ResultCard result={result} base={fileBaseName(file)} ctx={ctx} />
+        </>
+      )}
+    </SubPage>
+  )
+}
+
+function StudioScreen({ ctx }: { ctx: Ctx }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const drawing = useRef(false)
+  const last = useRef<{ x: number; y: number } | null>(null)
+  const [frames, setFrames] = useState<string[]>([])
+  const [colour, setColour] = useState('#2f7bff')
+  const [brush, setBrush] = useState(10)
+  const [eraser, setEraser] = useState(false)
+  const [onion, setOnion] = useState(true)
+  const [fps, setFps] = useState(8)
+  const [playing, setPlaying] = useState(false)
+  const [playIdx, setPlayIdx] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const history = useRef<string[]>([])
+  const size = 512
+  const snapshot = () => canvasRef.current?.toDataURL('image/png') || ''
+  const restore = (dataUrl: string) => {
+    const canvas = canvasRef.current; if (!canvas) return
+    const c = canvas.getContext('2d')!; c.clearRect(0, 0, size, size)
+    if (!dataUrl) return
+    const img = new Image(); img.onload = () => c.drawImage(img, 0, 0); img.src = dataUrl
+  }
+  useEffect(() => {
+    if (!playing || !frames.length) return
+    const id = window.setInterval(() => setPlayIdx(i => (i + 1) % frames.length), 1000 / fps)
+    return () => window.clearInterval(id)
+  }, [playing, frames, fps])
+  const pos = (e: React.PointerEvent) => {
+    const rect = canvasRef.current!.getBoundingClientRect()
+    return { x: (e.clientX - rect.left) * size / rect.width, y: (e.clientY - rect.top) * size / rect.height }
+  }
+  const exportWebm = async () => {
+    if (!frames.length) return
+    if (typeof MediaRecorder === 'undefined') { ctx.setNotice('WebM export is not supported in this browser/WebView.'); return }
+    setBusy(true)
+    try {
+      const canvas = document.createElement('canvas'); canvas.width = size; canvas.height = size
+      const c = canvas.getContext('2d')!
+      const stream = (canvas as HTMLCanvasElement & { captureStream: (fps: number) => MediaStream }).captureStream(fps)
+      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm'
+      const recorder = new MediaRecorder(stream, { mimeType: mime })
+      const chunks: Blob[] = []
+      recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data) }
+      const done = new Promise<Blob>(res => { recorder.onstop = () => res(new Blob(chunks, { type: 'video/webm' })) })
+      recorder.start()
+      const loops = Math.max(1, Math.round(3 * fps / frames.length))
+      for (let loop = 0; loop < loops; loop++) {
+        for (const frame of frames) {
+          await new Promise<void>(res => {
+            const img = new Image()
+            img.onload = () => { c.clearRect(0, 0, size, size); c.drawImage(img, 0, 0); res() }
+            img.src = frame
+          })
+          await new Promise(r => setTimeout(r, 1000 / fps))
+        }
+      }
+      recorder.stop()
+      const blob = await done
+      await ctx.saveCreation('Studio animation', 'Animation studio', blob, 'animation.webm', null)
+      await ctx.download(blob, 'animation.webm', 'video/webm')
+    } catch (e) { ctx.setNotice(e instanceof Error ? e.message : 'Export failed.') }
+    finally { setBusy(false) }
+  }
+  return (
+    <SubPage title="Animation studio" sub="Draw frames, play them back, export WebM." ctx={ctx}
+      cta={{ label: busy ? 'Exporting…' : 'Export WebM', onClick: () => void exportWebm(), busy, disabled: !frames.length }}>
+      <div className="card pad">
+        <div className="studio-stage checker">
+          {onion && frames.length > 0 && !playing && <img className="onion" src={frames[frames.length - 1]} alt="" />}
+          {playing && frames.length > 0
+            ? <img className="studio-play" src={frames[playIdx % frames.length]} alt="" />
+            : <canvas ref={canvasRef} width={size} height={size} className="studio-canvas"
+                onPointerDown={e => { history.current.push(snapshot()); drawing.current = true; last.current = pos(e); (e.target as HTMLElement).setPointerCapture(e.pointerId) }}
+                onPointerMove={e => {
+                  if (!drawing.current || !last.current) return
+                  const c = canvasRef.current!.getContext('2d')!
+                  const p = pos(e)
+                  c.strokeStyle = colour; c.lineWidth = brush; c.lineCap = 'round'; c.lineJoin = 'round'
+                  c.globalCompositeOperation = eraser ? 'destination-out' : 'source-over'
+                  c.beginPath(); c.moveTo(last.current.x, last.current.y); c.lineTo(p.x, p.y); c.stroke()
+                  last.current = p
+                }}
+                onPointerUp={() => { drawing.current = false; last.current = null }} />}
+        </div>
+        <div className="swatch-row">
+          {['#2f7bff', '#ff5c9e', '#f5a623', '#2fbf71', '#8b5cf6', '#111111', '#ffffff'].map(c => (
+            <button key={c} className={`swatch${colour === c && !eraser ? ' is-active' : ''}`} style={{ background: c }} aria-label={c}
+              onClick={() => { setColour(c); setEraser(false) }} />
+          ))}
+          <button className={`chip${eraser ? ' is-active' : ''}`} onClick={() => setEraser(!eraser)}><Eraser size={15} /> Eraser</button>
+        </div>
+        <SliderRow icon={<Paintbrush size={17} />} tint="pink" label="Brush size" value={brush} display={`${brush}px`} min={2} max={48} onChange={setBrush} />
+        <div className="tool-row">
+          <button className="chip" onClick={() => { const prev = history.current.pop(); if (prev !== undefined) restore(prev) }}><Undo2 size={15} /> Undo</button>
+          <button className="chip" onClick={() => { history.current.push(snapshot()); restore('') }}>Clear</button>
+          <button className="chip" onClick={() => { setFrames(f => [...f, snapshot()]); restore('') }}><Plus size={15} /> Add frame</button>
+          <button className="chip" disabled={!frames.length} onClick={() => setPlaying(!playing)}><Play size={15} /> {playing ? 'Stop' : 'Play'}</button>
+        </div>
+        <label className="switch-row"><span>Onion skin</span>
+          <button role="switch" aria-checked={onion} className={`switch${onion ? ' is-on' : ''}`} onClick={() => setOnion(!onion)}><span /></button>
+        </label>
+        <SliderRow icon={<Play size={17} />} tint="violet" label="FPS" value={fps} display={String(fps)} min={2} max={24} onChange={setFps} />
+      </div>
+      {frames.length > 0 && (
+        <div className="card pad">
+          <p className="field-label">Frames ({frames.length})</p>
+          <div className="frames-row">
+            {frames.map((f, i) => (
+              <span key={i} className="frame-thumb checker">
+                <img src={f} alt={`Frame ${i + 1}`} onClick={() => restore(f)} />
+                <span className="frame-actions">
+                  <button aria-label="Duplicate frame" onClick={() => setFrames(prev => [...prev.slice(0, i + 1), f, ...prev.slice(i + 1)])}><Plus size={13} /></button>
+                  <button aria-label="Delete frame" onClick={() => setFrames(prev => prev.filter((_, j) => j !== i))}><Trash2 size={13} /></button>
+                </span>
+              </span>
+            ))}
+          </div>
+          <button className="cta-inline" onClick={() => {
+            frames.forEach((f, i) => {
+              const a = document.createElement('a'); a.href = f; a.download = `frame-${i + 1}.png`
+              document.body.appendChild(a); a.click(); a.remove()
+            })
+          }}>Download frames PNG</button>
+        </div>
+      )}
+    </SubPage>
   )
 }

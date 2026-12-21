@@ -717,7 +717,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const quality = ['auto', 'detail', 'balanced', 'compact'].includes(String(supplied.quality))
       ? String(supplied.quality) as 'auto' | 'detail' | 'balanced' | 'compact'
       : 'auto'
-    const motion = ['still', 'bounce', 'pulse', 'wiggle', 'float'].includes(String(supplied.motion))
+    const motion = ['still', 'bounce', 'pulse', 'wiggle', 'float', 'pop', 'spin'].includes(String(supplied.motion))
       ? String(supplied.motion) as MotionPreset
       : 'still'
     const padding = typeof supplied.padding === 'number' && Number.isFinite(supplied.padding)

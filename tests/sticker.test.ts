@@ -19,7 +19,7 @@ describe('Telegram TGS exporter', () => {
     expect(json.layers[0].shapes.map(shape => shape.nm)).toEqual(['#FFFFFF', '#229ED9'])
   })
 
-  it.each(['bounce', 'pulse', 'wiggle', 'float'] as MotionPreset[])(
+  it.each(['bounce', 'pulse', 'wiggle', 'float', 'pop', 'spin'] as MotionPreset[])(
     'creates a valid %s motion TGS',
     motion => {
       const result = createTelegramTgs(solidSvg, { motion, padding: 0 })

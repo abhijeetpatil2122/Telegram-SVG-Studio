@@ -2,7 +2,7 @@ import { gunzipSync, gzipSync } from 'node:zlib'
 
 type Point = [number, number]
 type ShapePath = { v: Point[]; i: Point[]; o: Point[]; c: boolean }
-export type MotionPreset = 'still' | 'bounce' | 'pulse' | 'wiggle' | 'float'
+export type MotionPreset = 'still' | 'bounce' | 'pulse' | 'wiggle' | 'float' | 'pop' | 'spin'
 export type TgsOptions = {
   removeBackground?: boolean
   padding?: number
@@ -525,6 +525,11 @@ function layerTransform(motion: MotionPreset) {
     base.s = keyframes([[0, [94, 94, 100]], [30, [104, 104, 100]], [60, [94, 94, 100]], [90, [104, 104, 100]], [120, [94, 94, 100]]])
   } else if (motion === 'wiggle') {
     base.r = keyframes([[0, [-4]], [20, [4]], [40, [-4]], [60, [4]], [80, [-4]], [100, [4]], [120, [-4]]])
+  } else if (motion === 'pop') {
+    base.s = keyframes([[0, [70, 70, 100]], [18, [108, 108, 100]], [36, [96, 96, 100]], [54, [102, 102, 100]], [72, [100, 100, 100]], [120, [100, 100, 100]]])
+  } else if (motion === 'spin') {
+    base.r = keyframes([[0, [0]], [120, [360]]])
+    base.s = keyframes([[0, [88, 88, 100]], [60, [88, 88, 100]], [120, [88, 88, 100]]])
   } else if (motion === 'float') {
     base.p = keyframes([[0, [256, 266, 0]], [60, [256, 246, 0]], [120, [256, 266, 0]]])
     base.r = keyframes([[0, [-1.5]], [60, [1.5]], [120, [-1.5]]])
@@ -786,7 +791,7 @@ function applyGradientTransform(point: Point, transform?: string): Point {
 }
 
 const MOTION_MIN_PADDING: Record<MotionPreset, number> = {
-  still: 0, bounce: 0.05, pulse: 0.025, wiggle: 0.035, float: 0.035,
+  still: 0, bounce: 0.05, pulse: 0.025, wiggle: 0.035, float: 0.035, pop: 0.06, spin: 0.09,
 }
 
 /**
