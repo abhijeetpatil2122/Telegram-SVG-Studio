@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowDownToLine, ChevronLeft, Clapperboard, Eraser, FileImage, Film, Home,
-  ImagePlus, LayoutGrid, LoaderCircle, Paintbrush, Play, Plus, Shapes, Sparkles,
-  Trash2, Type, Undo2, User, Wand2,
+  ArrowDownToLine, BadgeCheck, ChevronLeft, FileImage, Film, ImagePlus,
+  LayoutGrid, LoaderCircle, Package, Play, Plus, Shapes, Sparkles,
+  Trash2, Type, User, Wand2,
 } from 'lucide-react'
 import { Segmented } from './components/Segmented'
 import { SliderRow } from './components/SliderRow'
@@ -16,48 +16,81 @@ import { fileBaseName, formatBytes } from './lib/format'
    MainButton/SecondaryButton anywhere; every action is in-app. Heading
    style kept: small thin centred sticky name, solid top zone, blur fade. */
 
-type Screen = 'feed' | 'create' | 'profile' | 'templates' | 'text' | 'strip'
-  | 'svgtools' | 'image' | 'video' | 'tosvg' | 'studio'
-type Tab = 'feed' | 'create' | 'profile'
+type Screen = 'inventory' | 'create' | 'profile' | 'templates' | 'text' | 'strip'
+  | 'svgtools' | 'image' | 'video' | 'tosvg'
+type Tab = 'inventory' | 'create' | 'profile'
+type TextStyle = 'ribbon' | 'bold' | 'pill' | 'outline' | 'shadow'
 type Motion = 'still' | 'bounce' | 'pulse' | 'wiggle' | 'float' | 'pop' | 'spin'
 type ThemeName = 'telegram' | 'sheet' | 'arcade'
 type Creation = { id: string; title: string; kind: string; created: number; thumb?: string; filename?: string; dataUrl?: string }
 type ConvertResult = { svg: string; tgsBlob: Blob | null; webpBlob: Blob | null; pngBlob: Blob | null; tgsBytes: number; paths: number; profile: string; note: string }
 
 const FONTS = [
-  { name: 'Rounded', stack: 'ui-rounded, "SF Pro Rounded", system-ui, sans-serif' },
-  { name: 'Bold', stack: 'system-ui, sans-serif' },
-  { name: 'Serif', stack: 'Georgia, "Times New Roman", serif' },
-  { name: 'Mono', stack: 'ui-monospace, "SF Mono", Menlo, monospace' },
-  { name: 'Condensed', stack: '"Arial Narrow", system-ui, sans-serif' },
-  { name: 'Display', stack: 'Impact, "Arial Black", sans-serif' },
-  { name: 'Hand', stack: '"Segoe Print", "Bradley Hand", cursive' },
-  { name: 'Grotesk', stack: '"Helvetica Neue", Arial, sans-serif' },
+  { name: 'Baloo', stack: '"Baloo 2", ui-rounded, system-ui, sans-serif', family: 'Baloo 2' },
+  { name: 'Fredoka', stack: '"Fredoka", system-ui, sans-serif', family: 'Fredoka' },
+  { name: 'Pacifico', stack: '"Pacifico", cursive', family: 'Pacifico' },
+  { name: 'Playfair', stack: '"Playfair Display", Georgia, serif', family: 'Playfair Display' },
+  { name: 'Mono', stack: '"JetBrains Mono", ui-monospace, monospace', family: 'JetBrains Mono' },
+  { name: 'Anton', stack: '"Anton", Impact, sans-serif', family: 'Anton' },
+  { name: 'Comic', stack: '"Comic Neue", "Comic Sans MS", cursive', family: 'Comic Neue' },
+  { name: 'Russo', stack: '"Russo One", system-ui, sans-serif', family: 'Russo One' },
+  { name: 'Caveat', stack: '"Caveat", cursive', family: 'Caveat' },
+  { name: 'Grotesk', stack: '"Space Grotesk", system-ui, sans-serif', family: 'Space Grotesk' },
+  { name: 'Stencil', stack: '"Saira Stencil One", Impact, sans-serif', family: 'Saira Stencil One' },
+  { name: 'Shoulders', stack: '"Big Shoulders Display", "Arial Narrow", sans-serif', family: 'Big Shoulders Display' },
 ]
-const COLOURS = [
-  { name: 'Theme', value: '#2f7bff' }, { name: 'Pink', value: '#ff5c9e' },
-  { name: 'Amber', value: '#f5a623' }, { name: 'Green', value: '#2fbf71' },
-  { name: 'Blue', value: '#2f7bff' }, { name: 'Violet', value: '#8b5cf6' },
+/* Our own colour approach: curated palettes (text + background pairs),
+   a custom picker, and a saved "my palette" — not a copied swatch row. */
+const PALETTES = [
+  { name: 'Ocean', text: '#ffffff', bg: '#0b6fa4' },
+  { name: 'Sunset', text: '#fff7ed', bg: '#e4572e' },
+  { name: 'Candy', text: '#ffffff', bg: '#e5488f' },
+  { name: 'Forest', text: '#f2fbf2', bg: '#1e7a46' },
+  { name: 'Mono', text: '#ffffff', bg: '#1c1c22' },
+  { name: 'Neon', text: '#101820', bg: '#39ff88' },
+  { name: 'Grape', text: '#ffffff', bg: '#6d28d9' },
+  { name: 'Sand', text: '#4a2f14', bg: '#f2c879' },
+  { name: 'Sky', text: '#083344', bg: '#7dd3fc' },
+  { name: 'Berry', text: '#ffe4ec', bg: '#9d174d' },
 ]
 const MOTIONS: Array<{ value: Motion; label: string }> = [
   { value: 'pop', label: 'Pop' }, { value: 'wiggle', label: 'Wobble' },
   { value: 'float', label: 'Float' }, { value: 'spin', label: 'Spin' },
   { value: 'pulse', label: 'Pulse' }, { value: 'still', label: 'Still' },
 ]
-type Template = { id: string; text: string; style: 'ribbon' | 'bold' | 'pill'; font: number; colour: number; motion: Motion }
+type Template = {
+  id: string; name: string; text: string; style: TextStyle; font: number
+  palette: number; motion: Motion; fx: string
+}
 const TEMPLATES: Template[] = [
-  { id: 't1', text: 'WOW!', style: 'ribbon', font: 0, colour: 1, motion: 'pop' },
-  { id: 't2', text: 'hello', style: 'pill', font: 6, colour: 3, motion: 'float' },
-  { id: 't3', text: 'BOOM', style: 'bold', font: 5, colour: 2, motion: 'pulse' },
-  { id: 't4', text: 'thanks!', style: 'pill', font: 0, colour: 4, motion: 'wiggle' },
-  { id: 't5', text: 'YES', style: 'ribbon', font: 1, colour: 3, motion: 'pop' },
-  { id: 't6', text: 'nope', style: 'bold', font: 3, colour: 5, motion: 'wiggle' },
-  { id: 't7', text: 'love it', style: 'pill', font: 6, colour: 1, motion: 'pulse' },
-  { id: 't8', text: "LET'S GO", style: 'ribbon', font: 4, colour: 4, motion: 'float' },
-  { id: 't9', text: 'oops', style: 'bold', font: 2, colour: 2, motion: 'wiggle' },
-  { id: 't10', text: 'cool', style: 'pill', font: 7, colour: 5, motion: 'spin' },
-  { id: 't11', text: 'HAHA', style: 'ribbon', font: 5, colour: 1, motion: 'pulse' },
-  { id: 't12', text: 'bye!', style: 'pill', font: 0, colour: 2, motion: 'float' },
+  { id: 'water', name: 'Water', text: 'WAVE', style: 'pill', font: 0, palette: 0, motion: 'float', fx: 'water' },
+  { id: 'cube', name: 'Cube', text: 'CUBE', style: 'bold', font: 7, palette: 6, motion: 'spin', fx: 'cube' },
+  { id: 'wave', name: 'Wave', text: 'hello', style: 'bold', font: 8, palette: 8, motion: 'wiggle', fx: 'wave' },
+  { id: 'fire', name: 'Fire', text: 'FIRE!', style: 'bold', font: 5, palette: 1, motion: 'pulse', fx: 'fire' },
+  { id: 'neon', name: 'Neon', text: 'NEON', style: 'outline', font: 9, palette: 5, motion: 'pulse', fx: 'neon' },
+  { id: 'ice', name: 'Ice', text: 'ICE', style: 'bold', font: 10, palette: 8, motion: 'float', fx: 'ice' },
+  { id: 'gold', name: 'Gold', text: 'GOLD', style: 'pill', font: 3, palette: 7, motion: 'pop', fx: 'shine' },
+  { id: 'bubble', name: 'Bubble', text: 'pop!', style: 'bold', font: 0, palette: 2, motion: 'pop', fx: 'bubble' },
+  { id: 'jelly', name: 'Jelly', text: 'jelly', style: 'bold', font: 1, palette: 9, motion: 'wiggle', fx: 'jelly' },
+  { id: 'spin', name: 'Spin', text: 'SPIN', style: 'ribbon', font: 7, palette: 6, motion: 'spin', fx: 'spin' },
+  { id: 'bounce', name: 'Bounce', text: 'BOUNCE', style: 'bold', font: 6, palette: 3, motion: 'pop', fx: 'bounce' },
+  { id: 'typewriter', name: 'Typewriter', text: 'typing…', style: 'pill', font: 4, palette: 4, motion: 'still', fx: 'type' },
+  { id: 'glitch', name: 'Glitch', text: 'GLITCH', style: 'bold', font: 4, palette: 5, motion: 'wiggle', fx: 'glitch' },
+  { id: 'rainbow', name: 'Rainbow', text: 'RAINBOW', style: 'bold', font: 1, palette: 2, motion: 'float', fx: 'rainbow' },
+  { id: 'shadow', name: 'Shadow', text: 'SHADOW', style: 'shadow', font: 11, palette: 4, motion: 'still', fx: 'shadow' },
+  { id: 'outline', name: 'Outline', text: 'OUTLINE', style: 'outline', font: 5, palette: 0, motion: 'pulse', fx: 'outline' },
+  { id: 'stickerpop', name: 'Sticker Pop', text: 'WOW!', style: 'bold', font: 6, palette: 2, motion: 'pop', fx: 'pop' },
+  { id: 'ribbonwave', name: 'Ribbon Wave', text: "LET'S GO", style: 'ribbon', font: 9, palette: 1, motion: 'wiggle', fx: 'ribbon' },
+  { id: 'pixel', name: 'Pixel', text: 'PIXEL', style: 'pill', font: 4, palette: 3, motion: 'still', fx: 'pixel' },
+  { id: 'retro', name: 'Retro', text: 'retro', style: 'shadow', font: 2, palette: 7, motion: 'float', fx: 'retro' },
+  { id: 'chrome', name: 'Chrome', text: 'CHROME', style: 'bold', font: 11, palette: 4, motion: 'spin', fx: 'shine' },
+  { id: 'candy', name: 'Candy', text: 'candy', style: 'pill', font: 2, palette: 2, motion: 'pulse', fx: 'jelly' },
+  { id: 'midnight', name: 'Midnight', text: 'night', style: 'pill', font: 8, palette: 6, motion: 'float', fx: 'neon' },
+  { id: 'sunset', name: 'Sunset', text: 'SUNSET', style: 'ribbon', font: 5, palette: 1, motion: 'float', fx: 'wave' },
+  { id: 'forest', name: 'Forest', text: 'FOREST', style: 'bold', font: 10, palette: 3, motion: 'still', fx: 'shadow' },
+  { id: 'ocean', name: 'Ocean', text: 'ocean', style: 'bold', font: 2, palette: 0, motion: 'wiggle', fx: 'water' },
+  { id: 'lava', name: 'Lava', text: 'LAVA', style: 'bold', font: 5, palette: 9, motion: 'pulse', fx: 'fire' },
+  { id: 'cloud', name: 'Cloud', text: 'cloud', style: 'pill', font: 0, palette: 8, motion: 'float', fx: 'bubble' },
 ]
 
 function loadCreations(): Creation[] {
@@ -78,8 +111,12 @@ async function thumbFromBlob(blob: Blob): Promise<string | undefined> {
   } catch { return undefined }
 }
 
-async function renderTextPng(text: string, style: Template['style'], fontIdx: number, colour: string): Promise<File> {
+async function renderTextPng(
+  text: string, style: TextStyle, fontIdx: number,
+  textColour: string, bgColour: string, sizeScale = 1,
+): Promise<File> {
   const size = 1024
+  try { await document.fonts.load(`800 100px "${FONTS[fontIdx].family}"`) } catch { /* fallback stack */ }
   const canvas = document.createElement('canvas'); canvas.width = size; canvas.height = size
   const ctx = canvas.getContext('2d')!
   const words = text.trim().split(/\s+/).filter(Boolean)
@@ -87,32 +124,40 @@ async function renderTextPng(text: string, style: Template['style'], fontIdx: nu
   for (const w of words) { if ((line + ' ' + w).trim().length > 10 && line) { lines.push(line); line = w } else line = (line + ' ' + w).trim() }
   if (line) lines.push(line)
   const shown = lines.length ? lines : ['Sticker']
-  let fontSize = 300
+  let fontSize = Math.round(300 * sizeScale)
   const setFont = () => { ctx.font = `800 ${fontSize}px ${FONTS[fontIdx].stack}` }
   setFont()
-  while (fontSize > 60 && Math.max(...shown.map(l => ctx.measureText(l).width)) > size * 0.78) { fontSize -= 12; setFont() }
+  while (fontSize > 40 && Math.max(...shown.map(l => ctx.measureText(l).width)) > size * 0.78) { fontSize -= 10; setFont() }
   const lineH = fontSize * 1.12, blockH = lineH * shown.length
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-  if (style === 'pill') {
-    const w = Math.max(...shown.map(l => ctx.measureText(l).width)) + fontSize * 0.9
-    const h = blockH + fontSize * 0.55
-    ctx.fillStyle = colour; ctx.beginPath(); ctx.roundRect((size - w) / 2, (size - h) / 2, w, h, h / 2); ctx.fill()
-    ctx.fillStyle = '#ffffff'
-  } else if (style === 'ribbon') {
-    ctx.save(); ctx.translate(size / 2, size / 2); ctx.rotate(-0.06)
-    const w = size * 0.92, h = blockH + fontSize * 0.5
-    ctx.fillStyle = colour; ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, 36); ctx.fill()
-    ctx.fillStyle = '#ffffff'
-    shown.forEach((l, i) => ctx.fillText(l, 0, -blockH / 2 + lineH * (i + 0.5)))
-    ctx.restore()
-  } else {
-    ctx.fillStyle = colour; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = fontSize * 0.14; ctx.lineJoin = 'round'
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'
+  const drawLines = (fill: string, stroke?: string, lw = 0, dx = 0, dy = 0) => {
+    shown.forEach((l, i) => {
+      const y = size / 2 - blockH / 2 + lineH * (i + 0.5) + dy
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.strokeText(l, size / 2 + dx, y) }
+      ctx.fillStyle = fill; ctx.fillText(l, size / 2 + dx, y)
+    })
   }
-  if (style !== 'ribbon') shown.forEach((l, i) => {
-    const y = size / 2 - blockH / 2 + lineH * (i + 0.5)
-    if (style === 'bold') ctx.strokeText(l, size / 2, y)
-    ctx.fillText(l, size / 2, y)
-  })
+  if (style === 'pill' || style === 'ribbon') {
+    ctx.save(); ctx.translate(size / 2, size / 2)
+    if (style === 'ribbon') ctx.rotate(-0.06)
+    const w = style === 'ribbon' ? size * 0.92
+      : Math.min(size * 0.94, Math.max(...shown.map(l => ctx.measureText(l).width)) + fontSize * 0.9)
+    const h = blockH + fontSize * 0.55
+    ctx.fillStyle = bgColour; ctx.beginPath()
+    ctx.roundRect(-w / 2, -h / 2, w, h, style === 'pill' ? h / 2 : 36); ctx.fill()
+    ctx.restore()
+    if (style === 'ribbon') {
+      ctx.save(); ctx.translate(size / 2, size / 2); ctx.rotate(-0.06); ctx.translate(-size / 2, -size / 2)
+      drawLines(textColour); ctx.restore()
+    } else drawLines(textColour)
+  } else if (style === 'outline') {
+    drawLines('rgba(255,255,255,0.08)', bgColour, fontSize * 0.16)
+  } else if (style === 'shadow') {
+    drawLines(bgColour, undefined, 0, fontSize * 0.07, fontSize * 0.09)
+    drawLines(textColour, 'rgba(255,255,255,0.85)', fontSize * 0.1)
+  } else {
+    drawLines(textColour, 'rgba(255,255,255,0.92)', fontSize * 0.15)
+  }
   const blob = await new Promise<Blob>((res, rej) => canvas.toBlob(b => b ? res(b) : rej(new Error('encode failed')), 'image/png'))
   return new File([blob], 'text-sticker.png', { type: 'image/png' })
 }
@@ -127,7 +172,10 @@ type Ctx = {
   creations: Creation[]; setCreations: React.Dispatch<React.SetStateAction<Creation[]>>
   theme: ThemeName; setTheme: (t: ThemeName) => void
   openTemplate: (t: Template) => void
+  inside: boolean
+  setCta: (cta: CtaState | null) => void
 }
+type CtaState = { label: string; onClick: () => void; disabled?: boolean; busy?: boolean }
 
 export default function App() {
   const tg = useMemo(() => getTelegramWebApp(), [])
@@ -138,7 +186,8 @@ export default function App() {
   const [creations, setCreations] = useState<Creation[]>(loadCreations)
   const [notice, setNotice] = useState('')
   const [downloading, setDownloading] = useState('')
-  const [textPreset, setTextPreset] = useState<Template>(TEMPLATES[0])
+  const [textPreset, setTextPreset] = useState<Template>(TEMPLATES[16])
+  const [cta, setCta] = useState<CtaState | null>(null)
 
   useEffect(() => {
     try { tg?.MainButton?.hide(); tg?.SecondaryButton?.hide() } catch { /* optional */ }
@@ -149,10 +198,19 @@ export default function App() {
 
   const go = useCallback((next: Screen) => {
     haptic(tg, 'selection'); setScreen(next)
-    if (next === 'feed' || next === 'create' || next === 'profile') setTab(next)
+    if (next === 'inventory' || next === 'create' || next === 'profile') setTab(next)
     setNotice('')
   }, [tg])
 
+  const isSubPage = screen !== 'inventory' && screen !== 'create' && screen !== 'profile'
+  useEffect(() => {
+    const back = tg?.BackButton
+    if (!insideTelegram || !back) return
+    if (!isSubPage) { try { back.hide() } catch { /* optional */ } return }
+    const onBack = () => go(screen === 'text' ? 'templates' : 'create')
+    try { back.onClick(onBack); back.show() } catch { /* optional */ }
+    return () => { try { back.offClick(onBack) } catch { /* optional */ } }
+  }, [tg, insideTelegram, isSubPage, screen, go])
   const download = useCallback(async (blob: Blob | null, filename: string, contentType: string) => {
     if (!blob || downloading) return
     setDownloading(filename); let handed = false
@@ -170,6 +228,7 @@ export default function App() {
         a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove()
         window.setTimeout(() => URL.revokeObjectURL(url), 1000)
         setNotice(`${filename} download started.`)
+        try { window.localStorage.setItem('sf-downloads', String(Number(window.localStorage.getItem('sf-downloads') || 0) + 1)) } catch { /* optional */ }
       }
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Download failed.') }
     finally { if (!handed) setDownloading('') }
@@ -202,13 +261,13 @@ export default function App() {
     return { svg: String(data.svg || ''), tgsBlob, webpBlob, pngBlob, tgsBytes: Number(data.tgsBytes || tgsBlob?.size || 0), paths: Number(data.paths || 0), profile: String(data.profile || 'Auto'), note: String(data.tgsError || prepared.sourceNote || '') }
   }, [])
 
-  const ctx: Ctx = { tg, go, download, downloading, setNotice, saveCreation, convert, creations, setCreations, theme, setTheme, openTemplate: t => { setTextPreset(t); go('text') } }
+  const ctx: Ctx = { tg, go, download, downloading, setNotice, saveCreation, convert, creations, setCreations, theme, setTheme, inside: insideTelegram, setCta, openTemplate: t => { setTextPreset(t); go('text') } }
 
   return (
     <main className="app-shell">
       <header className="app-header"><div className="header-title"><strong>StickerForge</strong></div></header>
-      <div className="views"><div className="view">
-        {screen === 'feed' && <FeedScreen ctx={ctx} />}
+      <div className="views"><div className={`view${cta ? ' has-cta' : ''}`}>
+        {screen === 'inventory' && <InventoryScreen ctx={ctx} />}
         {screen === 'create' && <CreateScreen ctx={ctx} />}
         {screen === 'profile' && <ProfileScreen ctx={ctx} />}
         {screen === 'templates' && <TemplatesScreen ctx={ctx} />}
@@ -218,11 +277,18 @@ export default function App() {
         {screen === 'image' && <ImageScreen ctx={ctx} />}
         {screen === 'video' && <VideoScreen ctx={ctx} />}
         {screen === 'tosvg' && <ToSvgScreen ctx={ctx} />}
-        {screen === 'studio' && <StudioScreen ctx={ctx} />}
         {notice && <p className="notice" role="status">{notice}</p>}
       </div></div>
+      {cta && (
+        <div className="action-bar">
+          <button className="cta-float" disabled={cta.disabled || cta.busy} onClick={cta.onClick}>
+            {cta.busy ? <LoaderCircle className="spin" size={19} /> : <Wand2 size={19} />} {cta.label}
+          </button>
+        </div>
+      )}
       <nav className="tab-bar" aria-label="Main">
-        {([['feed', Home, 'Feed'], ['create', Sparkles, 'Create'], ['profile', User, 'Profile']] as const).map(([value, Icon, label]) => (
+        <span className="dock-indicator" style={{ transform: `translateX(${['inventory', 'create', 'profile'].indexOf(tab) * 100}%)` }} />
+        {([['inventory', Package, 'Inventory'], ['create', Sparkles, 'Create'], ['profile', User, 'Profile']] as const).map(([value, Icon, label]) => (
           <button key={value} className={tab === value ? 'is-active' : ''} onClick={() => go(value)} aria-current={tab === value ? 'page' : undefined}>
             <Icon size={21} /><span>{label}</span>
           </button>
@@ -232,15 +298,24 @@ export default function App() {
   )
 }
 
-function SubPage({ title, sub, ctx, children, cta }: { title: string; sub?: string; ctx: Ctx; children: React.ReactNode; cta?: { label: string; onClick: () => void; disabled?: boolean; busy?: boolean } }) {
+function SubPage({ title, sub, ctx, children, cta }: { title: string; sub?: string; ctx: Ctx; children: React.ReactNode; cta?: CtaState }) {
+  const ctaRef = useRef(cta)
+  ctaRef.current = cta
+  useEffect(() => {
+    if (!ctaRef.current) return
+    ctx.setCta({ ...ctaRef.current, onClick: () => ctaRef.current?.onClick() })
+    return () => ctx.setCta(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cta?.label, cta?.disabled, cta?.busy])
   return (
     <section className="page">
       <div className="page-head">
-        <button className="back-btn" aria-label="Back" onClick={() => ctx.go('create')}><ChevronLeft size={22} /></button>
+        {!ctx.inside && (
+          <button className="back-btn" aria-label="Back" onClick={() => ctx.go('create')}><ChevronLeft size={22} /></button>
+        )}
         <div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>
       </div>
       {children}
-      {cta && <button className="cta-float" disabled={cta.disabled || cta.busy} onClick={cta.onClick}>{cta.busy ? <LoaderCircle className="spin" size={19} /> : <Wand2 size={19} />} {cta.label}</button>}
     </section>
   )
 }
@@ -292,11 +367,12 @@ function ResultCard({ result, base, ctx }: { result: ConvertResult; base: string
 }
 
 function TemplateCard({ template, onClick }: { template: Template; onClick: () => void }) {
+  const pal = PALETTES[template.palette]
   return (
     <button className="template-card" onClick={onClick}>
-      <span className={`template-preview style-${template.style} motion-${template.motion}`}
-        style={{ fontFamily: FONTS[template.font].stack, ['--tpl' as string]: COLOURS[template.colour].value }}>{template.text}</span>
-      <span className="template-meta">{template.style} · {MOTIONS.find(m => m.value === template.motion)?.label}</span>
+      <span className={`template-preview style-${template.style} motion-${template.motion} fx-${template.fx}`}
+        style={{ fontFamily: FONTS[template.font].stack, ['--tpl' as string]: pal.bg, ['--tpl-text' as string]: pal.text }}>{template.text}</span>
+      <span className="template-meta">{template.name} · {MOTIONS.find(m => m.value === template.motion)?.label}</span>
     </button>
   )
 }
@@ -316,7 +392,7 @@ function CreateScreen({ ctx }: { ctx: Ctx }) {
       </div>
       <h2 className="section-title">Animated text</h2>
       <div className="carousel">
-        {TEMPLATES.slice(0, 6).map(t => <TemplateCard key={t.id} template={t} onClick={() => ctx.openTemplate(t)} />)}
+        {TEMPLATES.slice(0, 8).map(t => <TemplateCard key={t.id} template={t} onClick={() => ctx.openTemplate(t)} />)}
         <button className="template-card all-card" onClick={() => ctx.go('templates')}>
           <LayoutGrid size={26} /><strong>All templates</strong><span className="template-meta">{TEMPLATES.length} styles</span>
         </button>
@@ -335,12 +411,6 @@ function CreateScreen({ ctx }: { ctx: Ctx }) {
           </button>
         ))}
       </div>
-      <h2 className="section-title">Studio</h2>
-      <button className="card row-card" onClick={() => ctx.go('studio')}>
-        <span className="row-icon tint-pink"><Clapperboard size={20} /></span>
-        <span className="row-text"><strong>Animation studio</strong><small>Draw frames, export WebM</small></span>
-        <ChevronLeft size={18} className="row-chevron" />
-      </button>
     </section>
   )
 }
@@ -355,64 +425,119 @@ function TemplatesScreen({ ctx }: { ctx: Ctx }) {
   )
 }
 
-function StyleControls({ style, setStyle, font, setFont, colour, setColour }: {
-  style: Template['style']; setStyle: (s: Template['style']) => void
-  font: number; setFont: (n: number) => void; colour: number; setColour: (n: number) => void
+function loadMyPalette(): string[] {
+  try { return JSON.parse(window.localStorage.getItem('sf-my-palette') || '[]') as string[] } catch { return [] }
+}
+
+function StyleControls({ style, setStyle, font, setFont, textColour, setTextColour, bgColour, setBgColour, fontSize, setFontSize }: {
+  style: TextStyle; setStyle: (s: TextStyle) => void
+  font: number; setFont: (n: number) => void
+  textColour: string; setTextColour: (c: string) => void
+  bgColour: string; setBgColour: (c: string) => void
+  fontSize: number; setFontSize: (n: number) => void
 }) {
+  const [myPalette, setMyPalette] = useState<string[]>(loadMyPalette)
+  const [hex, setHex] = useState(bgColour)
+  const saveMy = (list: string[]) => {
+    setMyPalette(list)
+    try { window.localStorage.setItem('sf-my-palette', JSON.stringify(list.slice(0, 24))) } catch { /* quota */ }
+  }
   return (
-    <>
-      <div className="card pad">
-        <p className="field-label">Style</p>
-        <Segmented columns={3} value={style} onChange={setStyle}
-          options={[{ value: 'ribbon', label: 'Ribbon' }, { value: 'bold', label: 'Bold' }, { value: 'pill', label: 'Pill' }]} />
-        <p className="field-label">Font</p>
-        <div className="chip-row">
-          {FONTS.map((f, i) => <button key={f.name} className={`chip${font === i ? ' is-active' : ''}`} style={{ fontFamily: f.stack }} onClick={() => setFont(i)}>{f.name}</button>)}
-        </div>
-        <p className="field-label">Colour</p>
-        <div className="swatch-row">
-          {COLOURS.map((c, i) => (
-            <button key={c.name} className={`swatch${colour === i ? ' is-active' : ''}`} aria-label={c.name} title={c.name}
-              style={{ background: c.value }} onClick={() => setColour(i)} />
-          ))}
-        </div>
+    <div className="card pad">
+      <p className="field-label">Style</p>
+      <Segmented columns={5} value={style} onChange={setStyle}
+        options={[
+          { value: 'ribbon', label: 'Ribbon' }, { value: 'bold', label: 'Bold' },
+          { value: 'pill', label: 'Pill' }, { value: 'outline', label: 'Outline' },
+          { value: 'shadow', label: 'Shadow' },
+        ]} />
+      <p className="field-label">Font</p>
+      <div className="chip-row">
+        {FONTS.map((f, i) => <button key={f.name} className={`chip${font === i ? ' is-active' : ''}`} style={{ fontFamily: f.stack }} onClick={() => setFont(i)}>{f.name}</button>)}
       </div>
-    </>
+      <SliderRow icon={<Type size={17} />} tint="blue" label="Font size" value={fontSize} display={`${fontSize}%`} min={50} max={160} onChange={setFontSize} />
+      <p className="field-label">Palette</p>
+      <div className="palette-row">
+        {PALETTES.map(pal => (
+          <button key={pal.name} className={`palette-chip${bgColour === pal.bg && textColour === pal.text ? ' is-active' : ''}`}
+            onClick={() => { setBgColour(pal.bg); setTextColour(pal.text); setHex(pal.bg) }}>
+            <span className="palette-dots"><i style={{ background: pal.bg }} /><i style={{ background: pal.text }} /></span>
+            {pal.name}
+          </button>
+        ))}
+      </div>
+      <p className="field-label">Custom colour</p>
+      <div className="custom-colour">
+        <label className="colour-field">
+          <span>Background</span>
+          <input type="color" value={bgColour} onChange={e => { setBgColour(e.target.value); setHex(e.target.value) }} aria-label="Background colour" />
+        </label>
+        <label className="colour-field">
+          <span>Text</span>
+          <input type="color" value={textColour} onChange={e => setTextColour(e.target.value)} aria-label="Text colour" />
+        </label>
+        <input className="hex-input" value={hex} aria-label="Background hex"
+          onChange={e => { setHex(e.target.value); if (/^#[0-9a-f]{6}$/i.test(e.target.value)) setBgColour(e.target.value) }} />
+        <button className="chip" onClick={() => { if (!myPalette.includes(bgColour)) saveMy([bgColour, ...myPalette]) }}>
+          <Plus size={15} /> Save colour
+        </button>
+      </div>
+      {myPalette.length > 0 && (
+        <>
+          <p className="field-label">My palette</p>
+          <div className="swatch-row">
+            {myPalette.map(c => (
+              <button key={c} className={`swatch${bgColour === c ? ' is-active' : ''}`} style={{ background: c }}
+                aria-label={`Use ${c}`} title={`${c} — long-press to remove`}
+                onClick={() => { setBgColour(c); setHex(c) }}
+                onContextMenu={e => { e.preventDefault(); saveMy(myPalette.filter(x => x !== c)) }} />
+            ))}
+          </div>
+          <p className="hint">Tap to apply as background. Long-press a colour to remove it.</p>
+        </>
+      )}
+    </div>
   )
 }
 
 function TextScreen({ ctx, preset }: { ctx: Ctx; preset: Template }) {
   const [text, setText] = useState(preset.text)
-  const [style, setStyle] = useState<Template['style']>(preset.style)
+  const [style, setStyle] = useState<TextStyle>(preset.style)
   const [font, setFont] = useState(preset.font)
-  const [colour, setColour] = useState(preset.colour)
+  const [textColour, setTextColour] = useState(PALETTES[preset.palette].text)
+  const [bgColour, setBgColour] = useState(PALETTES[preset.palette].bg)
+  const [fontSize, setFontSize] = useState(100)
   const [motion, setMotion] = useState<Motion>(preset.motion)
   const [target, setTarget] = useState<ArtworkTarget>('sticker')
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<ConvertResult | null>(null)
+  const shown = text || 'Sticker'
+  const previewPx = Math.round(44 * (fontSize / 100) * Math.min(1, 9 / Math.max(4, shown.length)))
   const make = async () => {
     setBusy(true); setResult(null)
     try {
-      const file = await renderTextPng(text || 'Sticker', style, font, COLOURS[colour].value)
+      const file = await renderTextPng(shown, style, font, textColour, bgColour, fontSize / 100)
       const made = await ctx.convert(file, { motion, target })
       setResult(made)
-      await ctx.saveCreation(text || 'Text sticker', 'Text', made.tgsBlob, 'text-sticker.tgs', made.pngBlob)
+      await ctx.saveCreation(shown, 'Text', made.tgsBlob, 'text-sticker.tgs', made.pngBlob)
       haptic(ctx.tg, 'success')
     } catch (e) { ctx.setNotice(e instanceof Error ? e.message : 'Could not make it.') }
     finally { setBusy(false) }
   }
   return (
-    <SubPage title="Animated text" sub="Type it, style it, send it." ctx={ctx}
+    <SubPage title="Animated text" sub={`${preset.name} template — type it, style it, send it.`} ctx={ctx}
       cta={{ label: busy ? 'Making…' : 'Make sticker', onClick: () => void make(), busy }}>
       <div className="card pad">
         <div className="text-preview checker">
-          <span className={`template-preview big style-${style} motion-${motion}`}
-            style={{ fontFamily: FONTS[font].stack, ['--tpl' as string]: COLOURS[colour].value }}>{text || 'Sticker'}</span>
+          <span className={`template-preview big style-${style} motion-${motion} fx-${preset.fx}`}
+            style={{ fontFamily: FONTS[font].stack, fontSize: previewPx, ['--tpl' as string]: bgColour, ['--tpl-text' as string]: textColour }}>{shown}</span>
         </div>
         <input className="text-input" value={text} maxLength={40} placeholder="Your text"
           onChange={e => setText(e.target.value)} aria-label="Sticker text" />
       </div>
-      <StyleControls style={style} setStyle={setStyle} font={font} setFont={setFont} colour={colour} setColour={setColour} />
+      <StyleControls style={style} setStyle={setStyle} font={font} setFont={setFont}
+        textColour={textColour} setTextColour={setTextColour} bgColour={bgColour} setBgColour={setBgColour}
+        fontSize={fontSize} setFontSize={setFontSize} />
       <div className="card pad">
         <p className="field-label">Motion</p>
         <Segmented columns={3} value={motion} onChange={setMotion} options={MOTIONS} />
@@ -427,9 +552,11 @@ function TextScreen({ ctx, preset }: { ctx: Ctx; preset: Template }) {
 
 function StripScreen({ ctx }: { ctx: Ctx }) {
   const [title, setTitle] = useState('HELLO')
-  const [style, setStyle] = useState<Template['style']>('pill')
+  const [style, setStyle] = useState<TextStyle>('pill')
   const [font, setFont] = useState(0)
-  const [colour, setColour] = useState(1)
+  const [textColour, setTextColour] = useState(PALETTES[2].text)
+  const [bgColour, setBgColour] = useState(PALETTES[2].bg)
+  const [fontSize, setFontSize] = useState(100)
   const [motion, setMotion] = useState<Motion>('pop')
   const [busy, setBusy] = useState(false)
   const [results, setResults] = useState<Array<{ letter: string; result: ConvertResult }>>([])
@@ -440,7 +567,7 @@ function StripScreen({ ctx }: { ctx: Ctx }) {
     try {
       const made: Array<{ letter: string; result: ConvertResult }> = []
       for (const letter of letters) {
-        const file = await renderTextPng(letter, style, font, COLOURS[colour].value)
+        const file = await renderTextPng(letter, style, font, textColour, bgColour, fontSize / 100)
         made.push({ letter, result: await ctx.convert(file, { motion, target: 'emoji' }) })
         setResults([...made])
       }
@@ -458,11 +585,13 @@ function StripScreen({ ctx }: { ctx: Ctx }) {
         <div className="strip-preview">
           {letters.map((l, i) => (
             <span key={i} className={`strip-tile style-${style}`}
-              style={{ fontFamily: FONTS[font].stack, ['--tpl' as string]: COLOURS[colour].value }}>{l}</span>
+              style={{ fontFamily: FONTS[font].stack, fontSize: Math.round(24 * fontSize / 100), ['--tpl' as string]: bgColour, ['--tpl-text' as string]: textColour }}>{l}</span>
           ))}
         </div>
       </div>
-      <StyleControls style={style} setStyle={setStyle} font={font} setFont={setFont} colour={colour} setColour={setColour} />
+      <StyleControls style={style} setStyle={setStyle} font={font} setFont={setFont}
+        textColour={textColour} setTextColour={setTextColour} bgColour={bgColour} setBgColour={setBgColour}
+        fontSize={fontSize} setFontSize={setFontSize} />
       <div className="card pad">
         <p className="field-label">Motion</p>
         <Segmented columns={3} value={motion} onChange={setMotion} options={MOTIONS} />
@@ -478,24 +607,46 @@ function StripScreen({ ctx }: { ctx: Ctx }) {
   )
 }
 
-function FeedScreen({ ctx }: { ctx: Ctx }) {
+function InventoryScreen({ ctx }: { ctx: Ctx }) {
+  const [filter, setFilter] = useState('All')
+  const kinds = ['All', 'Stickers', 'Emoji', 'SVG', 'Video']
+  const match = (c: Creation) =>
+    filter === 'All' ? true
+    : filter === 'Stickers' ? /sticker|text/i.test(c.kind)
+    : filter === 'Emoji' ? /emoji|strip/i.test(c.kind)
+    : filter === 'SVG' ? /svg/i.test(c.kind)
+    : /video/i.test(c.kind)
+  const items = ctx.creations.filter(match)
+  const downloadCreation = async (c: Creation) => {
+    if (!c.dataUrl) { ctx.setNotice('This creation was too large to keep locally; remake it to download again.'); return }
+    const blob = await (await fetch(c.dataUrl)).blob()
+    const type = c.filename?.endsWith('.webm') ? 'video/webm' : c.filename?.endsWith('.svg') ? 'image/svg+xml' : 'application/x-tgsticker'
+    await ctx.download(blob, c.filename || 'sticker.tgs', type)
+  }
   return (
     <section className="page">
-      <h1>Feed</h1>
-      <p className="page-sub">Everything you make lands here.</p>
-      {!ctx.creations.length ? (
+      <h1>Inventory</h1>
+      <p className="page-sub">Your stickers, emoji and exports, kept on this device.</p>
+      <div className="chip-row filter-row">
+        {kinds.map(k => <button key={k} className={`chip${filter === k ? ' is-active' : ''}`} onClick={() => setFilter(k)}>{k}</button>)}
+      </div>
+      {!items.length ? (
         <div className="card empty">
-          <Sparkles size={34} />
-          <strong>Nothing here yet</strong>
-          <p>Make a sticker or emoji and it will show up in your feed.</p>
+          <Package size={34} />
+          <strong>{ctx.creations.length ? 'Nothing in this filter' : 'Inventory is empty'}</strong>
+          <p>Make a sticker or emoji and it will be stored here.</p>
           <button className="cta-inline" onClick={() => ctx.go('create')}>Start creating</button>
         </div>
       ) : (
         <div className="feed-grid">
-          {ctx.creations.map(c => (
+          {items.map(c => (
             <div key={c.id} className="card feed-card">
               <div className="feed-thumb checker">{c.thumb ? <img src={c.thumb} alt="" /> : <Sparkles size={26} />}</div>
               <strong>{c.title}</strong><small>{c.kind} · {new Date(c.created).toLocaleDateString()}</small>
+              <div className="feed-actions">
+                <button className="icon-btn" aria-label="Download" onClick={() => void downloadCreation(c)}><ArrowDownToLine size={17} /></button>
+                <button className="icon-btn danger" aria-label="Delete" onClick={() => ctx.setCreations(prev => prev.filter(x => x.id !== c.id))}><Trash2 size={17} /></button>
+              </div>
             </div>
           ))}
         </div>
@@ -507,6 +658,9 @@ function FeedScreen({ ctx }: { ctx: Ctx }) {
 function ProfileScreen({ ctx }: { ctx: Ctx }) {
   const user = ctx.tg?.initDataUnsafe?.user
   const name = user ? [user.first_name, user.last_name].filter(Boolean).join(' ') : 'Guest'
+  const [photoOk, setPhotoOk] = useState(true)
+  const downloads = Number(window.localStorage.getItem('sf-downloads') || 0)
+  const packs = ctx.creations.filter(c => /strip|pack/i.test(c.kind)).length
   const downloadCreation = async (c: Creation) => {
     if (!c.dataUrl) { ctx.setNotice('This creation was too large to keep locally; remake it to download again.'); return }
     const blob = await (await fetch(c.dataUrl)).blob()
@@ -516,9 +670,19 @@ function ProfileScreen({ ctx }: { ctx: Ctx }) {
   return (
     <section className="page">
       <h1>Profile</h1>
-      <div className="card row-card static">
-        <span className="avatar">{name.slice(0, 1).toUpperCase()}</span>
-        <span className="row-text"><strong>{name}</strong><small>{user?.username ? `@${user.username}` : 'Open inside Telegram for your account'}</small></span>
+      <div className="card profile-card">
+        {user?.photo_url && photoOk
+          ? <img className="avatar avatar-img" src={user.photo_url} alt="" referrerPolicy="no-referrer" onError={() => setPhotoOk(false)} />
+          : <span className="avatar">{name.slice(0, 1).toUpperCase()}</span>}
+        <span className="row-text">
+          <strong className="profile-name">{name}{user?.is_premium && <BadgeCheck size={17} className="premium-badge" />}</strong>
+          <small>{user?.username ? `@${user.username}` : 'Open inside Telegram for your account'}</small>
+        </span>
+      </div>
+      <div className="stats-row">
+        <div className="card stat"><strong>{ctx.creations.length}</strong><small>Creations</small></div>
+        <div className="card stat"><strong>{packs}</strong><small>Packs</small></div>
+        <div className="card stat"><strong>{downloads}</strong><small>Downloads</small></div>
       </div>
       <h2 className="section-title">Packs & creations</h2>
       {!ctx.creations.length ? <div className="card pad"><p className="hint">No creations yet. They will be saved here with downloads.</p></div> : (
@@ -545,7 +709,7 @@ function ProfileScreen({ ctx }: { ctx: Ctx }) {
         <p>Open @Stickers → /newanimated for TGS stickers or /newemojipack for custom emoji → upload the downloaded .tgs → choose an emoji → /publish. Static WebP/PNG packs use /newpack.</p>
         <p><strong>Telegram limits</strong></p>
         <p>TGS: 512×512 canvas, 60 FPS, up to 3s loop, max 64 KB. Static sticker: one side 512px. Static emoji: 100×100.</p>
-        <p className="sheet-debug">v4.0.0 · inner {window.innerHeight} · viewport {ctx.tg?.viewportHeight ?? '-'} / stable {ctx.tg?.viewportStableHeight ?? '-'} · safe bottom {ctx.tg?.safeAreaInset?.bottom ?? '-'} · content bottom {ctx.tg?.contentSafeAreaInset?.bottom ?? '-'} · fullscreen {String(ctx.tg?.isFullscreen ?? '-')}</p>
+        <p className="sheet-debug">v4.1.0 · inner {window.innerHeight} · viewport {ctx.tg?.viewportHeight ?? '-'} / stable {ctx.tg?.viewportStableHeight ?? '-'} · safe bottom {ctx.tg?.safeAreaInset?.bottom ?? '-'} · content bottom {ctx.tg?.contentSafeAreaInset?.bottom ?? '-'} · fullscreen {String(ctx.tg?.isFullscreen ?? '-')}</p>
       </div>
     </section>
   )
@@ -814,135 +978,6 @@ function ToSvgScreen({ ctx }: { ctx: Ctx }) {
           <div className="card pad"><div className="svg-preview checker" dangerouslySetInnerHTML={{ __html: result.svg }} /></div>
           <ResultCard result={result} base={fileBaseName(file)} ctx={ctx} />
         </>
-      )}
-    </SubPage>
-  )
-}
-
-function StudioScreen({ ctx }: { ctx: Ctx }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const drawing = useRef(false)
-  const last = useRef<{ x: number; y: number } | null>(null)
-  const [frames, setFrames] = useState<string[]>([])
-  const [colour, setColour] = useState('#2f7bff')
-  const [brush, setBrush] = useState(10)
-  const [eraser, setEraser] = useState(false)
-  const [onion, setOnion] = useState(true)
-  const [fps, setFps] = useState(8)
-  const [playing, setPlaying] = useState(false)
-  const [playIdx, setPlayIdx] = useState(0)
-  const [busy, setBusy] = useState(false)
-  const history = useRef<string[]>([])
-  const size = 512
-  const snapshot = () => canvasRef.current?.toDataURL('image/png') || ''
-  const restore = (dataUrl: string) => {
-    const canvas = canvasRef.current; if (!canvas) return
-    const c = canvas.getContext('2d')!; c.clearRect(0, 0, size, size)
-    if (!dataUrl) return
-    const img = new Image(); img.onload = () => c.drawImage(img, 0, 0); img.src = dataUrl
-  }
-  useEffect(() => {
-    if (!playing || !frames.length) return
-    const id = window.setInterval(() => setPlayIdx(i => (i + 1) % frames.length), 1000 / fps)
-    return () => window.clearInterval(id)
-  }, [playing, frames, fps])
-  const pos = (e: React.PointerEvent) => {
-    const rect = canvasRef.current!.getBoundingClientRect()
-    return { x: (e.clientX - rect.left) * size / rect.width, y: (e.clientY - rect.top) * size / rect.height }
-  }
-  const exportWebm = async () => {
-    if (!frames.length) return
-    if (typeof MediaRecorder === 'undefined') { ctx.setNotice('WebM export is not supported in this browser/WebView.'); return }
-    setBusy(true)
-    try {
-      const canvas = document.createElement('canvas'); canvas.width = size; canvas.height = size
-      const c = canvas.getContext('2d')!
-      const stream = (canvas as HTMLCanvasElement & { captureStream: (fps: number) => MediaStream }).captureStream(fps)
-      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm'
-      const recorder = new MediaRecorder(stream, { mimeType: mime })
-      const chunks: Blob[] = []
-      recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data) }
-      const done = new Promise<Blob>(res => { recorder.onstop = () => res(new Blob(chunks, { type: 'video/webm' })) })
-      recorder.start()
-      const loops = Math.max(1, Math.round(3 * fps / frames.length))
-      for (let loop = 0; loop < loops; loop++) {
-        for (const frame of frames) {
-          await new Promise<void>(res => {
-            const img = new Image()
-            img.onload = () => { c.clearRect(0, 0, size, size); c.drawImage(img, 0, 0); res() }
-            img.src = frame
-          })
-          await new Promise(r => setTimeout(r, 1000 / fps))
-        }
-      }
-      recorder.stop()
-      const blob = await done
-      await ctx.saveCreation('Studio animation', 'Animation studio', blob, 'animation.webm', null)
-      await ctx.download(blob, 'animation.webm', 'video/webm')
-    } catch (e) { ctx.setNotice(e instanceof Error ? e.message : 'Export failed.') }
-    finally { setBusy(false) }
-  }
-  return (
-    <SubPage title="Animation studio" sub="Draw frames, play them back, export WebM." ctx={ctx}
-      cta={{ label: busy ? 'Exporting…' : 'Export WebM', onClick: () => void exportWebm(), busy, disabled: !frames.length }}>
-      <div className="card pad">
-        <div className="studio-stage checker">
-          {onion && frames.length > 0 && !playing && <img className="onion" src={frames[frames.length - 1]} alt="" />}
-          {playing && frames.length > 0
-            ? <img className="studio-play" src={frames[playIdx % frames.length]} alt="" />
-            : <canvas ref={canvasRef} width={size} height={size} className="studio-canvas"
-                onPointerDown={e => { history.current.push(snapshot()); drawing.current = true; last.current = pos(e); (e.target as HTMLElement).setPointerCapture(e.pointerId) }}
-                onPointerMove={e => {
-                  if (!drawing.current || !last.current) return
-                  const c = canvasRef.current!.getContext('2d')!
-                  const p = pos(e)
-                  c.strokeStyle = colour; c.lineWidth = brush; c.lineCap = 'round'; c.lineJoin = 'round'
-                  c.globalCompositeOperation = eraser ? 'destination-out' : 'source-over'
-                  c.beginPath(); c.moveTo(last.current.x, last.current.y); c.lineTo(p.x, p.y); c.stroke()
-                  last.current = p
-                }}
-                onPointerUp={() => { drawing.current = false; last.current = null }} />}
-        </div>
-        <div className="swatch-row">
-          {['#2f7bff', '#ff5c9e', '#f5a623', '#2fbf71', '#8b5cf6', '#111111', '#ffffff'].map(c => (
-            <button key={c} className={`swatch${colour === c && !eraser ? ' is-active' : ''}`} style={{ background: c }} aria-label={c}
-              onClick={() => { setColour(c); setEraser(false) }} />
-          ))}
-          <button className={`chip${eraser ? ' is-active' : ''}`} onClick={() => setEraser(!eraser)}><Eraser size={15} /> Eraser</button>
-        </div>
-        <SliderRow icon={<Paintbrush size={17} />} tint="pink" label="Brush size" value={brush} display={`${brush}px`} min={2} max={48} onChange={setBrush} />
-        <div className="tool-row">
-          <button className="chip" onClick={() => { const prev = history.current.pop(); if (prev !== undefined) restore(prev) }}><Undo2 size={15} /> Undo</button>
-          <button className="chip" onClick={() => { history.current.push(snapshot()); restore('') }}>Clear</button>
-          <button className="chip" onClick={() => { setFrames(f => [...f, snapshot()]); restore('') }}><Plus size={15} /> Add frame</button>
-          <button className="chip" disabled={!frames.length} onClick={() => setPlaying(!playing)}><Play size={15} /> {playing ? 'Stop' : 'Play'}</button>
-        </div>
-        <label className="switch-row"><span>Onion skin</span>
-          <button role="switch" aria-checked={onion} className={`switch${onion ? ' is-on' : ''}`} onClick={() => setOnion(!onion)}><span /></button>
-        </label>
-        <SliderRow icon={<Play size={17} />} tint="violet" label="FPS" value={fps} display={String(fps)} min={2} max={24} onChange={setFps} />
-      </div>
-      {frames.length > 0 && (
-        <div className="card pad">
-          <p className="field-label">Frames ({frames.length})</p>
-          <div className="frames-row">
-            {frames.map((f, i) => (
-              <span key={i} className="frame-thumb checker">
-                <img src={f} alt={`Frame ${i + 1}`} onClick={() => restore(f)} />
-                <span className="frame-actions">
-                  <button aria-label="Duplicate frame" onClick={() => setFrames(prev => [...prev.slice(0, i + 1), f, ...prev.slice(i + 1)])}><Plus size={13} /></button>
-                  <button aria-label="Delete frame" onClick={() => setFrames(prev => prev.filter((_, j) => j !== i))}><Trash2 size={13} /></button>
-                </span>
-              </span>
-            ))}
-          </div>
-          <button className="cta-inline" onClick={() => {
-            frames.forEach((f, i) => {
-              const a = document.createElement('a'); a.href = f; a.download = `frame-${i + 1}.png`
-              document.body.appendChild(a); a.click(); a.remove()
-            })
-          }}>Download frames PNG</button>
-        </div>
       )}
     </SubPage>
   )
