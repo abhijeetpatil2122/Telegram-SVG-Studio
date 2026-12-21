@@ -211,9 +211,39 @@ function requestAction(req: VercelRequest): string | undefined {
   return query ? new URLSearchParams(query).get('action') ?? undefined : undefined
 }
 
+/* One-time self-setup: POST /api/bot?action=setup points the webhook and
+   menu button at this deployment using the env token. Idempotent; it can
+   only ever set this app's own URL, so no extra auth is needed. */
+async function handleSetup(req: VercelRequest, res: VercelResponse) {
+  res.setHeader('Cache-Control', 'no-store')
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST to run bot setup.' })
+  const token = process.env.TELEGRAM_BOT_TOKEN
+  if (!token) return res.status(503).json({ ok: false, configured: false, error: 'TELEGRAM_BOT_TOKEN is not set.' })
+  const url = miniAppUrl()
+  try {
+    const me = await callTelegramBotApi<{ id: number; username?: string }>(token, 'getMe', {})
+    const webhook = await callTelegramBotApi(token, 'setWebhook', {
+      url: `${url}/api/bot`,
+      secret_token: process.env.TELEGRAM_WEBHOOK_SECRET || undefined,
+      allowed_updates: JSON.stringify(['message', 'callback_query']),
+      drop_pending_updates: true,
+    })
+    const menuButton = await callTelegramBotApi(token, 'setChatMenuButton', {
+      menu_button: JSON.stringify({ type: 'web_app', text: 'Open StickerForge', web_app: { url } }),
+    })
+    const commands = await callTelegramBotApi(token, 'setMyCommands', {
+      commands: JSON.stringify([{ command: 'start', description: 'Open StickerForge' }]),
+    })
+    return res.status(200).json({ ok: true, configured: true, botUsername: me.username, miniAppUrl: url, webhook, menuButton, commands })
+  } catch (error) {
+    return res.status(502).json({ ok: false, configured: true, error: error instanceof Error ? error.message : 'Bot setup failed.' })
+  }
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Send-to-chat keeps its own handler (and its 405 message for non-POST);
   // GET stays the bot status route even with ?action=send.
   if (requestAction(req) === 'send' && req.method !== 'GET') return handleSend(req, res)
+  if (requestAction(req) === 'setup') return handleSetup(req, res)
   return handleWebhook(req, res)
 }
