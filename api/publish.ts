@@ -64,7 +64,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST to publish a sticker pack.' })
 
-  const botToken = process.env.TELEGRAM_BOT_TOKEN
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim()
   if (!botToken) {
     return res.status(503).json({
       error: 'Pack publishing is not configured yet. Add TELEGRAM_BOT_TOKEN to the Vercel project environment variables.',

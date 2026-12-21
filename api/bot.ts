@@ -125,7 +125,7 @@ export function parseSendRequest(body: unknown): SendRequest {
 async function handleSend(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST to send a sticker to chat.' })
-  const botToken = process.env.TELEGRAM_BOT_TOKEN
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim()
   if (!botToken) {
     return res.status(503).json({ error: 'Send to chat is not connected yet — the bot token still needs to be added in Vercel.' })
   }
@@ -174,7 +174,7 @@ async function handleSend(req: VercelRequest, res: VercelResponse) {
    See README "Bot (@TgsForgeBot)". */
 async function handleWebhook(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
-  const configured = Boolean(process.env.TELEGRAM_BOT_TOKEN)
+  const configured = Boolean(process.env.TELEGRAM_BOT_TOKEN?.trim())
   if (req.method === 'GET') {
     return res.status(200).json({
       ok: true, app: 'StickerForge bot', configured,
@@ -191,7 +191,7 @@ async function handleWebhook(req: VercelRequest, res: VercelResponse) {
   try {
     const reply = buildStartReply(req.body, miniAppUrl())
     if (reply) {
-      await callTelegramBotApi(process.env.TELEGRAM_BOT_TOKEN as string, 'sendMessage', {
+      await callTelegramBotApi((process.env.TELEGRAM_BOT_TOKEN as string).trim(), 'sendMessage', {
         chat_id: reply.chat_id,
         text: reply.text,
         reply_markup: reply.reply_markup,
@@ -217,8 +217,11 @@ function requestAction(req: VercelRequest): string | undefined {
 async function handleSetup(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST to run bot setup.' })
-  const token = process.env.TELEGRAM_BOT_TOKEN
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim()
   if (!token) return res.status(503).json({ ok: false, configured: false, error: 'TELEGRAM_BOT_TOKEN is not set.' })
+  if (!/^\d{5,}:[A-Za-z0-9_-]{20,}$/.test(token)) {
+    return res.status(503).json({ ok: false, configured: true, tokenFormatValid: false, error: 'TELEGRAM_BOT_TOKEN does not look like a BotFather token (expected 123456:ABC...). Re-copy it in Vercel env.' })
+  }
   const url = miniAppUrl()
   try {
     const me = await callTelegramBotApi<{ id: number; username?: string }>(token, 'getMe', {})

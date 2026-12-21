@@ -5,7 +5,7 @@ import { DEFAULT_BOT_USERNAME, miniAppUrl } from './bot.js'
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
   if (req.method !== 'GET') return res.status(405).json({ error: 'Use GET to read app configuration.' })
-  const botToken = process.env.TELEGRAM_BOT_TOKEN
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim()
   let botUsername: string = process.env.TELEGRAM_BOT_USERNAME || DEFAULT_BOT_USERNAME
   if (botToken && !process.env.TELEGRAM_BOT_USERNAME) {
     try {
