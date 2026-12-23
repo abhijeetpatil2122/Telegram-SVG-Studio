@@ -31,6 +31,7 @@ export const SLOT_FONTS = [
   { name: 'Anton', family: 'Anton', id: 'anton', stack: '"Anton", Impact, sans-serif' },
   { name: 'Comic', family: 'Comic Neue', id: 'comic-neue', stack: '"Comic Neue", cursive' },
   { name: 'Russo', family: 'Russo One', id: 'russo-one', stack: '"Russo One", system-ui, sans-serif' },
+  { name: 'Lobster', family: 'Lobster', id: 'lobster', stack: '"Lobster", cursive' },
   { name: 'Caveat', family: 'Caveat', id: 'caveat', stack: '"Caveat", cursive' },
   { name: 'Grotesk', family: 'Space Grotesk', id: 'space-grotesk', stack: '"Space Grotesk", system-ui, sans-serif' },
   { name: 'Stencil', family: 'Saira Stencil One', id: 'saira-stencil-one', stack: '"Saira Stencil One", Impact, sans-serif' },
@@ -103,10 +104,14 @@ function commandsToShapes(commands: PathCommand[]): ShapePath[] {
 
 function boundsOf(shapes: ShapePath[]) {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
-  for (const s of shapes) for (const [x, y] of s.v) {
-    minX = Math.min(minX, x); minY = Math.min(minY, y)
-    maxX = Math.max(maxX, x); maxY = Math.max(maxY, y)
-  }
+  // Include bezier control points so curved glyphs/logos never overflow
+  // the slot (vertex-only bounds let script fonts spill outside).
+  for (const s of shapes) s.v.forEach(([x, y], idx) => {
+    for (const [px, py] of [[x, y], [x + s.i[idx][0], y + s.i[idx][1]], [x + s.o[idx][0], y + s.o[idx][1]]]) {
+      minX = Math.min(minX, px); minY = Math.min(minY, py)
+      maxX = Math.max(maxX, px); maxY = Math.max(maxY, py)
+    }
+  })
   return { minX, minY, maxX, maxY }
 }
 

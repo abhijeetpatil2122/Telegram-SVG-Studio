@@ -25,7 +25,7 @@ describe('v5.2 preset TGS templates', () => {
         paths: [roundedRect(preset.slot.cx, preset.slot.cy, preset.slot.w * 0.7, 60, 30)],
         fill: '#123abc',
       }]
-      const doc = buildPreset(preset, slot, { accent: preset.defaultAccent, mode: 'normal', speed: 100 })
+      const doc = buildPreset(preset, slot, { accent: preset.defaultAccent })
       if (preset.category === 'telegram-duck') {
         // Real duck templates use precomp assets, which our strict
         // validator rejects; check Telegram headline specs instead.
@@ -51,20 +51,21 @@ describe('v5.2 preset TGS templates', () => {
   it('placeholder previews are valid for every preset', () => {
     for (const preset of PRESETS) {
       const doc = buildPreset(preset, placeholderSlot(preset, preset.defaultColour),
-        { accent: preset.defaultAccent, mode: 'bounce', speed: 100 })
+        { accent: preset.defaultAccent })
       if (preset.category !== 'telegram-duck') expect(() => validateTelegramTgs(doc)).not.toThrow()
     }
   })
 
-  it('speed scales duration within Telegram limits and modes stay valid', () => {
-    const preset = PRESETS[0]
-    const slot = placeholderSlot(preset, '#ffffff')
-    const fast = buildPreset(preset, slot, { accent: preset.defaultAccent, mode: 'push', speed: 200 })
-    const slow = buildPreset(preset, slot, { accent: preset.defaultAccent, mode: 'bounce', speed: 67 })
-    expect(Number(fast.op)).toBe(60)
-    expect(Number(slow.op)).toBeLessThanOrEqual(180)
-    expect(Number(slow.op)).toBeGreaterThan(120)
-    expect(() => validateTelegramTgs(fast)).not.toThrow()
-    expect(() => validateTelegramTgs(slow)).not.toThrow()
+  it('angry duck push mode stays valid and duck limits are set', () => {
+    const angry = PRESETS.find(p => p.id === 'angry-duck')!
+    const tag = PRESETS.find(p => p.id === 'duck-tag')!
+    expect(angry.pushOption).toBe(true)
+    expect(angry.maxCharsPerLine).toBe(30)
+    expect(tag.maxCharsPerLine).toBe(15)
+    expect(tag.maxLines).toBe(3)
+    const pushed = buildPreset(angry, placeholderSlot(angry, '#8d52c1'),
+      { accent: angry.defaultAccent, mode: 'push' })
+    expect(Number(pushed.op) - Number(pushed.ip)).toBeLessThanOrEqual(180)
+    expect(JSON.stringify(pushed)).toContain('"t":147')
   })
 })
