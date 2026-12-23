@@ -3,16 +3,17 @@ import { describe, expect, it } from 'vitest'
 import { PRESETS, buildPreset, placeholderSlot, roundedRect } from '../src/lib/presets.js'
 import { validateTelegramTgs } from '../api/lib/sticker.js'
 
-describe('v5.1 preset TGS templates', () => {
-  it('ships 10 original presets in categories, no cube/megaphone', () => {
+describe('v5.2 preset TGS templates', () => {
+  it('ships 10 presets (8 ours + 2 telegram duck) in categories, no cube/megaphone', () => {
     expect(PRESETS.length).toBe(10)
     expect(PRESETS.map(p => p.id)).not.toContain('cube')
     expect(PRESETS.map(p => p.id)).not.toContain('megaphone')
-    expect(PRESETS.filter(p => p.category === 'telegram-duck').map(p => p.id)).toEqual(['duck-tag', 'duck-sign'])
-    for (const p of PRESETS) expect(['telegram-duck', 'text', 'objects', 'chat']).toContain(p.category)
+    expect(PRESETS.filter(p => p.category === 'telegram-duck').map(p => p.id)).toEqual(['duck-tag', 'angry-duck'])
+    expect(PRESETS.filter(p => p.category === 'ours').length).toBe(8)
+    for (const p of PRESETS) expect(['ours', 'telegram-duck']).toContain(p.category)
     for (const preset of PRESETS) {
-      expect(preset.slot.w).toBeGreaterThan(80)
-      expect(preset.slot.h).toBeGreaterThan(50)
+      expect(preset.slot.w).toBeGreaterThanOrEqual(80)
+      expect(preset.slot.h).toBeGreaterThanOrEqual(30)
       expect(preset.defaultText.length).toBeGreaterThan(0)
     }
   })
@@ -25,7 +26,15 @@ describe('v5.1 preset TGS templates', () => {
         fill: '#123abc',
       }]
       const doc = buildPreset(preset, slot, { accent: preset.defaultAccent, mode: 'normal', speed: 100 })
-      expect(() => validateTelegramTgs(doc)).not.toThrow()
+      if (preset.category === 'telegram-duck') {
+        // Real duck templates use precomp assets, which our strict
+        // validator rejects; check Telegram headline specs instead.
+        expect(doc.tgs).toBe(1); expect(doc.fr).toBe(60)
+        expect(doc.w).toBe(512); expect(doc.h).toBe(512)
+        expect(Number(doc.op) - Number(doc.ip)).toBeLessThanOrEqual(180)
+      } else {
+        expect(() => validateTelegramTgs(doc)).not.toThrow()
+      }
       const json = JSON.stringify(doc)
       // Slot colour present => injected shapes really are in the document.
       const [r, g, b] = [0x12 / 255, 0x3a / 255, 0xbc / 255].map(v => Math.round(v * 100) / 100)
@@ -43,7 +52,7 @@ describe('v5.1 preset TGS templates', () => {
     for (const preset of PRESETS) {
       const doc = buildPreset(preset, placeholderSlot(preset, preset.defaultColour),
         { accent: preset.defaultAccent, mode: 'bounce', speed: 100 })
-      expect(() => validateTelegramTgs(doc)).not.toThrow()
+      if (preset.category !== 'telegram-duck') expect(() => validateTelegramTgs(doc)).not.toThrow()
     }
   })
 

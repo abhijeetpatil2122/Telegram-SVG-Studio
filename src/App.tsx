@@ -57,10 +57,17 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 async function thumbFromBlob(blob: Blob): Promise<string | undefined> {
   try {
     const url = URL.createObjectURL(blob); const img = new Image(); img.src = url; await img.decode()
-    const c = document.createElement('canvas'); c.width = 160; c.height = 160
-    const scale = Math.min(160 / img.naturalWidth, 160 / img.naturalHeight)
-    c.getContext('2d')!.drawImage(img, (160 - img.naturalWidth * scale) / 2, (160 - img.naturalHeight * scale) / 2, img.naturalWidth * scale, img.naturalHeight * scale)
-    URL.revokeObjectURL(url); return c.toDataURL('image/png')
+    // Real-quality 512px thumbnail (WebP keeps localStorage small); the
+    // inventory grid is ~170px wide, so this stays crisp on retina.
+    const SIZE = 512
+    const c = document.createElement('canvas'); c.width = SIZE; c.height = SIZE
+    const scale = Math.min(SIZE / img.naturalWidth, SIZE / img.naturalHeight)
+    const g = c.getContext('2d')!
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'
+    g.drawImage(img, (SIZE - img.naturalWidth * scale) / 2, (SIZE - img.naturalHeight * scale) / 2, img.naturalWidth * scale, img.naturalHeight * scale)
+    URL.revokeObjectURL(url)
+    const webp = c.toDataURL('image/webp', 0.92)
+    return webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/png')
   } catch { return undefined }
 }
 
@@ -84,9 +91,36 @@ type Ctx = {
 }
 type CtaState = { label: string; onClick: () => void; disabled?: boolean; busy?: boolean }
 
+/* Browser dev bypass: ?dev=<key> checked against a SHA-256 hash (the key
+   itself is not in the code). Sets a session flag so reloads keep access.
+   Everyone else outside Telegram stays on the gate screen. */
+const DEV_KEY_HASH = '0e2129614134a7c23f12f22d488445ed8dbcb1e1dfb21a315c3bb15b0a42fdee'
+function useDevBypass(): boolean {
+  const [dev, setDev] = useState(() => {
+    try { return window.sessionStorage.getItem('sf-dev') === '1' } catch { return false }
+  })
+  useEffect(() => {
+    if (dev) return
+    const key = new URLSearchParams(window.location.search).get('dev')
+    if (!key || !window.crypto?.subtle) return
+    let alive = true
+    window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)).then(buf => {
+      const hex = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('')
+      if (alive && hex === DEV_KEY_HASH) {
+        try { window.sessionStorage.setItem('sf-dev', '1') } catch { /* optional */ }
+        window.history.replaceState(null, '', window.location.pathname)
+        setDev(true)
+      }
+    }).catch(() => { /* stay gated */ })
+    return () => { alive = false }
+  }, [dev])
+  return dev
+}
+
 export default function App() {
   const tg = useMemo(() => getTelegramWebApp(), [])
   const insideTelegram = isInsideTelegram(tg)
+  const devBypass = useDevBypass()
   const [tab, setTab] = useState<Tab>('create')
   const [screen, setScreen] = useState<Screen>('create')
   const [theme, setTheme] = useState<ThemeName>(() => {
@@ -212,7 +246,7 @@ export default function App() {
 
   const ctx: Ctx = { tg, go, download, downloading, setNotice, saveCreation, convert, creations, setCreations, theme, setTheme, inside: insideTelegram, canSend, sendConfigured, sending, sendToChat, setCta, openPreset: p => { setPresetDef(p); go('editor') }, favourites, toggleFavourite }
 
-  if (!insideTelegram || !tg?.initData) {
+  if ((!insideTelegram || !tg?.initData) && !devBypass) {
     return (
       <main className="app-shell gate-shell">
         <div className="gate-card">
@@ -482,12 +516,12 @@ function PresetsScreen({ ctx }: { ctx: Ctx }) {
       </label>
       <div className="chip-row filter-row">
         <button className={`chip${filter === 'all' ? ' is-active' : ''}`} onClick={() => setFilter('all')}>All {PRESETS.length}</button>
-        <button className={`chip${filter === 'favourites' ? ' is-active' : ''}`} onClick={() => setFilter('favourites')}>
-          <Heart size={14} fill={filter === 'favourites' ? 'currentColor' : 'none'} /> Favourites {ctx.favourites.length}
-        </button>
         {PRESET_CATEGORIES.map(cat => (
           <button key={cat.id} className={`chip${filter === cat.id ? ' is-active' : ''}`} onClick={() => setFilter(cat.id)}>{cat.name}</button>
         ))}
+        <button className={`chip${filter === 'favourites' ? ' is-active' : ''}`} onClick={() => setFilter('favourites')}>
+          <Heart size={14} fill={filter === 'favourites' ? 'currentColor' : 'none'} /> Favourites {ctx.favourites.length}
+        </button>
       </div>
       {shown.length ? (
         <div className="template-grid">
@@ -859,7 +893,11 @@ function InventoryScreen({ ctx }: { ctx: Ctx }) {
         <div className="feed-grid">
           {items.map(c => (
             <div key={c.id} className="card feed-card">
-              <div className="feed-thumb checker">{c.thumb ? <img src={c.thumb} alt="" /> : <Sparkles size={26} />}</div>
+              <div className="feed-thumb checker">
+                {c.dataUrl && c.filename?.endsWith('.tgs')
+                  ? <span className="feed-tgs"><TgsPreview src={c.dataUrl} /></span>
+                  : c.thumb ? <img src={c.thumb} alt="" /> : <Sparkles size={26} />}
+              </div>
               <strong className="feed-title" title={c.title}>{c.title}</strong>
               <small className="feed-meta" title={`${c.kind} · ${new Date(c.created).toLocaleDateString()}`}>{c.kind} · {new Date(c.created).toLocaleDateString()}</small>
               <div className="feed-actions">
@@ -908,7 +946,7 @@ function ProfileScreen({ ctx }: { ctx: Ctx }) {
         <div className="card stat"><strong>{packs}</strong><small>Packs</small></div>
         <div className="card stat"><strong>{downloads}</strong><small>Downloads</small></div>
       </div>
-      <button className="card row-card" onClick={() => ctx.go('inventory')}>
+      <button className="card row-card profile-inventory-row" onClick={() => ctx.go('inventory')}>
         <span className="row-icon tint-blue"><Package size={20} /></span>
         <span className="row-text"><strong>Inventory</strong><small>Your packs & creations, downloads and deletes</small></span>
         <ChevronLeft size={18} className="row-chevron" />
@@ -950,7 +988,7 @@ function ProfileScreen({ ctx }: { ctx: Ctx }) {
               <button className="icon-btn" aria-label="Close guide" onClick={() => setGuideOpen(false)}>✕</button>
             </div>
             {([
-              ['Preset stickers', 'Pick a preset on Create — Telegram Duck, Text & Lettering, Objects or Chat. Type your text or upload a logo, adjust size, position, colours and speed, then Make TGS sticker. The animation stays, your content goes inside it.'],
+              ['Preset stickers', 'Pick a preset on Create — Our Presets or Telegram Duck. Type your text or upload a logo, adjust size, position, colours and speed, then Make TGS sticker. The animation stays, your content goes inside it.'],
               ['Fonts & logo', 'Choose a built-in font or upload your own .ttf / .otf / .woff — it applies instantly. Transparent PNG logos trace cleanest; use PNG to SVG on Create first for a cleaner logo.'],
               ['Send & download', 'Send to chat delivers the sticker to your chat with @TgsForgeBot — tap it there to save or forward. The small download icon saves the .tgs file instead. Everything you make is kept in Inventory.'],
               ['Add to a pack', 'Open @Stickers → /newanimated for TGS stickers or /newemojipack for custom emoji → upload the downloaded .tgs → choose an emoji → /publish. Static WebP/PNG packs use /newpack.'],
@@ -964,7 +1002,7 @@ function ProfileScreen({ ctx }: { ctx: Ctx }) {
                 {guideSection === i && <p>{body}</p>}
               </div>
             ))}
-            <p className="sheet-debug">v5.1.1 · inner {window.innerHeight} · viewport {ctx.tg?.viewportHeight ?? '-'} / stable {ctx.tg?.viewportStableHeight ?? '-'} · safe bottom {ctx.tg?.safeAreaInset?.bottom ?? '-'} · content bottom {ctx.tg?.contentSafeAreaInset?.bottom ?? '-'} · fullscreen {String(ctx.tg?.isFullscreen ?? '-')}</p>
+            <p className="sheet-debug">v5.2.0 · inner {window.innerHeight} · viewport {ctx.tg?.viewportHeight ?? '-'} / stable {ctx.tg?.viewportStableHeight ?? '-'} · safe bottom {ctx.tg?.safeAreaInset?.bottom ?? '-'} · content bottom {ctx.tg?.contentSafeAreaInset?.bottom ?? '-'} · fullscreen {String(ctx.tg?.isFullscreen ?? '-')}</p>
           </div>
         </div>
       )}

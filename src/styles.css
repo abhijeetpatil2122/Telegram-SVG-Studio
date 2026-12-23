@@ -882,3 +882,45 @@ button:disabled { opacity: .78; }
 .guide-chevron { transform: rotate(180deg); color: var(--hint); transition: transform .3s var(--spring); flex: 0 0 auto; }
 .guide-chevron.is-open { transform: rotate(90deg); }
 .guide-item p { margin: 0 2px 16px; color: var(--subtitle); font-size: 14px; line-height: 1.6; }
+
+/* ===== v5.2: no-overlap layout =====
+   Root causes from the editor screenshot: (1) sticky transparent preview
+   stage let controls slide visibly underneath it; (2) floating action
+   bar + dock overlaid scroll content. Fixes: preview is plain in-flow,
+   the action bar sits in the shell flex column (scroll area shrinks),
+   and the shell reserves dock space at the bottom. Nothing floats over
+   controls on any screen. */
+.app-shell {
+  padding-bottom: calc(var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + var(--tg-content-safe-area-inset-bottom, 0px) + 88px);
+  box-sizing: border-box;
+}
+.gate-shell { padding-bottom: 24px; }
+.view { padding-bottom: 28px; }
+.view.has-cta { padding-bottom: 28px; }
+.action-bar {
+  position: relative; left: auto; bottom: auto; transform: none;
+  flex: 0 0 auto; z-index: 49;
+  width: min(420px, calc(100% - 32px));
+  margin: 10px auto 0;
+}
+.editor-card .preset-stage { position: static; }
+.preset-stage {
+  min-height: 0; padding: 14px;
+  border: 1px solid var(--separator);
+  background-color: var(--group-raised);
+}
+.preset-stage .preset-preview { width: min(272px, 72vw); height: min(272px, 72vw); }
+.home-box .carousel { margin: 0 -16px; padding-left: 16px; padding-right: 16px; }
+
+/* Profile: stats and inventory never touch/mix. */
+.profile-card { margin-bottom: 12px; }
+.stats-row { margin: 0 0 14px; }
+.stat { min-width: 0; }
+.stat small { white-space: nowrap; }
+.profile-inventory-row { margin-bottom: 6px; }
+
+/* Inventory: crisp thumbs, animated TGS fills the tile. */
+.feed-thumb img { image-rendering: auto; }
+.feed-tgs { display: block; width: 100%; height: 100%; }
+.feed-tgs .tgs-preview-wrap { width: 100%; height: 100%; aspect-ratio: auto; }
+.feed-tgs .preview-loading, .feed-tgs .preview-warning { display: none; }

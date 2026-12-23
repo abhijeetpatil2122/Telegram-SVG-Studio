@@ -6,6 +6,9 @@
    Canvas 512x512, 60fps, 120-frame base loop (speed scales keyframe
    times, clamped to Telegram's 180-frame / 3s cap). */
 
+import duckTagTemplate from '../assets/duck-tag.json' with { type: 'json' }
+import angryDuckTemplate from '../assets/angry-duck.json' with { type: 'json' }
+
 export type Pt = [number, number]
 export type ShapePath = { v: Pt[]; i: Pt[]; o: Pt[]; c: boolean }
 export type SlotGroup = {
@@ -25,12 +28,10 @@ export type PresetOptions = {
   /** 67..200 (percent). 100 = 120 frames / 2s loop. */
   speed: number
 }
-export type PresetCategory = 'telegram-duck' | 'text' | 'objects' | 'chat'
+export type PresetCategory = 'ours' | 'telegram-duck'
 export const PRESET_CATEGORIES: Array<{ id: PresetCategory; name: string; sub: string }> = [
+  { id: 'ours', name: 'Our Presets', sub: 'Our own animated set — text or logo inside' },
   { id: 'telegram-duck', name: 'Telegram Duck', sub: 'Our duck holding your words' },
-  { id: 'text', name: 'Text & Lettering', sub: 'Words that move' },
-  { id: 'objects', name: 'Objects', sub: 'Things with your text or logo' },
-  { id: 'chat', name: 'Chat', sub: 'Say it in a bubble' },
 ]
 export type PresetDef = {
   id: string
@@ -243,7 +244,7 @@ export function scaleTime<T>(document: T, speedPercent: number): T {
 /* ---------- the presets (layers front -> back) ---------- */
 
 const jelly: PresetDef = {
-  id: 'jelly', category: 'text', name: 'Jelly Lettering', sub: 'Squashy pink-and-blue jelly text',
+  id: 'jelly', category: 'ours', name: 'Jelly Lettering', sub: 'Squashy pink-and-blue jelly text',
   defaultText: 'jelly', defaultColour: '#ffffff', defaultAccent: '#e5488f', multiline: true,
   slot: { cx: 256, cy: 256, w: 360, h: 200 },
   build(slot, { accent, mode, speed }) {
@@ -270,7 +271,7 @@ const jelly: PresetDef = {
 }
 
 const button: PresetDef = {
-  id: 'button', category: 'objects', name: 'Press Button', sub: 'Logo or text on a 3D button',
+  id: 'button', category: 'ours', name: 'Press Button', sub: 'Logo or text on a 3D button',
   defaultText: 'PRESS', defaultColour: '#ffffff', defaultAccent: '#2f7bff', multiline: true,
   slot: { cx: 256, cy: 252, w: 300, h: 150 },
   build(slot, { accent, mode, speed }) {
@@ -299,7 +300,7 @@ const button: PresetDef = {
 }
 
 const tag: PresetDef = {
-  id: 'tag', category: 'objects', name: 'Swing Tag', sub: 'Your text on a hanging tag',
+  id: 'tag', category: 'ours', name: 'Swing Tag', sub: 'Your text on a hanging tag',
   defaultText: 'HELLO!', defaultColour: '#3a2a12', defaultAccent: '#f2c879', multiline: true,
   slot: { cx: 256, cy: 330, w: 270, h: 170 },
   build(slot, { accent, mode, speed }) {
@@ -327,7 +328,7 @@ const tag: PresetDef = {
 }
 
 const bubble: PresetDef = {
-  id: 'bubble', category: 'chat', name: 'Speech Bubble', sub: 'Pop-in chat bubble',
+  id: 'bubble', category: 'ours', name: 'Speech Bubble', sub: 'Pop-in chat bubble',
   defaultText: 'Hi there!', defaultColour: '#16202b', defaultAccent: '#ffffff', multiline: true,
   slot: { cx: 256, cy: 238, w: 320, h: 190 },
   build(slot, { accent, mode, speed }) {
@@ -360,7 +361,7 @@ const bubble: PresetDef = {
 }
 
 const neon: PresetDef = {
-  id: 'neon', category: 'text', name: 'Neon Sign', sub: 'Flickering neon glow sign',
+  id: 'neon', category: 'ours', name: 'Neon Sign', sub: 'Flickering neon glow sign',
   defaultText: 'OPEN', defaultColour: '#7df9ff', defaultAccent: '#ff5c9e', multiline: true,
   slot: { cx: 256, cy: 256, w: 340, h: 180 },
   build(slot, { accent, mode, speed }) {
@@ -385,7 +386,7 @@ const neon: PresetDef = {
 }
 
 const stamp: PresetDef = {
-  id: 'stamp', category: 'objects', name: 'Stamp Slam', sub: 'Rubber stamp slam',
+  id: 'stamp', category: 'ours', name: 'Stamp Slam', sub: 'Rubber stamp slam',
   defaultText: 'APPROVED', defaultColour: '#d92b2b', defaultAccent: '#d92b2b', multiline: true,
   slot: { cx: 256, cy: 256, w: 300, h: 150 },
   build(slot, { accent, mode, speed }) {
@@ -417,7 +418,7 @@ const stamp: PresetDef = {
 }
 
 const balloon: PresetDef = {
-  id: 'balloon', category: 'objects', name: 'Balloon Float', sub: 'Text on a floating balloon',
+  id: 'balloon', category: 'ours', name: 'Balloon Float', sub: 'Text on a floating balloon',
   defaultText: 'YAY!', defaultColour: '#ffffff', defaultAccent: '#e4572e', multiline: true,
   slot: { cx: 256, cy: 216, w: 260, h: 180 },
   build(slot, { accent, mode, speed }) {
@@ -447,7 +448,7 @@ const balloon: PresetDef = {
 }
 
 const ribbon: PresetDef = {
-  id: 'ribbon', category: 'text', name: 'Ribbon Banner', sub: 'Waving ribbon banner',
+  id: 'ribbon', category: 'ours', name: 'Ribbon Banner', sub: 'Waving ribbon banner',
   defaultText: "LET'S GO", defaultColour: '#ffffff', defaultAccent: '#1e7a46', multiline: false,
   slot: { cx: 256, cy: 256, w: 330, h: 120 },
   build(slot, { accent, mode, speed }) {
@@ -477,101 +478,109 @@ const ribbon: PresetDef = {
 }
 
 
-/* ---------- Telegram Duck: our original duck, drawn in code ---------- */
-function duckShapes(cx: number, cy: number, s: number, accent: string) {
-  const X = (x: number) => cx + (x - 256) * s
-  const Y = (y: number) => cy + (y - 300) * s
-  const R = (r: number) => r * s
-  return [
-    // eye shine + eye + cheek (front)
-    grp([ellipse(X(356), Y(176), R(6), R(8))], { fill: '#ffffff' }),
-    grp([ellipse(X(350), Y(184), R(13), R(17))], { fill: '#20242b' }),
-    grp([ellipse(X(322), Y(222), R(24), R(14))], { fill: '#ffb3c1', fillOpacity: 0.85 }),
-    // beak
-    grp([curve([[X(382), Y(208)], [X(430), Y(206)], [X(438), Y(224)]])], { stroke: '#c46a12', strokeWidth: R(5) }),
-    grp([ellipse(X(404), Y(214), R(42), R(24))], {
-      gradient: { from: '#ffb03a', to: '#f08a1d', start: [X(370), Y(192)], end: [X(430), Y(238)] },
-    }),
-    // head tuft
-    grp([curve([[X(318), Y(118)], [X(306), Y(84)], [X(330), Y(66)]]),
-      curve([[X(342), Y(114)], [X(348), Y(78)], [X(374), Y(70)]])],
-      { stroke: shade(accent, 0.82), strokeWidth: R(9) }),
-    // head
-    grp([ellipse(X(168), Y(158), R(30), R(16))], { fill: '#ffffff', fillOpacity: 0.45 }),
-    grp([ellipse(X(326), Y(188), R(82), R(78))], {
-      gradient: { from: mix(accent, '#ffffff', 0.32), to: accent, start: [X(270), Y(116)], end: [X(380), Y(262)] },
-    }),
-    // wing
-    grp([curve([[X(196), Y(330)], [X(252), Y(300)], [X(306), Y(336)], [X(252), Y(384)], [X(196), Y(368)]])],
-      { fill: shade(accent, 0.86) }),
-    grp([curve([[X(214), Y(344)], [X(258), Y(326)], [X(292), Y(346)]])], { stroke: shade(accent, 0.68), strokeWidth: R(5) }),
-    // tail
-    grp([poly([[X(128), Y(318)], [X(74), Y(282)], [X(88), Y(348)], [X(132), Y(366)]])], { fill: shade(accent, 0.9) }),
-    // body
-    grp([ellipse(X(190), Y(306), R(52), R(24))], { fill: '#ffffff', fillOpacity: 0.35 }),
-    grp([ellipse(X(252), Y(348), R(138), R(104))], {
-      gradient: { from: mix(accent, '#ffffff', 0.24), to: shade(accent, 0.94), start: [X(150), Y(252)], end: [X(340), Y(448)] },
-    }),
-    // feet
-    grp([ellipse(X(206), Y(458), R(40), R(15)), ellipse(X(306), Y(458), R(40), R(15))], { fill: '#f08a1d' }),
-  ]
+/* ---------- Telegram Duck: real duck templates (user-provided) ----------
+   Template documents extracted from the user-provided TGS Creator file
+   (friend's mini app; Telegram Duck is a shared sticker character).
+   Slot replacement follows that editor: clone the document, find the
+   editable text layer inside asset comp_0, replace its shapes with our
+   opentype glyph/logo slot groups fitted to the original text area,
+   keep every original animation keyframe. */
+type LottieDoc = Record<string, any>
+const cloneDoc = (doc: unknown): LottieDoc =>
+  (typeof structuredClone === 'function'
+    ? structuredClone(doc)
+    : JSON.parse(JSON.stringify(doc))) as LottieDoc
+
+function compLayer(doc: LottieDoc, ind: number): LottieDoc {
+  const comp = (doc.assets as LottieDoc[]).find(a => a.id === 'comp_0')
+  if (!comp) throw new Error('Duck template is invalid')
+  const found = (comp.layers as LottieDoc[]).find(l => l.ind === ind)
+  if (!found) throw new Error('Duck template text layer not found')
+  return found
 }
+/** Speed for 180-frame templates: faster only, slower would break 3s cap. */
+const duckSpeed = (speed: number) => Math.max(100, speed)
 
 const duckTag: PresetDef = {
-  id: 'duck-tag', category: 'telegram-duck', name: 'Duck Tag', sub: 'Our duck holding a tag with your text',
-  defaultText: 'HELLO!', defaultColour: '#3a2a12', defaultAccent: '#ffd93b', multiline: true,
-  slot: { cx: 256, cy: 428, w: 290, h: 84 },
-  build(slot, { accent, mode, speed }) {
-    const bob: KsSpec = {
-      a: [256, 470], p: [[0, [256, 470]], [60, [256, 458]], [120, [256, 470]]],
-      r: [[0, [-2]], [60, [2]], [120, [-2]]],
+  id: 'duck-tag', category: 'telegram-duck', name: 'Duck Tag', sub: 'Telegram duck holding a tag with your text',
+  defaultText: 'HELLO!', defaultColour: '#000000', defaultAccent: '#ff0000', multiline: true,
+  // Tag text layer local space: fitted into an 80x30 box around origin,
+  // then the layer transform below animates it onto the tag.
+  slot: { cx: 0, cy: 0, w: 80, h: 30 },
+  build(slot, { accent, speed }) {
+    const doc = cloneDoc(duckTagTemplate)
+    const tagLayer = compLayer(doc, 4)
+    const borderGrp = (tagLayer.shapes as LottieDoc[] | undefined)?.find(gr => gr.nm === 'Group 2')
+    if (borderGrp) {
+      const bc = hexRgb(accent)
+      ;(borderGrp.it as LottieDoc[]).forEach(it => {
+        if (it.ty === 'st' || it.ty === 'fl') it.c = { a: 0, k: bc }
+      })
     }
-    const tagSwing: KsSpec = { a: [256, 372], p: [256, 372], r: [[0, [-5]], [60, [5]], [120, [-5]]] }
-    return doc('Duck Tag', [
-      layer('Slot', slotShapes(slot, mode, [256, 428]), tagSwing),
-      layer('Tag', [
-        grp([ellipse(256, 384, 12, 12)], { fill: '#ffffff', stroke: '#b0894a', strokeWidth: 4 }),
-        grp([roundedRect(256, 428, 344, 104, 26)], {
-          gradient: { from: '#fff6e0', to: '#f2d492', start: [256, 376], end: [256, 480] },
-          stroke: '#b0894a', strokeWidth: 5,
-        }),
-        grp([roundedRect(256, 428, 318, 80, 20)], { stroke: '#c9a35f', strokeWidth: 3 }),
-      ], tagSwing),
-      layer('Duck', duckShapes(246, 252, 0.82, accent), bob),
-      layer('Shadow', [grp([ellipse(256, 486, 150, 16)], { fill: '#000000', fillOpacity: 0.14 })],
-        { s: [[0, [100, 100]], [60, [88, 100]], [120, [100, 100]]], a: [256, 486], p: [256, 486] }),
-    ], speed)
+    const textLayer = compLayer(doc, 3)
+    textLayer.shapes = slot.map(g => grp(g.paths, { ...g }))
+    const eIn = { x: [0.667, 0.667, 0.667], y: [1, 1, 1] }
+    const eOut = { x: [0.333, 0.333, 0.333], y: [0, 0, 0] }
+    const holdIn = { x: [0.667, 0.667, 0.667], y: [0.667, 0.667, 0.667] }
+    const holdOut = { x: [0.333, 0.333, 0.333], y: [0.333, 0.333, 0.333] }
+    textLayer.ks = {
+      a: { a: 0, k: [0, 0, 0] },
+      p: { a: 1, k: [
+        { t: 132, s: [-0.18, 9.35, 0], e: [1.16, 9.0, 0], i: { x: 0.667, y: 1 }, o: { x: 0.333, y: 0 }, to: [0, 0, 0], ti: [0, 0, 0] },
+        { t: 141, s: [1.16, 9.0, 0], e: [1.16, 9.0, 0], i: { x: 0.667, y: 0.667 }, o: { x: 0.333, y: 0.333 }, to: [0, 0, 0], ti: [0, 0, 0] },
+        { t: 220, s: [1.16, 9.0, 0], e: [-0.18, 9.35, 0], i: { x: 0.667, y: 1 }, o: { x: 0.333, y: 0 }, to: [0, 0, 0], ti: [0, 0, 0] },
+        { t: 224, s: [-0.18, 9.35, 0] }] },
+      r: { a: 0, k: -5.5 },
+      s: { a: 1, k: [
+        { t: 132, s: [2, 100, 100], e: [100, 100, 100], i: eIn, o: eOut },
+        { t: 141, s: [100, 100, 100], e: [100, 100, 100], i: holdIn, o: holdOut },
+        { t: 220, s: [100, 100, 100], e: [2, 100, 100], i: eIn, o: eOut },
+        { t: 224, s: [2, 100, 100] }] },
+      o: { a: 1, k: [
+        { t: 132, s: [0], e: [0], i: { x: [1], y: [1] }, o: { x: [0], y: [0] } },
+        { t: 134, s: [0], e: [100], i: { x: [1], y: [1] }, o: { x: [0], y: [0] } },
+        { t: 136, s: [100], e: [100], i: { x: [1], y: [1] }, o: { x: [0], y: [0] } },
+        { t: 221, s: [100], e: [0], i: { x: [1], y: [1] }, o: { x: [0], y: [0] } },
+        { t: 223, s: [0] }] },
+    }
+    return scaleTime(doc, duckSpeed(speed))
   },
 }
 
-const duckSign: PresetDef = {
-  id: 'duck-sign', category: 'telegram-duck', name: 'Duck Sign', sub: 'Our duck holding up your sign',
-  defaultText: 'HI!', defaultColour: '#16202b', defaultAccent: '#ffd93b', multiline: true,
-  slot: { cx: 256, cy: 118, w: 320, h: 110 },
-  build(slot, { accent, mode, speed }) {
-    const bob: KsSpec = {
-      a: [256, 478], p: [[0, [256, 478]], [30, [256, 462]], [60, [256, 478]], [90, [256, 462]], [120, [256, 478]]],
-      s: [[0, [100, 100]], [30, [98, 103]], [60, [100, 100]], [90, [98, 103]], [120, [100, 100]]],
+const angryDuck: PresetDef = {
+  id: 'angry-duck', category: 'telegram-duck', name: 'Angry Duck', sub: 'Change the text on the angry duck',
+  defaultText: "I'm angry!", defaultColour: '#8d52c1', defaultAccent: '#8d52c1', multiline: false,
+  // Original title area: centred (272.607, 42.178), 450x60 box at 0.9 fit.
+  slot: { cx: 272.607, cy: 42.178, w: 405, h: 54 },
+  build(slot, { mode, speed }) {
+    const doc = cloneDoc(angryDuckTemplate)
+    const textLayer = compLayer(doc, 33)
+    textLayer.shapes = slot.map(g => grp(g.paths, { ...g }))
+    if (mode === 'push') {
+      const p = textLayer.ks.p as LottieDoc
+      const base = Array.isArray(p.k) ? [...(p.k as number[])] : [60, 60, 0]
+      const x = base[0], y = base[1], z = base[2] || 0
+      const keys: LottieDoc[] = []
+      let frame = 14
+      const step = 7
+      let n = 0
+      keys.push({ t: frame, s: [x, y, z], o: { x: 0.72, y: 0.15 }, i: { x: 0.28, y: 0.85 } })
+      for (frame = 21; frame <= 140; frame += step) {
+        n++
+        const dx = n % 2 ? 14 : -14
+        keys[keys.length - 1].e = [x + dx, y, z]
+        keys.push({ t: frame, s: [x + dx, y, z], o: { x: 0.72, y: 0.15 }, i: { x: 0.28, y: 0.85 } })
+      }
+      keys[keys.length - 1].e = [x, y, z]
+      keys.push({ t: 147, s: [x, y, z] })
+      p.a = 1
+      p.k = keys
     }
-    const signSway: KsSpec = { a: [256, 196], p: [256, 196], r: [[0, [-3.5]], [60, [3.5]], [120, [-3.5]]] }
-    return doc('Duck Sign', [
-      layer('Slot', slotShapes(slot, mode, [256, 118]), signSway),
-      layer('Sign', [
-        grp([ellipse(92, 66, 9, 9), ellipse(420, 66, 9, 9), ellipse(92, 170, 9, 9), ellipse(420, 170, 9, 9)], { fill: '#8a6d3b' }),
-        grp([roundedRect(256, 118, 392, 148, 24)], {
-          gradient: { from: '#ffffff', to: '#ffe9b8', start: [256, 44], end: [256, 192] },
-          stroke: '#b0894a', strokeWidth: 6,
-        }),
-        grp([roundedRect(236, 224, 22, 76, 8), roundedRect(276, 224, 22, 76, 8)], { fill: '#a87f42' }),
-      ], signSway),
-      layer('Duck', duckShapes(256, 356, 0.78, accent), bob),
-      layer('Shadow', [grp([ellipse(256, 488, 140, 15)], { fill: '#000000', fillOpacity: 0.14 })],
-        { s: [[0, [100, 100]], [30, [86, 100]], [60, [100, 100]], [90, [86, 100]], [120, [100, 100]]], a: [256, 488], p: [256, 488] }),
-    ], speed)
+    return scaleTime(doc, duckSpeed(speed))
   },
 }
 
-export const PRESETS: PresetDef[] = [duckTag, duckSign, jelly, neon, ribbon, button, tag, stamp, balloon, bubble]
+export const PRESETS: PresetDef[] = [jelly, neon, ribbon, button, tag, stamp, balloon, bubble, duckTag, angryDuck]
 
 export function buildPreset(preset: PresetDef, slot: SlotGroup[], opts: PresetOptions): Record<string, unknown> {
   return preset.build(slot, opts)
