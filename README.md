@@ -1,43 +1,25 @@
-# StickerForge — Telegram Sticker & Emoji Studio
+# StickerForge — Preset TGS Sticker Studio (v5.0.0)
 
-StickerForge is a Telegram Mini App for turning artwork into Telegram-ready stickers and custom emoji without Adobe Illustrator, After Effects or the Bodymovin-TG plugin.
+StickerForge is a Telegram-only Mini App (@TgsForgeBot) built around
+**preset animated TGS templates**: pick a pre-made animation, drop in your
+text or logo, customise font (including uploading your own font), colours,
+gradient, outline, size, position, rotation, animation mode and speed, then
+send the finished TGS sticker straight to your chat with the bot.
 
-This is Muse's separate-branch version of the original Telegram SVG Studio project. It rebuilds the product around native Telegram behaviour, motion presets, custom-emoji sizing, stronger SVG support and direct pack publishing. Flat-colour artwork is traced from its exact sub-pixel ink contours; gradients and detailed art use VTracer.
+Presets are original animations authored in code (`src/lib/presets.ts`) as
+Lottie generators with a designated editable slot layer; text is converted
+to real glyph outlines with opentype.js and injected into that slot. Adding
+a new preset means adding one generator with its slot area — see that file.
 
-## What it creates
+Also included: PNG to SVG tracing, SVG to TGS conversion, SVG tools,
+Inventory, themes and profile. The app only opens inside Telegram; outside
+Telegram it shows a gate screen, and `/api/vectorize` + send-to-chat require
+valid Telegram launch data when the bot token is configured. (The gate
+stops use of the app; like any web app, the JS bundle itself is still
+fetchable by a determined person.)
 
-- **Animated TGS** — gzipped Lottie, 512 × 512, 60 FPS, looping, validated at or below Telegram's 64 KB limit.
-- **Static WebP** — one side exactly 512 px for stickers, exactly 100 × 100 px for custom emoji.
-- **Static PNG** — transparent raster copy at the same Telegram size.
-- **Editable SVG** — the traced or normalized vector source.
-
-Inputs:
-
-- PNG
-- SVG
-- SVG-based XML
-
-Other file types are rejected with an error. Outputs are TGS, WebP, PNG and a Telegram-ready 512 x 512 path-only SVG.
-
-Source files may be up to 10 MB. Raster artwork is prepared in the browser (huge images downscaled, small icons upscaled for smoother tracing) so the tracing upload stays under 4 MB.
-
-## Features
-
-- Sticker and custom-emoji modes.
-- Auto, Detail, Balanced and Compact tracing quality.
-- Still, Bounce, Pulse, Wiggle and Float TGS motion presets.
-- Padding control.
-- Optional edge-connected background removal with tolerance and feathering.
-- Transparent-margin trimming.
-- TGS, WebP, PNG and SVG previews.
-- Checker, dark, light and chat preview backgrounds.
-- Emoji-scale checks at 64, 40 and 24 px.
-- Direct downloads in a browser and Telegram `downloadFile` inside the Mini App.
-- Direct creation of regular sticker and custom-emoji packs through the Telegram Bot API.
-- Add-to-existing-pack support for packs created by the same bot.
-- Associated emoji, keywords and adaptive/repainting custom-emoji option.
-- Telegram theme, safe areas, BackButton, MainButton/BottomButton, haptics and closing confirmation.
-- Sample artwork and remembered device settings.
+Future: Telegram Stars payments (pay per generation / unlock presets) are
+planned but not implemented yet; the bot commands are /start, /create, /help.
 
 ## How conversion works
 

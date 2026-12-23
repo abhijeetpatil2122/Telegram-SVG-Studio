@@ -49,17 +49,32 @@ export type StartReply = {
 }
 
 /** /start (and any message) gets the welcome + Mini App button. */
+export const BOT_COMMANDS = [
+  { command: 'start', description: 'Open StickerForge' },
+  { command: 'create', description: 'Create a preset TGS sticker' },
+  { command: 'help', description: 'How StickerForge works' },
+]
+
 export function buildStartReply(update: unknown, url: string): StartReply | null {
   const u = (update || {}) as TelegramUpdate
   const chatId = u.message?.chat?.id ?? u.edited_message?.chat?.id ?? u.callback_query?.message?.chat?.id
   if (!Number.isSafeInteger(chatId)) return null
   const name = u.message?.from?.first_name?.trim()
+  const command = (u.message?.text || '').trim().split(/\s+/)[0].replace(/@\w+$/, '').toLowerCase()
+  const text = command === '/help'
+    ? '🛠 How StickerForge works\n\n' +
+      '1. Open the studio below and pick a preset animation (cube, jelly, button, tag and more).\n' +
+      '2. Add your text or logo, choose a font (or upload your own), colours, size and speed.\n' +
+      '3. Tap Make, then Send to chat — your TGS sticker arrives right here.\n\n' +
+      'You can also convert PNG to SVG and SVG to TGS inside the studio.'
+    : command === '/create'
+      ? '🎨 Let’s create. Pick a preset animation, drop in your text or logo, and make a TGS sticker in seconds.'
+      : `👋 ${name ? `Hi ${name}! ` : ''}Welcome to StickerForge.\n\n` +
+        'Preset animated TGS stickers with your text or logo inside — plus PNG to SVG and SVG to TGS conversion. ' +
+        'Made stickers are sent straight to this chat.\n\nTap below to open the studio.'
   return {
     chat_id: chatId as number,
-    text:
-      `👋 ${name ? `Hi ${name}! ` : ''}Welcome to StickerForge.\n\n` +
-      'Make animated text stickers, convert images and SVG into Telegram stickers and custom emoji — ' +
-      'then send them straight to this chat.\n\nTap below to open the studio.',
+    text,
     reply_markup: JSON.stringify({
       inline_keyboard: [[{ text: '✨ Open StickerForge', web_app: { url } }]],
     }),
@@ -238,7 +253,7 @@ async function handleSetup(req: VercelRequest, res: VercelResponse) {
     })
     step='setMyCommands'
     const commands = await callTelegramBotApi(token, 'setMyCommands', {
-      commands: JSON.stringify([{ command: 'start', description: 'Open StickerForge' }]),
+      commands: JSON.stringify(BOT_COMMANDS),
     })
     return res.status(200).json({ ok: true, configured: true, botUsername: me.username, miniAppUrl: url, webhook, menuButton, commands })
   } catch (error) {

@@ -771,3 +771,39 @@ button:active { transform: scale(.985, .975); }
 .result-video { width: min(300px, 84%); aspect-ratio: 1; object-fit: contain; }
 .fx-row { max-height: 132px; overflow-y: auto; scrollbar-width: none; padding: 2px; }
 .fx-row::-webkit-scrollbar { display: none; }
+
+/* v5 preset makeover */
+.gate-shell { display: grid; place-items: center; padding: 24px; }
+.gate-card {
+  width: min(380px, 100%); text-align: center; padding: 30px 24px;
+  border-radius: 28px; background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 18px 44px rgb(0 0 0 / .18), inset 0 1px 0 var(--glass-highlight);
+}
+.gate-hero { margin: 0 auto 8px; }
+.gate-card h1 { margin: 6px 0; }
+.gate-card p { color: var(--subtitle); line-height: 1.5; }
+.gate-button {
+  display: inline-flex; margin-top: 14px; padding: 14px 24px; border-radius: 999px;
+  background: var(--cta); color: var(--cta-text); font-weight: 740; text-decoration: none;
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 10px 26px rgb(0 0 0 / .2);
+}
+.home-hero, .home-box { margin-bottom: 14px; }
+.box-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.box-head h2 { margin: 0; font-size: 19px; }
+.box-link { color: var(--accent); font-weight: 700; font-size: 14px; padding: 6px 4px; }
+.home-box .carousel { margin: 0 -18px; padding-left: 18px; padding-right: 18px; }
+.inset-row { width: 100%; margin-top: 10px; background: var(--group-raised); box-shadow: none; }
+.preset-card { flex-basis: 158px; min-height: 196px; justify-content: flex-start; }
+.template-grid .preset-card { width: 100%; }
+.preset-preview { width: 128px; height: 128px; flex: 0 0 128px; }
+.preset-preview svg { display: block; width: 100%; height: 100%; }
+.preset-sub { color: var(--subtitle); font-size: 11.5px; text-align: center; line-height: 1.35; }
+.preset-stage {
+  display: grid; place-items: center; border-radius: 20px; padding: 10px;
+  margin-bottom: 14px; min-height: 300px;
+}
+.preset-stage .preset-preview { width: min(300px, 78vw); height: min(300px, 78vw); flex: none; }
+.editor-text { margin-top: 12px; resize: vertical; min-height: 64px; }
+.upload-font { border: 1.5px dashed var(--glass-border); }

@@ -7,6 +7,7 @@ import { createTelegramSvg, createTelegramTgs, isFullCanvasSvgPath, type MotionP
 import { traceFlatArtwork } from './lib/contour.js'
 import { traceGradientArtwork } from './lib/gradient.js'
 import { scoreSvgAgainstSource } from './lib/score.js'
+import { validateTelegramInitData } from './lib/telegram.js'
 
 export const config = { api: { bodyParser: false }, maxDuration: 60 }
 const MAX_BYTES = 4 * 1024 * 1024
@@ -702,6 +703,18 @@ function normalizeImportedSvg(source: string, removeBackground: boolean): string
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST to submit an image.' })
+  // Telegram-only: when the bot token is configured, conversion requires
+  // valid Mini App launch data (client sends X-Telegram-Init-Data).
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim()
+  if (botToken) {
+    const initData = req.headers['x-telegram-init-data']
+    try {
+      if (typeof initData !== 'string' || !initData) throw new Error('missing')
+      validateTelegramInitData(initData, botToken)
+    } catch {
+      return res.status(401).json({ error: 'Open StickerForge inside Telegram to convert artwork.' })
+    }
+  }
   const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase()
   if (!['image/png', 'image/svg+xml', 'application/xml', 'text/xml'].includes(type)) return res.status(415).json({ error: 'That file type is not supported. Choose a PNG or an SVG/XML file.' })
 
