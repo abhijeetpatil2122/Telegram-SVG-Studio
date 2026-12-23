@@ -25,8 +25,16 @@ export type PresetOptions = {
   /** 67..200 (percent). 100 = 120 frames / 2s loop. */
   speed: number
 }
+export type PresetCategory = 'telegram-duck' | 'text' | 'objects' | 'chat'
+export const PRESET_CATEGORIES: Array<{ id: PresetCategory; name: string; sub: string }> = [
+  { id: 'telegram-duck', name: 'Telegram Duck', sub: 'Our duck holding your words' },
+  { id: 'text', name: 'Text & Lettering', sub: 'Words that move' },
+  { id: 'objects', name: 'Objects', sub: 'Things with your text or logo' },
+  { id: 'chat', name: 'Chat', sub: 'Say it in a bubble' },
+]
 export type PresetDef = {
   id: string
+  category: PresetCategory
   name: string
   sub: string
   defaultText: string
@@ -234,33 +242,8 @@ export function scaleTime<T>(document: T, speedPercent: number): T {
 
 /* ---------- the presets (layers front -> back) ---------- */
 
-const cube: PresetDef = {
-  id: 'cube', name: 'Cube Text', sub: 'Your text on a turning cube',
-  defaultText: 'CUBE', defaultColour: '#ffffff', defaultAccent: '#6d28d9', multiline: true,
-  slot: { cx: 226, cy: 286, w: 230, h: 190 },
-  build(slot, { accent, mode, speed }) {
-    const sway: KsSpec = {
-      a: [256, 300],
-      r: [[0, [-3]], [60, [3]], [120, [-3]]],
-      s: [[0, [100, 100]], [30, [88, 100]], [60, [100, 100]], [90, [88, 100]], [120, [100, 100]]],
-      p: [[0, [256, 262]], [60, [256, 246]], [120, [256, 262]]],
-    }
-    return doc('Cube Text', [
-      layer('Slot', slotShapes(slot, mode, [226, 286]), sway),
-      layer('Cube', [
-        grp([poly([[96, 196], [356, 196], [356, 436], [96, 436]])], { fill: accent }),
-        grp([poly([[356, 196], [436, 126], [436, 366], [356, 436]])], { fill: shade(accent, 0.62) }),
-        grp([poly([[96, 196], [176, 126], [436, 126], [356, 196]])], { fill: mix(accent, '#ffffff', 0.38) }),
-        grp([poly([[96, 196], [356, 196], [356, 436], [96, 436]])], { stroke: shade(accent, 0.5), strokeWidth: 6 }),
-      ], sway),
-      layer('Shadow', [grp([ellipse(256, 462, 150, 20)], { fill: '#000000', fillOpacity: 0.16 })],
-        { s: [[0, [100, 100]], [60, [84, 100]], [120, [100, 100]]], a: [256, 462], p: [256, 462] }),
-    ], speed)
-  },
-}
-
 const jelly: PresetDef = {
-  id: 'jelly', name: 'Jelly Lettering', sub: 'Squashy pink-and-blue jelly text',
+  id: 'jelly', category: 'text', name: 'Jelly Lettering', sub: 'Squashy pink-and-blue jelly text',
   defaultText: 'jelly', defaultColour: '#ffffff', defaultAccent: '#e5488f', multiline: true,
   slot: { cx: 256, cy: 256, w: 360, h: 200 },
   build(slot, { accent, mode, speed }) {
@@ -270,6 +253,11 @@ const jelly: PresetDef = {
         .filter(([t], i, arr) => i === 0 || (t as number) > (arr[i - 1][0] as number)) as Frames,
     })
     return doc('Jelly Lettering', [
+      layer('Bubbles', [
+        grp([ellipse(118, 196, 15, 15), ellipse(402, 226, 11, 11), ellipse(356, 316, 17, 17), ellipse(146, 322, 9, 9)],
+          { fill: '#ffffff', fillOpacity: 0.5 }),
+        grp([ellipse(150, 178, 52, 17)], { fill: '#ffffff', fillOpacity: 0.55 }),
+      ], squash(20)),
       layer('Slot', slotShapes(slot, mode, [256, 256]), squash(18)),
       layer('Shine', [grp([ellipse(168, 196, 74, 26)], { fill: '#ffffff', fillOpacity: 0.4 })], squash(24)),
       layer('Jelly blue', [grp([roundedRect(256, 266, 400, 210, 96)], { fill: '#38bdf8', fillOpacity: 0.55 })],
@@ -282,7 +270,7 @@ const jelly: PresetDef = {
 }
 
 const button: PresetDef = {
-  id: 'button', name: 'Press Button', sub: 'Logo or text on a 3D button',
+  id: 'button', category: 'objects', name: 'Press Button', sub: 'Logo or text on a 3D button',
   defaultText: 'PRESS', defaultColour: '#ffffff', defaultAccent: '#2f7bff', multiline: true,
   slot: { cx: 256, cy: 252, w: 300, h: 150 },
   build(slot, { accent, mode, speed }) {
@@ -291,6 +279,10 @@ const button: PresetDef = {
       s: [[0, [100, 100]], [36, [100, 100]], [48, [97, 97]], [60, [100, 100]], [96, [100, 100]], [108, [97, 97]], [120, [100, 100]]],
     }
     return doc('Press Button', [
+      layer('Ring', [
+        grp([ellipse(256, 252, 168, 94)], { stroke: '#ffffff', strokeWidth: 4, strokeOpacity: 0.5 }),
+        grp([star(118, 168, 17, 7), star(404, 150, 13, 5)], { fill: '#ffffff', fillOpacity: 0.8 }),
+      ], press),
       layer('Slot', slotShapes(slot, mode, [256, 252]), press),
       layer('Button top', [
         grp([ellipse(196, 196, 92, 34)], { fill: '#ffffff', fillOpacity: 0.35 }),
@@ -307,12 +299,17 @@ const button: PresetDef = {
 }
 
 const tag: PresetDef = {
-  id: 'tag', name: 'Swing Tag', sub: 'Your text on a hanging tag',
+  id: 'tag', category: 'objects', name: 'Swing Tag', sub: 'Your text on a hanging tag',
   defaultText: 'HELLO!', defaultColour: '#3a2a12', defaultAccent: '#f2c879', multiline: true,
   slot: { cx: 256, cy: 330, w: 270, h: 170 },
   build(slot, { accent, mode, speed }) {
     const swing: KsSpec = { a: [256, 84], p: [256, 84], r: [[0, [-8]], [60, [8]], [120, [-8]]] }
     return doc('Swing Tag', [
+      layer('Stitching', [
+        grp([poly([[188, 186], [324, 186], [398, 258], [398, 420], [114, 420], [114, 258]])],
+          { stroke: shade(accent, 0.62), strokeWidth: 3.5 }),
+        grp([star(140, 398, 15, 6), star(376, 398, 15, 6)], { fill: shade(accent, 0.72) }),
+      ], swing),
       layer('Slot', slotShapes(slot, mode, [256, 330]), swing),
       layer('Tag', [
         grp([ellipse(256, 196, 17, 17)], { fill: '#ffffff', stroke: shade(accent, 0.6), strokeWidth: 5 }),
@@ -330,7 +327,7 @@ const tag: PresetDef = {
 }
 
 const bubble: PresetDef = {
-  id: 'bubble', name: 'Speech Bubble', sub: 'Pop-in chat bubble',
+  id: 'bubble', category: 'chat', name: 'Speech Bubble', sub: 'Pop-in chat bubble',
   defaultText: 'Hi there!', defaultColour: '#16202b', defaultAccent: '#ffffff', multiline: true,
   slot: { cx: 256, cy: 238, w: 320, h: 190 },
   build(slot, { accent, mode, speed }) {
@@ -345,6 +342,11 @@ const bubble: PresetDef = {
       o: [[0, [0]], [14, [0]], [22, [100]], [104, [100]], [116, [0]], [120, [0]]],
     }
     return doc('Speech Bubble', [
+      layer('Dots', [
+        grp([ellipse(392, 142, 13, 13), ellipse(428, 142, 9, 9), ellipse(120, 322, 10, 10)],
+          { fill: '#16202b', fillOpacity: 0.16 }),
+        grp([ellipse(150, 148, 56, 18)], { fill: '#ffffff', fillOpacity: 0.65 }),
+      ], pop),
       layer('Slot', slotShapes(slot, mode, [256, 238]), slotPop),
       layer('Bubble', [
         grp([ellipse(150, 160, 16, 16), ellipse(196, 150, 11, 11)], { fill: '#16202b', fillOpacity: 0.12 }),
@@ -358,7 +360,7 @@ const bubble: PresetDef = {
 }
 
 const neon: PresetDef = {
-  id: 'neon', name: 'Neon Sign', sub: 'Flickering neon glow sign',
+  id: 'neon', category: 'text', name: 'Neon Sign', sub: 'Flickering neon glow sign',
   defaultText: 'OPEN', defaultColour: '#7df9ff', defaultAccent: '#ff5c9e', multiline: true,
   slot: { cx: 256, cy: 256, w: 340, h: 180 },
   build(slot, { accent, mode, speed }) {
@@ -371,6 +373,11 @@ const neon: PresetDef = {
         grp([roundedRect(256, 256, 430, 300, 48)], { stroke: accent, strokeWidth: 7 }),
         grp([roundedRect(256, 256, 430, 300, 48)], { stroke: accent, strokeWidth: 20, strokeOpacity: 0.22 }),
       ], { o: flicker }),
+      layer('Mounts', [
+        grp([ellipse(64, 116, 10, 10), ellipse(448, 116, 10, 10), ellipse(64, 396, 10, 10), ellipse(448, 396, 10, 10)],
+          { fill: '#3d4a59' }),
+        grp([curve([[256, 406], [256, 452], [226, 478]])], { stroke: '#3d4a59', strokeWidth: 7 }),
+      ], { o: flicker }),
       layer('Panel', [grp([roundedRect(256, 256, 452, 322, 56)], { fill: '#101820' })],
         { r: [[0, [-1.5]], [60, [1.5]], [120, [-1.5]]] }),
     ], speed)
@@ -378,7 +385,7 @@ const neon: PresetDef = {
 }
 
 const stamp: PresetDef = {
-  id: 'stamp', name: 'Stamp Slam', sub: 'Rubber stamp slam',
+  id: 'stamp', category: 'objects', name: 'Stamp Slam', sub: 'Rubber stamp slam',
   defaultText: 'APPROVED', defaultColour: '#d92b2b', defaultAccent: '#d92b2b', multiline: true,
   slot: { cx: 256, cy: 256, w: 300, h: 150 },
   build(slot, { accent, mode, speed }) {
@@ -393,7 +400,9 @@ const stamp: PresetDef = {
       layer('Stamp rings', [
         grp([ellipse(256, 256, 196, 196), ellipse(256, 256, 168, 168)], { fill: accent, fillRule: 2 }),
         grp([ellipse(256, 256, 150, 150)], { stroke: accent, strokeWidth: 5 }),
-        grp([star(256, 128, 20, 8), star(256, 384, 20, 8)], { fill: accent }),
+        grp([star(256, 128, 20, 8), star(256, 384, 20, 8),
+          ellipse(150, 190, 7, 7), ellipse(366, 322, 8, 8), ellipse(338, 168, 6, 6), ellipse(168, 338, 6, 6)],
+          { fill: accent, fillOpacity: 0.8 }),
       ], slam),
       layer('Dust', [
         grp([star(84, 120, 26, 10), star(436, 150, 20, 8), star(110, 410, 18, 7), star(420, 396, 28, 11)],
@@ -408,7 +417,7 @@ const stamp: PresetDef = {
 }
 
 const balloon: PresetDef = {
-  id: 'balloon', name: 'Balloon Float', sub: 'Text on a floating balloon',
+  id: 'balloon', category: 'objects', name: 'Balloon Float', sub: 'Text on a floating balloon',
   defaultText: 'YAY!', defaultColour: '#ffffff', defaultAccent: '#e4572e', multiline: true,
   slot: { cx: 256, cy: 216, w: 260, h: 180 },
   build(slot, { accent, mode, speed }) {
@@ -417,6 +426,11 @@ const balloon: PresetDef = {
       r: [[0, [-4]], [60, [4]], [120, [-4]]],
     }
     return doc('Balloon Float', [
+      layer('Stripes', [
+        grp([curve([[168, 76], [140, 216], [176, 356]]), curve([[344, 76], [372, 216], [336, 356]])],
+          { stroke: '#ffffff', strokeWidth: 10, strokeOpacity: 0.35 }),
+        grp([star(150, 120, 16, 7), star(368, 300, 13, 5)], { fill: '#ffffff', fillOpacity: 0.75 }),
+      ], float),
       layer('Slot', slotShapes(slot, mode, [256, 216]), float),
       layer('Balloon', [
         grp([ellipse(192, 140, 44, 66)], { fill: '#ffffff', fillOpacity: 0.38 }),
@@ -433,7 +447,7 @@ const balloon: PresetDef = {
 }
 
 const ribbon: PresetDef = {
-  id: 'ribbon', name: 'Ribbon Banner', sub: 'Waving ribbon banner',
+  id: 'ribbon', category: 'text', name: 'Ribbon Banner', sub: 'Waving ribbon banner',
   defaultText: "LET'S GO", defaultColour: '#ffffff', defaultAccent: '#1e7a46', multiline: false,
   slot: { cx: 256, cy: 256, w: 330, h: 120 },
   build(slot, { accent, mode, speed }) {
@@ -443,6 +457,11 @@ const ribbon: PresetDef = {
       s: [[0, [100, 96]], [60, [100, 105]], [120, [100, 96]]],
     }
     return doc('Ribbon Banner', [
+      layer('Stitching', [
+        grp([roundedRect(256, 256, 398, 128, 20)], { stroke: '#ffffff', strokeWidth: 3.5, strokeOpacity: 0.55 }),
+        grp([poly([[118, 196], [150, 256], [118, 316]]), poly([[394, 196], [362, 256], [394, 316]])],
+          { fill: shade(accent, 0.7), fillOpacity: 0.55 }),
+      ], wave),
       layer('Slot', slotShapes(slot, mode, [256, 256]), wave),
       layer('Ribbon', [
         grp([star(92, 256, 17, 7), star(420, 256, 17, 7)], { fill: '#ffffff', fillOpacity: 0.85 }),
@@ -457,46 +476,102 @@ const ribbon: PresetDef = {
   },
 }
 
-const megaphone: PresetDef = {
-  id: 'megaphone', name: 'Megaphone Burst', sub: 'Shout it with sound bursts',
-  defaultText: 'HEY!', defaultColour: '#ffffff', defaultAccent: '#f59e0b', multiline: false,
-  slot: { cx: 300, cy: 238, w: 210, h: 130 },
+
+/* ---------- Telegram Duck: our original duck, drawn in code ---------- */
+function duckShapes(cx: number, cy: number, s: number, accent: string) {
+  const X = (x: number) => cx + (x - 256) * s
+  const Y = (y: number) => cy + (y - 300) * s
+  const R = (r: number) => r * s
+  return [
+    // eye shine + eye + cheek (front)
+    grp([ellipse(X(356), Y(176), R(6), R(8))], { fill: '#ffffff' }),
+    grp([ellipse(X(350), Y(184), R(13), R(17))], { fill: '#20242b' }),
+    grp([ellipse(X(322), Y(222), R(24), R(14))], { fill: '#ffb3c1', fillOpacity: 0.85 }),
+    // beak
+    grp([curve([[X(382), Y(208)], [X(430), Y(206)], [X(438), Y(224)]])], { stroke: '#c46a12', strokeWidth: R(5) }),
+    grp([ellipse(X(404), Y(214), R(42), R(24))], {
+      gradient: { from: '#ffb03a', to: '#f08a1d', start: [X(370), Y(192)], end: [X(430), Y(238)] },
+    }),
+    // head tuft
+    grp([curve([[X(318), Y(118)], [X(306), Y(84)], [X(330), Y(66)]]),
+      curve([[X(342), Y(114)], [X(348), Y(78)], [X(374), Y(70)]])],
+      { stroke: shade(accent, 0.82), strokeWidth: R(9) }),
+    // head
+    grp([ellipse(X(168), Y(158), R(30), R(16))], { fill: '#ffffff', fillOpacity: 0.45 }),
+    grp([ellipse(X(326), Y(188), R(82), R(78))], {
+      gradient: { from: mix(accent, '#ffffff', 0.32), to: accent, start: [X(270), Y(116)], end: [X(380), Y(262)] },
+    }),
+    // wing
+    grp([curve([[X(196), Y(330)], [X(252), Y(300)], [X(306), Y(336)], [X(252), Y(384)], [X(196), Y(368)]])],
+      { fill: shade(accent, 0.86) }),
+    grp([curve([[X(214), Y(344)], [X(258), Y(326)], [X(292), Y(346)]])], { stroke: shade(accent, 0.68), strokeWidth: R(5) }),
+    // tail
+    grp([poly([[X(128), Y(318)], [X(74), Y(282)], [X(88), Y(348)], [X(132), Y(366)]])], { fill: shade(accent, 0.9) }),
+    // body
+    grp([ellipse(X(190), Y(306), R(52), R(24))], { fill: '#ffffff', fillOpacity: 0.35 }),
+    grp([ellipse(X(252), Y(348), R(138), R(104))], {
+      gradient: { from: mix(accent, '#ffffff', 0.24), to: shade(accent, 0.94), start: [X(150), Y(252)], end: [X(340), Y(448)] },
+    }),
+    // feet
+    grp([ellipse(X(206), Y(458), R(40), R(15)), ellipse(X(306), Y(458), R(40), R(15))], { fill: '#f08a1d' }),
+  ]
+}
+
+const duckTag: PresetDef = {
+  id: 'duck-tag', category: 'telegram-duck', name: 'Duck Tag', sub: 'Our duck holding a tag with your text',
+  defaultText: 'HELLO!', defaultColour: '#3a2a12', defaultAccent: '#ffd93b', multiline: true,
+  slot: { cx: 256, cy: 428, w: 290, h: 84 },
   build(slot, { accent, mode, speed }) {
-    const burst: KsSpec = {
-      a: [190, 300], p: [190, 300],
-      r: [[0, [0]], [20, [-7]], [40, [4]], [60, [0]], [80, [-7]], [100, [4]], [120, [0]]],
-      s: [[0, [100, 100]], [20, [106, 106]], [40, [100, 100]], [80, [106, 106]], [120, [100, 100]]],
+    const bob: KsSpec = {
+      a: [256, 470], p: [[0, [256, 470]], [60, [256, 458]], [120, [256, 470]]],
+      r: [[0, [-2]], [60, [2]], [120, [-2]]],
     }
-    const arcs = (delay: number): KsSpec => ({
-      a: [400, 238], p: [400, 238],
-      s: [[0, [60, 60]], [delay, [60, 60]], [delay + 26, [128, 128]], [120, [60, 60]]]
-        .filter(([t], i, arr) => i === 0 || (t as number) > (arr[i - 1][0] as number)) as Frames,
-      o: [[0, [0]], [delay, [0]], [delay + 8, [100]], [delay + 26, [0]], [120, [0]]]
-        .filter(([t], i, arr) => i === 0 || (t as number) > (arr[i - 1][0] as number)) as Frames,
-    })
-    return doc('Megaphone Burst', [
-      layer('Slot', slotShapes(slot, mode, [300, 238]), burst),
-      layer('Megaphone', [
-        grp([poly([[150, 196], [408, 116], [408, 360], [150, 300]])], {
-          gradient: { from: mix(accent, '#ffffff', 0.25), to: accent, start: [150, 238], end: [408, 238] },
-          stroke: shade(accent, 0.62), strokeWidth: 6,
+    const tagSwing: KsSpec = { a: [256, 372], p: [256, 372], r: [[0, [-5]], [60, [5]], [120, [-5]]] }
+    return doc('Duck Tag', [
+      layer('Slot', slotShapes(slot, mode, [256, 428]), tagSwing),
+      layer('Tag', [
+        grp([ellipse(256, 384, 12, 12)], { fill: '#ffffff', stroke: '#b0894a', strokeWidth: 4 }),
+        grp([roundedRect(256, 428, 344, 104, 26)], {
+          gradient: { from: '#fff6e0', to: '#f2d492', start: [256, 376], end: [256, 480] },
+          stroke: '#b0894a', strokeWidth: 5,
         }),
-        grp([ellipse(408, 238, 30, 122)], { fill: shade(accent, 0.55) }),
-        grp([roundedRect(128, 248, 56, 120, 22)], { fill: '#26313d' }),
-        grp([poly([[168, 300], [224, 300], [210, 420], [156, 420]])], { fill: '#26313d' }),
-      ], burst),
-      layer('Sound arcs', [
-        grp([curve([[438, 168], [472, 238], [438, 308]])], { stroke: accent, strokeWidth: 13 }),
-        grp([curve([[466, 138], [506, 238], [466, 338]])], { stroke: mix(accent, '#ffffff', 0.3), strokeWidth: 13 }),
-      ], arcs(14)),
-      layer('Sound arcs 2', [
-        grp([curve([[438, 168], [472, 238], [438, 308]])], { stroke: accent, strokeWidth: 13 }),
-      ], arcs(74)),
+        grp([roundedRect(256, 428, 318, 80, 20)], { stroke: '#c9a35f', strokeWidth: 3 }),
+      ], tagSwing),
+      layer('Duck', duckShapes(246, 252, 0.82, accent), bob),
+      layer('Shadow', [grp([ellipse(256, 486, 150, 16)], { fill: '#000000', fillOpacity: 0.14 })],
+        { s: [[0, [100, 100]], [60, [88, 100]], [120, [100, 100]]], a: [256, 486], p: [256, 486] }),
     ], speed)
   },
 }
 
-export const PRESETS: PresetDef[] = [cube, jelly, button, tag, bubble, neon, stamp, balloon, ribbon, megaphone]
+const duckSign: PresetDef = {
+  id: 'duck-sign', category: 'telegram-duck', name: 'Duck Sign', sub: 'Our duck holding up your sign',
+  defaultText: 'HI!', defaultColour: '#16202b', defaultAccent: '#ffd93b', multiline: true,
+  slot: { cx: 256, cy: 118, w: 320, h: 110 },
+  build(slot, { accent, mode, speed }) {
+    const bob: KsSpec = {
+      a: [256, 478], p: [[0, [256, 478]], [30, [256, 462]], [60, [256, 478]], [90, [256, 462]], [120, [256, 478]]],
+      s: [[0, [100, 100]], [30, [98, 103]], [60, [100, 100]], [90, [98, 103]], [120, [100, 100]]],
+    }
+    const signSway: KsSpec = { a: [256, 196], p: [256, 196], r: [[0, [-3.5]], [60, [3.5]], [120, [-3.5]]] }
+    return doc('Duck Sign', [
+      layer('Slot', slotShapes(slot, mode, [256, 118]), signSway),
+      layer('Sign', [
+        grp([ellipse(92, 66, 9, 9), ellipse(420, 66, 9, 9), ellipse(92, 170, 9, 9), ellipse(420, 170, 9, 9)], { fill: '#8a6d3b' }),
+        grp([roundedRect(256, 118, 392, 148, 24)], {
+          gradient: { from: '#ffffff', to: '#ffe9b8', start: [256, 44], end: [256, 192] },
+          stroke: '#b0894a', strokeWidth: 6,
+        }),
+        grp([roundedRect(236, 224, 22, 76, 8), roundedRect(276, 224, 22, 76, 8)], { fill: '#a87f42' }),
+      ], signSway),
+      layer('Duck', duckShapes(256, 356, 0.78, accent), bob),
+      layer('Shadow', [grp([ellipse(256, 488, 140, 15)], { fill: '#000000', fillOpacity: 0.14 })],
+        { s: [[0, [100, 100]], [30, [86, 100]], [60, [100, 100]], [90, [86, 100]], [120, [100, 100]]], a: [256, 488], p: [256, 488] }),
+    ], speed)
+  },
+}
+
+export const PRESETS: PresetDef[] = [duckTag, duckSign, jelly, neon, ribbon, button, tag, stamp, balloon, bubble]
 
 export function buildPreset(preset: PresetDef, slot: SlotGroup[], opts: PresetOptions): Record<string, unknown> {
   return preset.build(slot, opts)

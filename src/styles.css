@@ -807,3 +807,67 @@ button:active { transform: scale(.985, .975); }
 .preset-stage .preset-preview { width: min(300px, 78vw); height: min(300px, 78vw); flex: none; }
 .editor-text { margin-top: 12px; resize: vertical; min-height: 64px; }
 .upload-font { border: 1.5px dashed var(--glass-border); }
+
+/* ===== v5.1: fixed shell, exact dock spring, loading, inventory, guide ===== */
+html, body {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  overflow: hidden; overscroll-behavior: none;
+}
+body { min-height: 0; touch-action: none; }
+.app-shell { height: 100%; min-height: 0; overscroll-behavior: none; }
+.app-header, .tab-bar, .action-bar { touch-action: none; user-select: none; -webkit-user-select: none; }
+.view { touch-action: pan-y; overscroll-behavior: none; -webkit-overflow-scrolling: touch; }
+.carousel { touch-action: pan-x; overscroll-behavior-x: contain; }
+.picker-sheet { touch-action: pan-y; overscroll-behavior: contain; }
+
+/* Dock: indicator exactly one cell (uniform 6px inset, 4px gaps accounted
+   in the transform), smooth minimal spring glide, centred icon+label. */
+:root { --spring: cubic-bezier(.3, 1.15, .5, 1); --spring-soft: cubic-bezier(.3, 1.08, .45, 1); }
+.tab-bar { height: 68px; align-items: stretch; }
+.dock-indicator {
+  top: 6px; left: 6px; height: calc(100% - 12px);
+  width: calc((100% - 20px) / 3);
+  transition: transform .5s var(--spring);
+}
+.tab-bar button { justify-content: center; padding: 6px 2px; gap: 3px; line-height: 1; }
+.tab-bar button svg { flex: 0 0 auto; }
+.segmented-indicator { transition: transform .45s var(--spring); }
+
+/* Loading / disabled: solid, readable, never transparent-faded. */
+.cta-float:disabled, .cta-float.is-busy { opacity: .88; }
+.dl:disabled { opacity: .78; }
+.icon-btn:disabled { opacity: .78; }
+button:disabled { opacity: .78; }
+.cta-float .spin, .dl .spin { flex: 0 0 auto; }
+
+/* Inventory: uniform cards, truncated names. */
+.feed-grid { grid-auto-rows: 1fr; align-items: stretch; }
+.feed-card { height: 100%; min-width: 0; overflow: hidden; }
+.feed-thumb { flex: 0 0 auto; width: 100%; }
+.feed-title, .feed-meta {
+  display: block; max-width: 100%; overflow: hidden;
+  white-space: nowrap; text-overflow: ellipsis;
+}
+.feed-title { font-size: 14.5px; }
+.feed-actions { margin-top: auto; padding-top: 8px; }
+
+/* Category boxes + editor sections */
+.box-sub { color: var(--subtitle); font-size: 12.5px; }
+.editor-section { margin-top: 0; margin-bottom: 12px; }
+.editor-card .preset-stage { position: sticky; top: 0; z-index: 2; }
+
+/* Guide bottom sheet */
+.sheet-grabber {
+  width: 42px; height: 5px; border-radius: 999px; margin: 0 auto 14px;
+  background: color-mix(in srgb, var(--hint) 55%, transparent);
+}
+.guide-sheet { padding-top: 12px; }
+.guide-item { border-bottom: 1px solid var(--separator); }
+.guide-item:last-of-type { border-bottom: 0; }
+.guide-item-head {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 15px 2px; text-align: left; font-weight: 720; font-size: 15.5px;
+}
+.guide-chevron { transform: rotate(180deg); color: var(--hint); transition: transform .3s var(--spring); flex: 0 0 auto; }
+.guide-chevron.is-open { transform: rotate(90deg); }
+.guide-item p { margin: 0 2px 16px; color: var(--subtitle); font-size: 14px; line-height: 1.6; }

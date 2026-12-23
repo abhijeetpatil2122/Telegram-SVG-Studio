@@ -3,9 +3,13 @@ import { describe, expect, it } from 'vitest'
 import { PRESETS, buildPreset, placeholderSlot, roundedRect } from '../src/lib/presets.js'
 import { validateTelegramTgs } from '../api/lib/sticker.js'
 
-describe('v5 preset TGS templates', () => {
-  it('ships at least 8 original presets with editable slots', () => {
-    expect(PRESETS.length).toBeGreaterThanOrEqual(8)
+describe('v5.1 preset TGS templates', () => {
+  it('ships 10 original presets in categories, no cube/megaphone', () => {
+    expect(PRESETS.length).toBe(10)
+    expect(PRESETS.map(p => p.id)).not.toContain('cube')
+    expect(PRESETS.map(p => p.id)).not.toContain('megaphone')
+    expect(PRESETS.filter(p => p.category === 'telegram-duck').map(p => p.id)).toEqual(['duck-tag', 'duck-sign'])
+    for (const p of PRESETS) expect(['telegram-duck', 'text', 'objects', 'chat']).toContain(p.category)
     for (const preset of PRESETS) {
       expect(preset.slot.w).toBeGreaterThan(80)
       expect(preset.slot.h).toBeGreaterThan(50)

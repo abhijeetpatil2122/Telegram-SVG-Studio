@@ -12,7 +12,7 @@ import { HeroAnimation } from './components/HeroAnimation'
 import { prepareArtwork, renderStaticExport, type ArtworkTarget } from './lib/image'
 import { applyTelegramTheme, getTelegramWebApp, haptic, isInsideTelegram } from './lib/telegram'
 import { fileBaseName, formatBytes } from './lib/format'
-import { PRESETS, buildPreset, placeholderSlot, type AnimMode, type PresetDef, type SlotGroup } from './lib/presets'
+import { PRESETS, PRESET_CATEGORIES, buildPreset, placeholderSlot, type AnimMode, type PresetCategory, type PresetDef, type SlotGroup } from './lib/presets'
 import {
   SLOT_FONTS, gzipTgs, loadSlotFont, parseUploadedFont, svgToSlotGroups, textToSlotGroups, type SlotStyle,
 } from './lib/slotshapes'
@@ -247,7 +247,7 @@ export default function App() {
         </div>
       )}
       <nav className="tab-bar" aria-label="Main">
-        <span className="dock-indicator" style={{ transform: `translateX(${['inventory', 'create', 'profile'].indexOf(tab) * 100}%)` }} />
+        <span className="dock-indicator" style={{ transform: `translateX(calc(${['inventory', 'create', 'profile'].indexOf(tab)} * (100% + 4px)))` }} />
         {([['inventory', Package, 'Inventory'], ['create', Sparkles, 'Create'], ['profile', User, 'Profile']] as const).map(([value, Icon, label]) => (
           <button key={value} className={tab === value ? 'is-active' : ''} onClick={() => go(value)} aria-current={tab === value ? 'page' : undefined}>
             <Icon size={21} /><span>{label}</span>
@@ -344,12 +344,12 @@ function ResultCard({ result, base, ctx }: { result: ConvertResult; base: string
         <div className="send-row">
           <button className="dl is-primary send-main" disabled={Boolean(ctx.sending)}
             onClick={() => void ctx.sendToChat(primary.blob, primary.filename)}>
-            {ctx.sending ? <LoaderCircle className="spin" size={17} /> : <Send size={17} />}
-            {ctx.sending ? 'Sending…' : 'Send to chat'}
+            {ctx.sending === primary.filename ? <LoaderCircle className="spin" size={17} /> : <Send size={17} />}
+            {ctx.sending === primary.filename ? 'Sending…' : 'Send to chat'}
           </button>
           <button className="dl dl-icon" aria-label={`Download ${primary.label}`} title={`Download ${primary.label}`}
             disabled={Boolean(ctx.downloading)} onClick={() => void ctx.download(primary.blob, primary.filename, primary.type)}>
-            <ArrowDownToLine size={18} />
+            {ctx.downloading === primary.filename ? <LoaderCircle className="spin" size={18} /> : <ArrowDownToLine size={18} />}
           </button>
         </div>
       ) : (
@@ -357,7 +357,8 @@ function ResultCard({ result, base, ctx }: { result: ConvertResult; base: string
           <div className="send-row">
             <button className="dl is-primary send-main" disabled={Boolean(ctx.downloading)}
               onClick={() => void ctx.download(primary.blob, primary.filename, primary.type)}>
-              <ArrowDownToLine size={17} /> Download {primary.label}
+              {ctx.downloading === primary.filename ? <LoaderCircle className="spin" size={17} /> : <ArrowDownToLine size={17} />}
+              {ctx.downloading === primary.filename ? 'Preparing…' : `Download ${primary.label}`}
             </button>
           </div>
           <p className="hint send-hint">{ctx.inside
@@ -369,7 +370,8 @@ function ResultCard({ result, base, ctx }: { result: ConvertResult; base: string
         {files.map(f => (
           <button key={f.label} className="dl" disabled={!f.blob || Boolean(ctx.downloading)}
             onClick={() => void ctx.download(f.blob, f.filename, f.type)}>
-            <ArrowDownToLine size={15} /> {f.label}
+            {ctx.downloading === f.filename ? <LoaderCircle className="spin" size={15} /> : <ArrowDownToLine size={15} />}
+            {ctx.downloading === f.filename ? 'Preparing…' : f.label}
           </button>
         ))}
       </div>
@@ -412,15 +414,19 @@ function CreateScreen({ ctx }: { ctx: Ctx }) {
         </div>
       </div>
 
-      <div className="card pad home-box">
-        <div className="box-head">
-          <h2>Preset animations</h2>
-          <button className="box-link" onClick={() => ctx.go('presets')}>All {PRESETS.length}</button>
+      {PRESET_CATEGORIES.map(cat => (
+        <div key={cat.id} className="card pad home-box">
+          <div className="box-head">
+            <div><h2>{cat.name}</h2><small className="box-sub">{cat.sub}</small></div>
+            <button className="box-link" onClick={() => ctx.go('presets')}>All</button>
+          </div>
+          <div className="carousel">
+            {PRESETS.filter(p => p.category === cat.id).map(p => (
+              <PresetCard key={p.id} preset={p} ctx={ctx} onClick={() => ctx.openPreset(p)} />
+            ))}
+          </div>
         </div>
-        <div className="carousel">
-          {PRESETS.map(p => <PresetCard key={p.id} preset={p} ctx={ctx} onClick={() => ctx.openPreset(p)} />)}
-        </div>
-      </div>
+      ))}
 
       {ctx.favourites.length > 0 && (
         <div className="card pad home-box">
@@ -457,9 +463,9 @@ function CreateScreen({ ctx }: { ctx: Ctx }) {
 
 function PresetsScreen({ ctx }: { ctx: Ctx }) {
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<'all' | 'favourites'>('all')
+  const [filter, setFilter] = useState<'all' | 'favourites' | PresetCategory>('all')
   const shown = PRESETS.filter(p =>
-    (filter === 'all' || ctx.favourites.includes(p.id))
+    (filter === 'all' || (filter === 'favourites' ? ctx.favourites.includes(p.id) : p.category === filter))
     && (!query.trim() || `${p.name} ${p.sub}`.toLowerCase().includes(query.trim().toLowerCase())))
   return (
     <SubPage title="Preset library" sub="Pre-made animations with your text or logo inside. Tap one to customise." ctx={ctx}>
@@ -472,6 +478,9 @@ function PresetsScreen({ ctx }: { ctx: Ctx }) {
         <button className={`chip${filter === 'favourites' ? ' is-active' : ''}`} onClick={() => setFilter('favourites')}>
           <Heart size={14} fill={filter === 'favourites' ? 'currentColor' : 'none'} /> Favourites {ctx.favourites.length}
         </button>
+        {PRESET_CATEGORIES.map(cat => (
+          <button key={cat.id} className={`chip${filter === cat.id ? ' is-active' : ''}`} onClick={() => setFilter(cat.id)}>{cat.name}</button>
+        ))}
       </div>
       {shown.length ? (
         <div className="template-grid">
@@ -641,7 +650,8 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   return (
     <SubPage title={preset.name} sub={preset.sub} ctx={ctx}
       cta={{ label: busy ? 'Making…' : 'Make TGS sticker', onClick: () => void make(), busy }}>
-      <div className="card pad">
+      <div className="card pad editor-card">
+        <p className="field-label editor-section">Preview & content</p>
         <div className="preset-stage checker">
           {doc ? <PresetPreview document={doc} label={preset.name} />
             : <div className="preview-loading">Loading preview…</div>}
@@ -665,7 +675,7 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
       </div>
 
       <div className="card pad">
-        <p className="field-label">Font</p>
+        <p className="field-label editor-section">Font & layout</p>
         <div className="font-grid">
           {SLOT_FONTS.map(f => (
             <button key={f.id} className={`chip${!customFont && fontId === f.id ? ' is-active' : ''}`}
@@ -685,7 +695,7 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
       </div>
 
       <div className="card pad">
-        <p className="field-label">Colours</p>
+        <p className="field-label editor-section">Colours</p>
         <div className="custom-colour">
           {content === 'text' && colourRow('Text colour', colour, 'colour')}
           {colourRow('Preset accent', accent, 'accent')}
@@ -714,7 +724,7 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
       </div>
 
       <div className="card pad">
-        <p className="field-label">Animation</p>
+        <p className="field-label editor-section">Animation & output</p>
         <Segmented columns={3} value={mode} onChange={setMode}
           options={[{ value: 'normal', label: 'Normal' }, { value: 'bounce', label: 'Bounce' }, { value: 'push', label: 'Push' }]} />
         <SliderRow icon={<Gauge size={17} />} tint="blue" label="Speed" value={speed} display={`${speed}%`} min={67} max={200} onChange={setSpeed} />
@@ -731,30 +741,33 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
             <div className="send-row">
               <button className="dl is-primary send-main" disabled={Boolean(ctx.sending)}
                 onClick={() => void ctx.sendToChat(result.tgs, `${preset.id}.tgs`)}>
-                {ctx.sending ? <LoaderCircle className="spin" size={17} /> : <Send size={17} />}
-                {ctx.sending ? 'Sending…' : 'Send to chat'}
+                {ctx.sending === `${preset.id}.tgs` ? <LoaderCircle className="spin" size={17} /> : <Send size={17} />}
+                {ctx.sending === `${preset.id}.tgs` ? 'Sending…' : 'Send to chat'}
               </button>
               <button className="dl dl-icon" aria-label="Download TGS" title="Download TGS"
                 disabled={Boolean(ctx.downloading)} onClick={() => void ctx.download(result.tgs, `${preset.id}.tgs`, 'application/x-tgsticker')}>
-                <ArrowDownToLine size={18} />
+                {ctx.downloading === `${preset.id}.tgs` ? <LoaderCircle className="spin" size={18} /> : <ArrowDownToLine size={18} />}
               </button>
             </div>
           ) : (
             <div className="send-row">
               <button className="dl is-primary send-main" disabled={Boolean(ctx.downloading)}
                 onClick={() => void ctx.download(result.tgs, `${preset.id}.tgs`, 'application/x-tgsticker')}>
-                <ArrowDownToLine size={17} /> Download TGS
+                {ctx.downloading === `${preset.id}.tgs` ? <LoaderCircle className="spin" size={17} /> : <ArrowDownToLine size={17} />}
+                {ctx.downloading === `${preset.id}.tgs` ? 'Preparing…' : 'Download TGS'}
               </button>
             </div>
           )}
           <div className="download-row secondary-files">
             <button className="dl" disabled={!result.png || Boolean(ctx.downloading)}
               onClick={() => void ctx.download(result.png, `${preset.id}.png`, 'image/png')}>
-              <ArrowDownToLine size={15} /> PNG still
+              {ctx.downloading === `${preset.id}.png` ? <LoaderCircle className="spin" size={15} /> : <ArrowDownToLine size={15} />}
+              {ctx.downloading === `${preset.id}.png` ? 'Preparing…' : 'PNG still'}
             </button>
             <button className="dl" disabled={!result.webp || Boolean(ctx.downloading)}
               onClick={() => void ctx.download(result.webp, `${preset.id}.webp`, 'image/webp')}>
-              <ArrowDownToLine size={15} /> WebP still
+              {ctx.downloading === `${preset.id}.webp` ? <LoaderCircle className="spin" size={15} /> : <ArrowDownToLine size={15} />}
+              {ctx.downloading === `${preset.id}.webp` ? 'Preparing…' : 'WebP still'}
             </button>
           </div>
         </div>
@@ -840,15 +853,18 @@ function InventoryScreen({ ctx }: { ctx: Ctx }) {
           {items.map(c => (
             <div key={c.id} className="card feed-card">
               <div className="feed-thumb checker">{c.thumb ? <img src={c.thumb} alt="" /> : <Sparkles size={26} />}</div>
-              <strong>{c.title}</strong><small>{c.kind} · {new Date(c.created).toLocaleDateString()}</small>
+              <strong className="feed-title" title={c.title}>{c.title}</strong>
+              <small className="feed-meta" title={`${c.kind} · ${new Date(c.created).toLocaleDateString()}`}>{c.kind} · {new Date(c.created).toLocaleDateString()}</small>
               <div className="feed-actions">
                 {ctx.canSend && c.dataUrl && (
                   <button className="icon-btn" aria-label="Send to chat" disabled={Boolean(ctx.sending)}
                     onClick={() => void fetch(c.dataUrl as string).then(r => r.blob()).then(b => ctx.sendToChat(b, c.filename || 'sticker.webm'))}>
-                    <Send size={17} />
+                    {ctx.sending === (c.filename || 'sticker.webm') ? <LoaderCircle className="spin" size={17} /> : <Send size={17} />}
                   </button>
                 )}
-                <button className="icon-btn" aria-label="Download" onClick={() => void downloadCreation(c)}><ArrowDownToLine size={17} /></button>
+                <button className="icon-btn" aria-label="Download" disabled={Boolean(ctx.downloading)} onClick={() => void downloadCreation(c)}>
+                  {ctx.downloading === c.filename ? <LoaderCircle className="spin" size={17} /> : <ArrowDownToLine size={17} />}
+                </button>
                 <button className="icon-btn danger" aria-label="Delete" onClick={() => ctx.setCreations(prev => prev.filter(x => x.id !== c.id))}><Trash2 size={17} /></button>
               </div>
             </div>
@@ -863,6 +879,9 @@ function ProfileScreen({ ctx }: { ctx: Ctx }) {
   const user = ctx.tg?.initDataUnsafe?.user
   const name = user ? [user.first_name, user.last_name].filter(Boolean).join(' ') : 'Guest'
   const [photoOk, setPhotoOk] = useState(true)
+  const [guideOpen, setGuideOpen] = useState(false)
+  const [guideSection, setGuideSection] = useState(0)
+  const guideDrag = useRef<number | null>(null)
   const downloads = Number(window.localStorage.getItem('sf-downloads') || 0)
   const packs = ctx.creations.filter(c => /strip|pack/i.test(c.kind)).length
   return (
@@ -906,15 +925,42 @@ function ProfileScreen({ ctx }: { ctx: Ctx }) {
         </div>
       </div>
       <h2 className="section-title">Guide</h2>
-      <div className="card pad guide">
-        <p><strong>Add downloads to a pack</strong></p>
-        <p><strong>Send to chat</strong></p>
-        <p>Inside Telegram, results have a Send to chat button — @TgsForgeBot delivers the sticker to your chat with it. Preset animations export as real TGS stickers with your text or logo inside.</p>
-        <p>Open @Stickers → /newanimated for TGS stickers or /newemojipack for custom emoji → upload the downloaded .tgs → choose an emoji → /publish. Static WebP/PNG packs use /newpack.</p>
-        <p><strong>Telegram limits</strong></p>
-        <p>TGS: 512×512 canvas, 60 FPS, up to 3s loop, max 64 KB. Static sticker: one side 512px. Static emoji: 100×100.</p>
-        <p className="sheet-debug">v5.0.0 · inner {window.innerHeight} · viewport {ctx.tg?.viewportHeight ?? '-'} / stable {ctx.tg?.viewportStableHeight ?? '-'} · safe bottom {ctx.tg?.safeAreaInset?.bottom ?? '-'} · content bottom {ctx.tg?.contentSafeAreaInset?.bottom ?? '-'} · fullscreen {String(ctx.tg?.isFullscreen ?? '-')}</p>
-      </div>
+      <button className="card row-card" onClick={() => setGuideOpen(true)}>
+        <span className="row-icon tint-amber"><Sparkles size={20} /></span>
+        <span className="row-text"><strong>How StickerForge works</strong><small>Presets, fonts, packs and Telegram limits</small></span>
+        <ChevronLeft size={18} className="row-chevron" />
+      </button>
+      {guideOpen && (
+        <div className="picker-overlay" role="dialog" aria-label="Guide" onClick={() => setGuideOpen(false)}>
+          <div className="picker-sheet guide-sheet" onClick={e => e.stopPropagation()}
+            onTouchStart={e => { guideDrag.current = e.touches[0].clientY }}
+            onTouchEnd={e => {
+              if (guideDrag.current !== null && e.changedTouches[0].clientY - guideDrag.current > 70) setGuideOpen(false)
+              guideDrag.current = null
+            }}>
+            <div className="sheet-grabber" />
+            <div className="picker-head"><strong>Guide</strong>
+              <button className="icon-btn" aria-label="Close guide" onClick={() => setGuideOpen(false)}>✕</button>
+            </div>
+            {([
+              ['Preset stickers', 'Pick a preset on Create — Telegram Duck, Text & Lettering, Objects or Chat. Type your text or upload a logo, adjust size, position, colours and speed, then Make TGS sticker. The animation stays, your content goes inside it.'],
+              ['Fonts & logo', 'Choose a built-in font or upload your own .ttf / .otf / .woff — it applies instantly. Transparent PNG logos trace cleanest; use PNG to SVG on Create first for a cleaner logo.'],
+              ['Send & download', 'Send to chat delivers the sticker to your chat with @TgsForgeBot — tap it there to save or forward. The small download icon saves the .tgs file instead. Everything you make is kept in Inventory.'],
+              ['Add to a pack', 'Open @Stickers → /newanimated for TGS stickers or /newemojipack for custom emoji → upload the downloaded .tgs → choose an emoji → /publish. Static WebP/PNG packs use /newpack.'],
+              ['Telegram limits', 'TGS: 512×512 canvas, 60 FPS, up to 3s loop, max 64 KB. Static sticker: one side 512px. Static emoji: 100×100. StickerForge enforces these on export.'],
+            ] as Array<[string, string]>).map(([title, body], i) => (
+              <div key={title} className="guide-item">
+                <button className="guide-item-head" aria-expanded={guideSection === i}
+                  onClick={() => setGuideSection(guideSection === i ? -1 : i)}>
+                  <span>{title}</span><ChevronLeft size={17} className={`guide-chevron${guideSection === i ? ' is-open' : ''}`} />
+                </button>
+                {guideSection === i && <p>{body}</p>}
+              </div>
+            ))}
+            <p className="sheet-debug">v5.1.0 · inner {window.innerHeight} · viewport {ctx.tg?.viewportHeight ?? '-'} / stable {ctx.tg?.viewportStableHeight ?? '-'} · safe bottom {ctx.tg?.safeAreaInset?.bottom ?? '-'} · content bottom {ctx.tg?.contentSafeAreaInset?.bottom ?? '-'} · fullscreen {String(ctx.tg?.isFullscreen ?? '-')}</p>
+          </div>
+        </div>
+      )}
     </section>
   )
 }
