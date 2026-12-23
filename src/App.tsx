@@ -381,15 +381,22 @@ function ResultCard({ result, base, ctx }: { result: ConvertResult; base: string
 
 function PresetCard({ preset, ctx, onClick }: { preset: PresetDef; ctx: Ctx; onClick: () => void }) {
   const fav = ctx.favourites.includes(preset.id)
-  const doc = useMemo(
-    () => buildPreset(preset, placeholderSlot(preset, preset.defaultColour),
-      { accent: preset.defaultAccent, mode: 'normal', speed: 100 }),
-    [preset],
-  )
+  // One bad preset must never blank the whole home screen.
+  const doc = useMemo(() => {
+    try {
+      return buildPreset(preset, placeholderSlot(preset, preset.defaultColour),
+        { accent: preset.defaultAccent, mode: 'normal', speed: 100 })
+    } catch (error) {
+      console.error(`Preset preview failed: ${preset.id}`, error)
+      return null
+    }
+  }, [preset])
   return (
     <div className="template-card-wrap">
       <button className="template-card preset-card" onClick={onClick}>
-        <PresetPreview document={doc} label={preset.name} />
+        {doc
+          ? <PresetPreview document={doc} label={preset.name} />
+          : <div className="preset-preview" role="img" aria-label={`${preset.name} preview unavailable`} />}
         <span className="template-meta">{preset.name}</span>
         <small className="preset-sub">{preset.sub}</small>
       </button>
@@ -957,7 +964,7 @@ function ProfileScreen({ ctx }: { ctx: Ctx }) {
                 {guideSection === i && <p>{body}</p>}
               </div>
             ))}
-            <p className="sheet-debug">v5.1.0 · inner {window.innerHeight} · viewport {ctx.tg?.viewportHeight ?? '-'} / stable {ctx.tg?.viewportStableHeight ?? '-'} · safe bottom {ctx.tg?.safeAreaInset?.bottom ?? '-'} · content bottom {ctx.tg?.contentSafeAreaInset?.bottom ?? '-'} · fullscreen {String(ctx.tg?.isFullscreen ?? '-')}</p>
+            <p className="sheet-debug">v5.1.1 · inner {window.innerHeight} · viewport {ctx.tg?.viewportHeight ?? '-'} / stable {ctx.tg?.viewportStableHeight ?? '-'} · safe bottom {ctx.tg?.safeAreaInset?.bottom ?? '-'} · content bottom {ctx.tg?.contentSafeAreaInset?.bottom ?? '-'} · fullscreen {String(ctx.tg?.isFullscreen ?? '-')}</p>
           </div>
         </div>
       )}

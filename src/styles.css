@@ -808,13 +808,24 @@ button:active { transform: scale(.985, .975); }
 .editor-text { margin-top: 12px; resize: vertical; min-height: 64px; }
 .upload-font { border: 1.5px dashed var(--glass-border); }
 
-/* ===== v5.1: fixed shell, exact dock spring, loading, inventory, guide ===== */
-html, body {
-  position: fixed; inset: 0; width: 100%; height: 100%;
-  overflow: hidden; overscroll-behavior: none;
+/* ===== v5.1.1: shell must never collapse inside Telegram.
+   v5.1 fixed html/body and set .app-shell{height:100%} while #root had
+   no height: the percentage resolved against an indefinite parent, the
+   flex shell collapsed, the absolute .view got 0 height and the app
+   looked blank in Telegram (the browser gate has in-flow content, so it
+   still showed). Keep the stable-height shell model instead. */
+html, body { overscroll-behavior: none; }
+body { overflow: hidden; }
+#root { height: var(--app-shell-height, 100dvh); min-height: 100dvh; }
+.app-shell { height: var(--app-shell-height, 100dvh); min-height: 100dvh; overscroll-behavior: none; }
+.error-boundary {
+  min-height: 100dvh; display: grid; place-items: center; padding: 24px;
+  background: var(--app-bg); color: var(--text); text-align: center;
 }
-body { min-height: 0; touch-action: none; }
-.app-shell { height: 100%; min-height: 0; overscroll-behavior: none; }
+.error-boundary button {
+  margin-top: 16px; padding: 14px 28px; border-radius: 999px;
+  background: var(--button); color: var(--button-text); font-weight: 700;
+}
 .app-header, .tab-bar, .action-bar { touch-action: none; user-select: none; -webkit-user-select: none; }
 .view { touch-action: pan-y; overscroll-behavior: none; -webkit-overflow-scrolling: touch; }
 .carousel { touch-action: pan-x; overscroll-behavior-x: contain; }
