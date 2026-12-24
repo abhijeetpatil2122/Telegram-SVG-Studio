@@ -123,12 +123,78 @@ describe('v5.4 template presets + transparent stills', () => {
     expect(doc.layers.some((l: any) => l.nm === 'Check badge')).toBe(false) // no dot/badge artifact
     expect(doc.layers.some((l: any) => l.nm === 'Name under badge')).toBe(false)
     expect(doc.layers.find((l: any) => l.ind === 2).parent).toBeUndefined() // no shrink wrapper
-    // Logo/initials visible through the whole animation, not only at end:
+    // Logo/initials inherit the original check's EXACT animated
+    // transform chain (clone of check layer 8, shapes swapped) so the
+    // slot coin-flips/mirrors/bounces with the seal instead of sitting
+    // static while the background spins. No invented pop-in timing.
     const content = doc.layers.find((l: any) => l.nm === 'Badge content')
-    expect(content.parent).toBe(3) // rides seal bounce
-    expect(content.ks.o).toEqual({ a: 0, k: 100 }) // full opacity from frame 0
-    expect(content.ks.s.k[0].t).toBe(0)
-    expect(content.ks.s.k.at(-1)).toMatchObject({ t: 120, s: [100, 100, 100] })
+    const origCheck = original.layers.find((l: any) => l.ind === 8)
+    expect(content.parent).toBe(7) // same flip null as the check
+    expect(content.parent).toBe(origCheck.parent)
+    expect(content.ks).toEqual(origCheck.ks) // identical keyframes
+    expect([content.ip, content.op, content.st]).toEqual([origCheck.ip, origCheck.op, origCheck.st])
+    // Slot groups carry the inverse resting scale about the centre.
+    const groupTr = content.shapes[0].it.at(-1)
+    expect(groupTr.s.k).toEqual([244.729, 243.905])
+    expect(groupTr.p.k).toEqual([256, 256])
+    expect(groupTr.a.k).toEqual([256, 256])
+    // Sampled world transforms: slot === check at every frame.
+    type Mat = [number, number, number, number, number, number]
+    const mul = (m: Mat, n: Mat): Mat => [
+      m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],
+      m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
+      m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5],
+    ]
+    const bezierY = (x: number, x1: number, y1: number, x2: number, y2: number) => {
+      let t = x
+      for (let i = 0; i < 8; i++) {
+        const u = 1 - t
+        const cx = 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t
+        const dx = 3 * u * u * x1 + 6 * u * t * (x2 - x1) + 3 * t * t * (1 - x2)
+        if (Math.abs(dx) < 1e-9) break
+        t -= (cx - x) / dx
+      }
+      const u = 1 - t
+      return 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t
+    }
+    const sample = (prop: any, frame: number): number[] => {
+      if (!prop || prop.a === 0) return [].concat(prop?.k ?? 0)
+      const kfs = prop.k
+      if (frame <= kfs[0].t) return kfs[0].s
+      let idx = 0
+      kfs.forEach((kf: any, i: number) => { if (kf.t <= frame) idx = i })
+      const cur = kfs[idx], next = kfs[idx + 1]
+      if (!next || cur.h === 1 || next.t === cur.t) return cur.s
+      const raw = (frame - cur.t) / (next.t - cur.t)
+      const eased = bezierY(raw, cur.o?.x?.[0] ?? 0, cur.o?.y?.[0] ?? 0, next.i?.x?.[0] ?? 1, next.i?.y?.[0] ?? 1)
+      return cur.s.map((v: number, i: number) => v + ((next.s[i] ?? v) - v) * eased)
+    }
+    const layerMat = (layer: any, frame: number): Mat => {
+      const p = sample(layer.ks.p, frame), a = sample(layer.ks.a, frame)
+      const s = sample(layer.ks.s, frame), r = (sample(layer.ks.r, frame)[0] ?? 0) * Math.PI / 180
+      const sx = s[0] / 100, sy = (s[1] ?? s[0]) / 100
+      const cos = Math.cos(r), sin = Math.sin(r)
+      return mul([1, 0, 0, 1, p[0], p[1]],
+        mul([cos * sx, sin * sx, -sin * sy, cos * sy, 0, 0], [1, 0, 0, 1, -a[0], -a[1]]))
+    }
+    const worldMat = (layers: any[], layer: any, frame: number): Mat => {
+      const chain = [layer]
+      let parent = layers.find((l: any) => l.ind === layer.parent)
+      while (parent) { chain.unshift(parent); parent = layers.find((l: any) => l.ind === parent.parent) }
+      return chain.reduce<Mat>((acc, l) => mul(acc, layerMat(l, frame)), [1, 0, 0, 1, 0, 0])
+    }
+    for (const frame of [0, 15, 30, 45, 60, 90, 119]) {
+      const slotWorld = worldMat(doc.layers, content, frame)
+      const checkWorld = worldMat(original.layers, origCheck, frame)
+      slotWorld.forEach((v, i) => expect(v).toBeCloseTo(checkWorld[i], 9))
+    }
+    // At rest the inverse group scale restores intended slot size and
+    // the slot centre lands on the canvas centre.
+    const rest = worldMat(doc.layers, content, 119)
+    expect(rest[0] * 2.44729).toBeCloseTo(1, 3)
+    expect(rest[3] * 2.43905).toBeCloseTo(1, 3)
+    expect(rest[0] * 256 + rest[2] * 256 + rest[4]).toBeCloseTo(256, 1)
+    expect(rest[1] * 256 + rest[3] * 256 + rest[5]).toBeCloseTo(256, 1)
     expect(gzipSync(Buffer.from(json)).byteLength).toBeLessThanOrEqual(64 * 1024)
     // Clean default PREVIEW: placeholder in slot, check hidden; EXPORT exact.
     const preview = await buildPresetFromParams({

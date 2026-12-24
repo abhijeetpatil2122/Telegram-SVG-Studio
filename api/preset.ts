@@ -741,9 +741,16 @@ const flexButton: PresetDef = {
    (original check hidden), badge colour recolours only when a
    non-default colour is picked. Default EXPORT is the exact original
    document; default PREVIEW shows a clean placeholder in the slot
-   (preview-only, never exported). Content layer parents to seal
-   layer 3 so it rides the root bounce, and is visible from frame 0
-   (early pop-in, then stays) — never only at the end. */
+   (preview-only, never exported). The content layer is a clone of the
+   original check layer (ind 8) with only its shapes swapped, so it
+   inherits the check's exact animated transform chain — parent null 7
+   (coin-flip scale-x + position jumps) <- null 5 <- seal 3 <- root
+   null 2 (bounce/squash) — with no invented timing. Slot shapes are
+   authored in canvas coords centred on 256,256; in check-local space
+   that centre is also 256,256 but the resting world scale is ~0.409,
+   so each slot group carries the inverse scale (244.73% x 243.90%)
+   about the centre to keep its intended size at rest while flipping,
+   mirroring and bouncing exactly like the check. */
 const verifiedBadge: PresetDef = {
   id: 'verified-badge', category: 'verified-badges', slotType: 'both', name: 'Verified Badge', sub: 'Your logo or initials inside the seal',
   defaultText: '', defaultColour: '#ffffff', defaultAccent: '#2499ff', multiline: true,
@@ -779,16 +786,25 @@ const verifiedBadge: PresetDef = {
     const front: LottieDoc[] = []
     if (slot.length) {
       const check = layers.find(l => l.ind === 8)
-      if (check) check.hd = true
-      front.push({
-        ddd: 0, ind: 11, ty: 4, nm: 'Badge content', parent: 3, sr: 1, ao: 0,
-        // Visible through the whole loop: pop in early with the seal
-        // bounce (frames 0-24), then stay at full opacity/size.
-        ks: ks({ p: [256, 256], a: [256, 256],
-          s: [[0, [72, 72]], [14, [106, 106]], [24, [100, 100]], [120, [100, 100]]],
-          o: 100 }),
-        shapes: slot.map(g => grp(g.paths, { ...g })), ip: 0, op: 120, st: 0, bm: 0,
-      })
+      if (!check) throw new Error('Verified badge check layer not found')
+      check.hd = true
+      // Clone the check layer itself — same parent (null 7), same ks
+      // keyframes, same ip/op/st — and swap only the shapes. The slot
+      // therefore coin-flips, mirrors, jumps and bounces in perfect
+      // sync with the original check instead of sitting static while
+      // the seal spins behind it.
+      const content = cloneDoc(check)
+      content.ind = 11
+      content.nm = 'Badge content'
+      delete content.hd
+      content.shapes = slot.map(g => grp(g.paths, {
+        ...g,
+        // Inverse of the check chain's resting world scale
+        // (0.85 root x 1.18505/1.1891 null 5 x 0.841/0.84097 null 7
+        // x 0.48235 check), about the shared centre 256,256.
+        trSpec: { p: [256, 256], a: [256, 256], s: [244.729, 243.905] },
+      }))
+      front.push(content)
     }
     doc.layers = [...front, ...layers]
     return doc
