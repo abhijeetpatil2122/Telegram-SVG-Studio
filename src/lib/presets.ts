@@ -174,10 +174,10 @@ const flexButton: PresetDef = {
 
 const verifiedBadge: PresetDef = {
   id: 'verified-badge', category: 'verified-badges', name: 'Verified Badge', sub: 'Your logo or initials inside the seal',
-  defaultText: 'TG', defaultColour: '#ffffff', defaultAccent: '#2aabee', multiline: true,
+  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#2499ff', multiline: true,
   defaultFontId: 'inter', maxCharsPerLine: 12, maxLines: 2, fixedFit: true, textLabel: 'Initials / short name',
   textSwatches: ['#ffffff', '#000000', '#ffd60a', '#ff4d4d', '#34c759', '#2aabee'],
-  accentSwatches: ['#2aabee', '#8e5cf7', '#34c759', '#f5a623', '#ff5c9d', '#16202b'],
+  accentSwatches: ['#2499ff', '#8e5cf7', '#34c759', '#f5a623', '#ff5c9d', '#16202b'],
   accentLabel: 'Badge colour',
   secondary: {
     label: 'Name under badge', hint: 'Optional — badge shrinks to make room',

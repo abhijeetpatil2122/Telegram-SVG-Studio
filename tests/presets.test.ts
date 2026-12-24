@@ -1,4 +1,5 @@
 import { gzipSync } from 'node:zlib'
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { PRESETS as CLIENT_PRESETS } from '../src/lib/presets.js'
 import { PRESETS, buildPreset, buildPresetFromParams, placeholderSlot, roundedRect } from '../api/preset.js'
@@ -19,7 +20,7 @@ describe('v5.6 preset TGS templates (server-side)', () => {
     for (const preset of PRESETS) {
       expect(preset.slot.w).toBeGreaterThanOrEqual(80)
       expect(preset.slot.h).toBeGreaterThanOrEqual(30)
-      expect(preset.defaultText.length).toBeGreaterThan(0)
+      if (preset.id !== 'verified-badge') expect(preset.defaultText.length).toBeGreaterThan(0)
     }
   })
 
@@ -96,15 +97,26 @@ describe('v5.4 template presets + transparent stills', () => {
     expect(gzipSync(Buffer.from(JSON.stringify(flexDoc))).byteLength).toBeLessThanOrEqual(64 * 1024)
   })
 
-  it('verified badge: centre slot + check overlay + name under shrunken badge', async () => {
+  it('verified badge: exact original by default; customisation only on request', async () => {
     const badge = PRESETS.find(p => p.id === 'verified-badge')!
+    const original = JSON.parse(readFileSync(new URL('../api/_assets/verified-badge.json', import.meta.url), 'utf8'))
+    // Default: byte-structural identity with the original TGS document —
+    // same layers/gradients/check/keyframes, nothing added or recoloured.
+    const dflt = buildPreset(badge, [], { accent: badge.defaultAccent }) as any
+    expect(dflt).toEqual(original)
+    expect(JSON.stringify(dflt)).toBe(JSON.stringify(original))
+    const fromParamsDefault = await buildPresetFromParams({
+      presetId: 'verified-badge', text: '', secondaryText: '',
+      fontId: 'inter', accent: badge.defaultAccent, style: { colour: '#ffffff', size: 100 },
+    })
+    expect(fromParamsDefault).toEqual(original)
     const slot = [{ paths: [roundedRect(256, 250, 180, 180, 40)], fill: '#ffffff' }]
     const name = [{ paths: [roundedRect(256, 438, 200, 40, 20)], fill: '#2aabee' }]
     const doc = buildPreset(badge, slot, { accent: '#8e5cf7', secondaryGlyphs: name }) as any
     const json = JSON.stringify(doc)
     expect(doc.op - doc.ip).toBe(120)
     expect(doc.layers.find((l: any) => l.ind === 8).hd).toBe(true) // original check hidden
-    expect(doc.layers.some((l: any) => l.nm === 'Check badge')).toBe(true)
+    expect(doc.layers.some((l: any) => l.nm === 'Check badge')).toBe(false) // no dot/badge artifact
     expect(doc.layers.some((l: any) => l.nm === 'Name under badge')).toBe(true)
     expect(doc.layers.find((l: any) => l.ind === 2).parent).toBe(14) // badge shrinks for name
     expect(gzipSync(Buffer.from(json)).byteLength).toBeLessThanOrEqual(64 * 1024)

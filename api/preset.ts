@@ -736,17 +736,18 @@ const flexButton: PresetDef = {
    3/4 gradient + 6 white outline pulse) filling the canvas, big white
    check (layer 8) coin-flipping via nulls 7<-5<-3, root null 2 bounce/
    squash. 512x512, 60fps, 120f. Centre is occupied by the check, so
-   customisation: user logo/initials take the centre (original check
-   hidden), a small check badge pops in at the seal's lower right, and
-   an optional name sits under a shrunken badge. Seal/check animation
+   customisation only on request: user logo/initials take the centre
+   (original check hidden), an optional name sits under a shrunken
+   badge, badge colour recolours only when a non-default colour is
+   picked. Default output is the exact original document. Seal/check animation
    timing untouched; content layers parent to seal layer 3 so they ride
    the root bounce. */
 const verifiedBadge: PresetDef = {
   id: 'verified-badge', category: 'verified-badges', name: 'Verified Badge', sub: 'Your logo or initials inside the seal',
-  defaultText: 'TG', defaultColour: '#ffffff', defaultAccent: '#2aabee', multiline: true,
+  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#2499ff', multiline: true,
   defaultFontId: 'inter', maxCharsPerLine: 12, maxLines: 2, fixedFit: true, textLabel: 'Initials / short name',
   textSwatches: ['#ffffff', '#000000', '#ffd60a', '#ff4d4d', '#34c759', '#2aabee'],
-  accentSwatches: ['#2aabee', '#8e5cf7', '#34c759', '#f5a623', '#ff5c9d', '#16202b'],
+  accentSwatches: ['#2499ff', '#8e5cf7', '#34c759', '#f5a623', '#ff5c9d', '#16202b'],
   accentLabel: 'Badge colour',
   secondary: {
     label: 'Name under badge', hint: 'Optional — badge shrinks to make room',
@@ -757,20 +758,26 @@ const verifiedBadge: PresetDef = {
   build(slot, { accent, secondaryGlyphs }) {
     const doc = cloneDoc(verifiedBadgeTemplate)
     const layers = doc.layers as LottieDoc[]
-    // Recolour the seal gradients from the chosen badge colour
-    // (light -> accent -> dark), keeping animated gradient endpoints.
-    const stops = [0, mix(accent, '#ffffff', 0.28), 0.55, accent, 1, shade(accent, 0.62)]
-    const stopArr: number[] = []
-    for (let i = 0; i < stops.length; i += 2) {
-      const [r, g, b] = hexRgb(stops[i + 1] as string)
-      stopArr.push(stops[i] as number, r, g, b)
-    }
-    stopArr.push(0, 1, 0.55, 1, 1, 1)
-    for (const ind of [3, 4]) {
-      const seal = layers.find(l => l.ind === ind)
-      const group = seal?.shapes?.[0] as LottieDoc | undefined
-      const grad = (group?.it as LottieDoc[] | undefined)?.find(x => x.ty === 'gf')
-      if (grad) grad.g = { p: 3, k: { a: 0, k: stopArr } }
+    const isDefaultColour = accent.toLowerCase() === verifiedBadge.defaultAccent
+    // Default (no logo/name, original colour) = the exact original TGS:
+    // same layers, gradients, check and keyframes, nothing added.
+    if (!slot.length && !secondaryGlyphs?.length && isDefaultColour) return doc
+    if (!isDefaultColour) {
+      // Recolour the seal gradients from the chosen badge colour
+      // (light -> accent -> dark), keeping animated gradient endpoints.
+      const stops = [0, mix(accent, '#ffffff', 0.28), 0.55, accent, 1, shade(accent, 0.62)]
+      const stopArr: number[] = []
+      for (let i = 0; i < stops.length; i += 2) {
+        const [r, g, b] = hexRgb(stops[i + 1] as string)
+        stopArr.push(stops[i] as number, r, g, b)
+      }
+      stopArr.push(0, 1, 0.55, 1, 1, 1)
+      for (const ind of [3, 4]) {
+        const seal = layers.find(l => l.ind === ind)
+        const group = seal?.shapes?.[0] as LottieDoc | undefined
+        const grad = (group?.it as LottieDoc[] | undefined)?.find(x => x.ty === 'gf')
+        if (grad) grad.g = { p: 3, k: { a: 0, k: stopArr } }
+      }
     }
     const front: LottieDoc[] = []
     if (slot.length) {
@@ -782,17 +789,6 @@ const verifiedBadge: PresetDef = {
           s: [[50, [70, 70]], [67, [108, 108]], [78, [100, 100]], [120, [100, 100]]],
           o: [[50, [0]], [60, [100]], [120, [100]]] }),
         shapes: slot.map(g => grp(g.paths, { ...g })), ip: 0, op: 120, st: 0, bm: 0,
-      })
-      front.push({
-        ddd: 0, ind: 12, ty: 4, nm: 'Check badge', parent: 3, sr: 1, ao: 0,
-        ks: ks({ p: [368, 368], a: [368, 368],
-          s: [[67, [0, 0]], [82, [112, 112]], [92, [100, 100]], [120, [100, 100]]],
-          o: [[67, [0]], [74, [100]], [120, [100]]] }),
-        shapes: [
-          grp([ellipse(368, 368, 52, 52)], { fill: shade(accent, 0.82), stroke: '#ffffff', strokeWidth: 7 }),
-          grp([curve([[338, 369], [359, 391], [400, 341]])], { stroke: '#ffffff', strokeWidth: 17 }),
-        ],
-        ip: 0, op: 120, st: 0, bm: 0,
       })
     }
     if (secondaryGlyphs?.length) {
@@ -1204,10 +1200,14 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
       slot = svgToSlotGroups(svg, preset.slot, slotStyle)
     }
   } else {
-    const font = await loadFont()
     const text = String(params.text ?? preset.defaultText).slice(0, 200)
-    const shown = preset.id === 'gift-notebook' ? wrapNote(text || preset.defaultText) : (text || preset.defaultText)
-    slot = textToSlotGroups(shown, font, preset.slot, slotStyle, preset.multiline)
+    if (preset.id === 'verified-badge' && !text.trim()) {
+      slot = []
+    } else {
+      const font = await loadFont()
+      const shown = preset.id === 'gift-notebook' ? wrapNote(text || preset.defaultText) : (text || preset.defaultText)
+      slot = textToSlotGroups(shown, font, preset.slot, slotStyle, preset.multiline)
+    }
   }
   const secondaryText = String(params.secondaryText || '').slice(0, 60)
   if (preset.secondary && secondaryText.trim()) {
@@ -1250,7 +1250,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const preset = PRESETS.find(p => p.id === body.presetId)
     if (!preset) return res.status(404).json({ error: 'Unknown preset.' })
     if (body.action === 'card') {
-      const doc = buildPreset(preset, placeholderSlot(preset, preset.defaultColour), { accent: preset.defaultAccent })
+      const doc = preset.id === 'verified-badge'
+        ? buildPreset(preset, [], { accent: preset.defaultAccent })
+        : buildPreset(preset, placeholderSlot(preset, preset.defaultColour), { accent: preset.defaultAccent })
       return res.status(200).json({ doc })
     }
     const doc = await buildPresetFromParams(body)

@@ -21,12 +21,13 @@ import { PresetPreview } from './components/PresetPreview'
    MainButton/SecondaryButton anywhere; every action is in-app. Heading
    style kept: small thin centred sticky name, solid top zone, blur fade. */
 
-/* Telegram paper-plane glyph only (inner plane, no circular badge)
-   for send buttons. Sizes: 20 primary pill, 16 small icon buttons. */
+/* Telegram paper-plane glyph only: the exact inner plane from the
+   circular Telegram logo (Simple Icons path), circle removed, cropped
+   to the plane's own bounds. Sizes: 20 primary pill, 16 small buttons. */
 function TelegramPlane({ size = 20 }: { size?: number }) {
   return (
-    <svg className="send-plane" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M9.04 15.31l-.38 5.32c.54 0 .78-.23 1.06-.5l2.55-2.44 5.28 3.87c.97.53 1.66.25 1.92-.9L22.95 4.5c.31-1.42-.51-1.98-1.46-1.63L2.4 10.2c-1.4.54-1.38 1.32-.24 1.67l4.88 1.52L18.37 6.2c.53-.35 1.02-.16.62.2L9.04 15.31z" />
+    <svg className="send-plane" width={size} height={size} viewBox="4.2 6.9 13.7 11.5" fill="currentColor" aria-hidden="true">
+      <path d="M16.906 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z" />
     </svg>
   )
 }
@@ -835,10 +836,10 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
             </div>
             {preset.multiline
               ? <textarea className="text-input editor-text" value={text} rows={preset.lineSelector ? lines : 2}
-                  placeholder="Type something short and punchy" aria-label="Preset text"
+                  placeholder={preset.id === 'verified-badge' ? 'Optional — leave empty for the original check' : 'Type something short and punchy'} aria-label="Preset text"
                   onChange={e => setText(cleanText(e.target.value, rowCount))} />
               : <input className="text-input" value={text} maxLength={maxPerLine}
-                  placeholder="Type something short and punchy" aria-label="Preset text"
+                  placeholder={preset.id === 'verified-badge' ? 'Optional — leave empty for the original check' : 'Type something short and punchy'} aria-label="Preset text"
                   onChange={e => setText(cleanText(e.target.value, 1))} />}
             {preset.maxCharsPerLine && (
               <p className="hint">
