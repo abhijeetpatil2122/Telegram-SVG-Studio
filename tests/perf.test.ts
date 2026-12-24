@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { Semaphore, profileForTier, tierFromSignals } from '../src/lib/perf.js'
+import { Semaphore, claimTapPlay, profileForTier, tierFromSignals } from '../src/lib/perf.js'
 import { stripCardDoc } from '../api/preset.js'
 
-describe('v6.0 device tier scaling', () => {
+describe('v6.1 device tier scaling', () => {
   it('classifies low-end, medium and high devices', () => {
     expect(tierFromSignals({ hardwareConcurrency: 4, deviceMemory: 2 })).toBe('low')
     expect(tierFromSignals({ hardwareConcurrency: 8, deviceMemory: 8, saveData: true })).toBe('low')
@@ -12,10 +12,10 @@ describe('v6.0 device tier scaling', () => {
     expect(tierFromSignals({})).toBe('medium')
   })
 
-  it('caps concurrent card playback per tier', () => {
-    expect(profileForTier('low').maxPlaying).toBe(0)
-    expect(profileForTier('medium').maxPlaying).toBe(4)
-    expect(profileForTier('high').maxPlaying).toBe(6)
+  it('nothing autoplays: one tap-to-play slot on every tier', () => {
+    expect(profileForTier('low').maxPlaying).toBe(1)
+    expect(profileForTier('medium').maxPlaying).toBe(1)
+    expect(profileForTier('high').maxPlaying).toBe(1)
     expect(profileForTier('low').cardDpr).toBe(1)
   })
 })
@@ -47,15 +47,14 @@ describe('playback budget semaphore', () => {
     expect(budget.running).toBe(0)
   })
 
-  it('low-end tap-to-play raises a zero budget to one', async () => {
-    const budget = new Semaphore(0)
-    let granted = false
-    const pending = budget.acquire('tap').then((g: boolean) => { granted = g })
-    await Promise.resolve()
-    expect(granted).toBe(false)
-    budget.setLimit(1)
-    await pending
-    expect(granted).toBe(true)
+  it('claiming tap-play stops the previous player', () => {
+    let stopped = 0
+    const releaseA = claimTapPlay(() => { stopped++ })
+    claimTapPlay(() => { stopped += 10 })
+    expect(stopped).toBe(1)
+    releaseA() // stale release must not clear the current player
+    claimTapPlay(() => { stopped += 100 })
+    expect(stopped).toBe(11)
   })
 })
 

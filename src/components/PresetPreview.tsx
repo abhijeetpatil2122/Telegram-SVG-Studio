@@ -1,24 +1,32 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AnimationItem } from 'lottie-web'
-import { allowTapPlay, buildQueue, perfProfile, playBudget } from '../lib/perf'
+import { buildQueue, claimTapPlay, perfProfile } from '../lib/perf'
 
 let lottiePromise: Promise<typeof import('lottie-web')> | null = null
-function loadLottie() {
+export function loadLottie() {
   lottiePromise ??= import('lottie-web')
   return lottiePromise
 }
 
 let previewSeq = 0
 
-/** Lottie preview with load scaling.
+/** Lottie preview, load-scaled for low-end devices.
  *
- * Card mode (home/library grid): canvas renderer at capped DPR, static
- * representative frame by default. It only plays while on screen AND
- * holding a slot from the global playback budget (low-end: 0 auto-play,
- * tap the play chip to animate one). Instantiation itself is queued so
- * a grid never parses 16 animations in the same frame.
+ * Player choice (v6.1 research): Telegram's rlottie/tlottie are native
+ * C++ renderers with no maintained official web build; the modern web
+ * option, @lottiefiles/dotlottie-web (ThorVG WASM), downloads ~500 KB
+ * compressed WASM before first frame vs lottie-web's ~77 KB gzip JS.
+ * On a low-end phone that WASM download+compile is the heavier path, so
+ * we keep lottie-web's canvas renderer, lazy-loaded, and simply never
+ * autoplay outside the editor.
  *
- * Editor mode: single preview, plays immediately, pauses when the tab
+ * Card mode (home/library/inventory): static representative frame on
+ * every tier. Tap the play chip (or hover on desktop) to play ONCE,
+ * then it stops back to the static frame. Only one card plays at a
+ * time globally. Instantiation is queued so a grid never parses many
+ * animations in one frame, and the item is destroyed on unmount.
+ *
+ * Editor mode: the single full animation, loops, pauses when the tab
  * is hidden or `paused` (colour sheet open). */
 export function PresetPreview({ document: doc, label, mode = 'card', paused = false }: {
   document: Record<string, unknown>
@@ -28,53 +36,38 @@ export function PresetPreview({ document: doc, label, mode = 'card', paused = fa
 }) {
   const mount = useRef<HTMLDivElement>(null)
   const itemRef = useRef<AnimationItem | null>(null)
+  const releaseRef = useRef<(() => void) | null>(null)
   const [playing, setPlaying] = useState(false)
-  const [tapPlay, setTapPlay] = useState(false)
   const profile = perfProfile()
-  const lowEnd = profile.tier === 'low'
+
+  const stopToStatic = () => {
+    const item = itemRef.current
+    if (item) item.goToAndStop(Math.round(item.totalFrames * 0.45), true)
+    setPlaying(false)
+    releaseRef.current?.()
+    releaseRef.current = null
+  }
+
+  const playOnce = () => {
+    const item = itemRef.current
+    if (!item || playing) return
+    releaseRef.current = claimTapPlay(stopToStatic)
+    item.loop = false
+    item.goToAndPlay(0, true)
+    setPlaying(true)
+  }
 
   useEffect(() => {
     const host = mount.current
     if (!host) return
     const id = `preview-${++previewSeq}`
-    const state = { cancelled: false, visible: mode === 'editor', granted: false }
-    let observer: IntersectionObserver | null = null
-
-    const syncPlayback = () => {
-      const item = itemRef.current
-      if (!item) return
-      const want = state.visible && state.granted && !document.hidden && !(mode === 'editor' && paused)
-      if (want) { item.play(); setPlaying(true) }
-      else { item.pause(); setPlaying(false) }
+    const state = { cancelled: false }
+    const onVisibility = () => {
+      if (!document.hidden) return
+      if (mode === 'editor') { itemRef.current?.pause(); setPlaying(false) }
+      else stopToStatic()
     }
-    const onVisibility = () => syncPlayback()
     document.addEventListener('visibilitychange', onVisibility)
-
-    const requestPlay = () => {
-      if (mode === 'editor') { state.granted = true; syncPlayback(); return }
-      void playBudget.acquire(id, state).then(granted => {
-        if (state.cancelled || !granted) return
-        state.granted = true
-        syncPlayback()
-      })
-    }
-    const releasePlay = () => {
-      state.granted = false
-      if (mode === 'card') playBudget.cancel(id)
-      syncPlayback()
-    }
-
-    if (mode === 'card' && typeof IntersectionObserver !== 'undefined') {
-      observer = new IntersectionObserver(entries => {
-        for (const entry of entries) {
-          state.visible = entry.isIntersecting
-          if (entry.isIntersecting) {
-            if (!lowEnd || tapPlay) requestPlay()
-          } else releasePlay()
-        }
-      }, { threshold: 0.15 })
-      observer.observe(host)
-    }
 
     void (async () => {
       if (mode === 'card') {
@@ -87,20 +80,23 @@ export function PresetPreview({ document: doc, label, mode = 'card', paused = fa
         const item = lottie.loadAnimation({
           container: host,
           renderer: 'canvas',
-          loop: true,
+          loop: mode === 'editor',
           autoplay: false,
           animationData: JSON.parse(JSON.stringify(doc)) as Record<string, unknown>,
           rendererSettings: {
             // @ts-expect-error lottie-web supports dpr at runtime; types omit it
-            dpr: mode === 'card' ? profile.cardDpr : Math.min(window.devicePixelRatio || 1, 2),
+            dpr: mode === 'card' ? profile.cardDpr : Math.min(window.devicePixelRatio || 1, 1.5),
             clearCanvas: true,
             preserveAspectRatio: 'xMidYMid meet',
           },
         })
         itemRef.current = item
         item.goToAndStop(Math.round(item.totalFrames * 0.45), true)
-        if (mode === 'editor') requestPlay()
-        else if (state.visible && (!lowEnd || tapPlay)) requestPlay()
+        if (mode === 'card') {
+          item.addEventListener('complete', stopToStatic)
+        } else if (!document.hidden && !paused) {
+          item.play(); setPlaying(true)
+        }
       } catch {
         if (!state.cancelled) host.textContent = label
       } finally {
@@ -110,9 +106,9 @@ export function PresetPreview({ document: doc, label, mode = 'card', paused = fa
 
     return () => {
       state.cancelled = true
-      observer?.disconnect()
       document.removeEventListener('visibilitychange', onVisibility)
-      if (mode === 'card') { playBudget.cancel(id); buildQueue.cancel(id) }
+      if (mode === 'card') buildQueue.cancel(id)
+      releaseRef.current?.()
       try { itemRef.current?.destroy() } catch { /* already gone */ }
       itemRef.current = null
       host.replaceChildren()
@@ -128,24 +124,13 @@ export function PresetPreview({ document: doc, label, mode = 'card', paused = fa
     else { item.play(); setPlaying(true) }
   }, [paused, mode])
 
-  useEffect(() => {
-    if (!tapPlay || mode !== 'card') return
-    allowTapPlay()
-    const id = `tap-${label}`
-    const state = { cancelled: false }
-    void playBudget.acquire(id, state).then(granted => {
-      if (state.cancelled || !granted) return
-      itemRef.current?.play(); setPlaying(true)
-    })
-    return () => { state.cancelled = true; playBudget.cancel(id) }
-  }, [tapPlay, mode, label])
-
   return (
-    <div className="preset-preview-wrap">
-      <div ref={mount} className="preset-preview" role="img" aria-label={`${label} animated preview`} />
-      {mode === 'card' && lowEnd && !playing && (
-        <span role="button" tabIndex={0} className="preview-play-chip" aria-label={`Animate ${label}`}
-          onClick={e => { e.stopPropagation(); e.preventDefault(); setTapPlay(true) }}>
+    <div className="preset-preview-wrap" onMouseEnter={mode === 'card' ? playOnce : undefined}>
+      <div ref={mount} className="preset-preview" role="img" aria-label={`${label} preview`} />
+      {mode === 'card' && !playing && (
+        <span role="button" tabIndex={0} className="preview-play-chip" aria-label={`Play ${label} once`}
+          onClick={e => { e.stopPropagation(); e.preventDefault(); playOnce() }}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); e.preventDefault(); playOnce() } }}>
           ▶
         </span>
       )}

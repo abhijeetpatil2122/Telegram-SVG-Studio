@@ -10,7 +10,7 @@ export type DeviceTier = 'low' | 'medium' | 'high'
 
 export type PerfProfile = {
   tier: DeviceTier
-  /** Max card animations playing at once (0 = static until tapped). */
+  /** Max tap-to-play animations at once (always 1; nothing autoplays). */
   maxPlaying: number
   /** Max concurrent card-doc fetches. */
   maxFetches: number
@@ -21,9 +21,9 @@ export type PerfProfile = {
 }
 
 export function profileForTier(tier: DeviceTier): PerfProfile {
-  if (tier === 'low') return { tier, maxPlaying: 0, maxFetches: 2, maxBuilds: 1, cardDpr: 1 }
-  if (tier === 'high') return { tier, maxPlaying: 6, maxFetches: 4, maxBuilds: 2, cardDpr: 2 }
-  return { tier, maxPlaying: 4, maxFetches: 3, maxBuilds: 2, cardDpr: 1.5 }
+  if (tier === 'low') return { tier, maxPlaying: 1, maxFetches: 2, maxBuilds: 1, cardDpr: 1 }
+  if (tier === 'high') return { tier, maxPlaying: 1, maxFetches: 4, maxBuilds: 2, cardDpr: 1.5 }
+  return { tier, maxPlaying: 1, maxFetches: 3, maxBuilds: 1, cardDpr: 1.25 }
 }
 
 export type DeviceSignals = {
@@ -119,7 +119,14 @@ const profile = typeof window !== 'undefined' ? perfProfile() : profileForTier('
 export const fetchQueue = new Semaphore(profile.maxFetches)
 export const buildQueue = new Semaphore(profile.maxBuilds)
 /** Concurrent card playback. Low-end starts at 0; a tap raises it to 1. */
-export const playBudget = new Semaphore(profile.maxPlaying)
-export function allowTapPlay(): void {
-  if (perfProfile().maxPlaying === 0) playBudget.setLimit(1)
+export const playBudget = new Semaphore(1)
+/** v6.1: nothing autoplays outside the editor. A tap/hover claims the
+    single playback slot, plays once, and stops back to a static frame;
+    claiming stops whoever was playing before. */
+let tapStop: (() => void) | null = null
+export function claimTapPlay(stop: () => void): () => void {
+  tapStop?.()
+  tapStop = stop
+  return () => { if (tapStop === stop) tapStop = null }
 }
+export function stopTapPlay(): void { tapStop?.(); tapStop = null }

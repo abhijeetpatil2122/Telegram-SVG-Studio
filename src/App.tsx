@@ -344,7 +344,25 @@ function UploadZone({ accept, label, hint, file, onFile }: { accept: string; lab
   const [url, setUrl] = useState('')
   useEffect(() => {
     if (!file || !file.type.startsWith('image/')) { setUrl(''); return }
-    const u = URL.createObjectURL(file); setUrl(u); return () => URL.revokeObjectURL(u)
+    let alive = true
+    let objectUrl = ''
+    // Downscale before decoding for the thumbnail: showing the picked
+    // photo must not decode a full-size camera image on low-end phones.
+    void (async () => {
+      try {
+        const bitmap = await createImageBitmap(file, { resizeWidth: 256, resizeQuality: 'medium' } as ImageBitmapOptions)
+        const c = document.createElement('canvas')
+        c.width = bitmap.width; c.height = bitmap.height
+        c.getContext('2d')?.drawImage(bitmap, 0, 0)
+        bitmap.close()
+        if (alive) setUrl(c.toDataURL('image/webp', 0.8))
+        c.width = 0; c.height = 0
+      } catch {
+        objectUrl = URL.createObjectURL(file)
+        if (alive) setUrl(objectUrl)
+      }
+    })()
+    return () => { alive = false; if (objectUrl) URL.revokeObjectURL(objectUrl) }
   }, [file])
   return (
     <button className="upload-zone" onClick={() => ref.current?.click()} onDragOver={e => e.preventDefault()}
@@ -391,7 +409,7 @@ function ResultCard({ result, base, ctx }: { result: ConvertResult; base: string
   return (
     <div className="card result-card">
       <div className="result-stage checker">
-        {webmUrl ? <video src={webmUrl} className="result-video" autoPlay loop muted playsInline />
+        {webmUrl ? <video src={webmUrl} className="result-video" muted playsInline preload="metadata" controls />
           : tgsUrl ? <TgsPreview src={tgsUrl} /> : pngUrl ? <img src={pngUrl} alt="Result" /> : <p>No preview</p>}
       </div>
       <p className="result-meta">
@@ -713,6 +731,7 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     setLogoFile(file); setResult(null); setLogoSvg(''); setLogoBusy(true)
     try {
       if (/svg|xml/.test(file.type) || /\.(svg|xml)$/i.test(file.name)) {
+        if (file.size > 2 * 1024 * 1024) throw new Error('That SVG logo is over 2 MB. Use a smaller one.')
         setLogoSvg(await file.text())
       } else {
         ctx.setNotice('Tracing your logo…')

@@ -32,12 +32,19 @@ function canvasBlob(canvas: HTMLCanvasElement, type: string, quality?: number): 
   })
 }
 
+export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+export const MAX_RASTER_EDGE = 1024
+
 async function decodeImage(source: Blob): Promise<ImageBitmap | HTMLImageElement> {
   if ('createImageBitmap' in window) {
     try {
-      return await createImageBitmap(source)
+      // Ask the decoder itself to downscale: a 50 MP phone photo never
+      // materialises at full size in memory on a low-end device.
+      return await createImageBitmap(source, {
+        resizeWidth: MAX_RASTER_EDGE, resizeQuality: 'high',
+      } as ImageBitmapOptions)
     } catch {
-      // Fall through to the broadly supported Image decoder.
+      try { return await createImageBitmap(source) } catch { /* fall through */ }
     }
   }
   const url = URL.createObjectURL(source)
@@ -202,8 +209,8 @@ async function prepareRasterBlob(
   // Downscale huge artwork for tracing; upscale small icons (up to 4x) so
   // the tracer sees a smooth anti-aliased alpha field instead of a coarse
   // staircase it would faithfully reproduce as wavy outlines.
-  const scale = longest > 2048
-    ? 2048 / longest
+  const scale = longest > MAX_RASTER_EDGE
+    ? MAX_RASTER_EDGE / longest
     : longest < 512
       ? Math.min(4, 512 / longest)
       : 1
@@ -237,6 +244,10 @@ async function prepareRasterBlob(
     if (pixels[index] < 255) { hasTransparency = true; break }
   }
   const png = await canvasBlob(finalCanvas, 'image/png')
+  // Release the big backing stores promptly; low-end WebViews are slow
+  // to reclaim canvas memory on their own.
+  canvas.width = 0; canvas.height = 0
+  if (finalCanvas !== canvas) { finalCanvas.width = 0; finalCanvas.height = 0 }
   if (png.size > 4 * 1024 * 1024) {
     throw new Error('The prepared PNG exceeds 4 MB. Use a smaller image or crop it first.')
   }
@@ -313,6 +324,9 @@ export async function prepareArtwork(
   file: File,
   options: { removeBackground: boolean; tolerance: number },
 ): Promise<PreparedArtwork> {
+  if (file.size > MAX_UPLOAD_BYTES) {
+    throw new Error('That file is over 25 MB. Pick a smaller image — stickers only need 512 px.')
+  }
   if (isSvgDocument(file)) {
     const svg = await svgRenderSource(file)
     if (SVG_RASTER_FALLBACK.test(svg.source)) {
