@@ -174,6 +174,7 @@ export function applyTelegramTheme(tg?: TelegramWebApp) {
     if (value) root.style.setProperty(cssName, value)
   }
   root.dataset.telegramTheme = tg.colorScheme || 'dark'
+  root.dataset.sfFullscreen = tg.isFullscreen ? '1' : '0'
   root.style.colorScheme = tg.colorScheme || 'dark'
   setInsets('safe-area-inset', tg.safeAreaInset)
   setInsets('content-safe-area-inset', tg.contentSafeAreaInset)
@@ -218,10 +219,11 @@ export function haptic(
 
 
 /**
- * Initialise Telegram before first render (Paradox structure): ready,
- * expand, fullscreen, inset/theme sync and event listeners all happen
- * before React paints, so the first frame already has correct insets
- * and shell height instead of fallback values.
+ * Initialise Telegram before first render: ready, expand (normal mode —
+ * NOT fullscreen; fullscreen is a user setting applied after settings
+ * load), inset/theme sync and event listeners all happen before React
+ * paints, so the first frame already has correct insets and shell
+ * height instead of fallback values.
  */
 export function initializeTelegram(): TelegramWebApp | undefined {
   const tg = getTelegramWebApp()
@@ -230,7 +232,6 @@ export function initializeTelegram(): TelegramWebApp | undefined {
   try {
     tg.ready?.()
     tg.expand?.()
-    if (!tg.isVersionAtLeast || tg.isVersionAtLeast('8.0')) tg.requestFullscreen?.()
     tg.lockOrientation?.()
     tg.disableVerticalSwipes?.()
   } catch {

@@ -13,6 +13,7 @@ import { HeroAnimation } from './components/HeroAnimation'
 import type { ArtworkTarget } from './lib/image'
 import { fetchQueue } from './lib/perf'
 import { applyTelegramTheme, getTelegramWebApp, haptic, isInsideTelegram } from './lib/telegram'
+import { applyFullscreenSetting, loadSettings, readLocalSettings, saveSettings, type AppSettings } from './lib/settings'
 import { fileBaseName, formatBytes } from './lib/format'
 import { PRESETS, PRESET_CATEGORIES, type AnimMode, type PresetCategory, type PresetDef } from './lib/presets'
 import { SLOT_FONTS, parseUploadedFont, type SlotStyle } from './lib/slotshapes'
@@ -99,6 +100,9 @@ type Ctx = {
   sendToChat: (blob: Blob | null, filename: string) => Promise<void>
   setCta: (cta: CtaState | null) => void
   authHeaders: () => Record<string, string>
+  settings: AppSettings
+  settingsReady: boolean
+  updateSettings: (patch: Partial<AppSettings>) => void
 }
 type CtaState = { label: string; onClick: () => void; disabled?: boolean; busy?: boolean }
 
@@ -150,6 +154,45 @@ export default function App() {
   const [cta, setCta] = useState<CtaState | null>(null)
   const [sendConfigured, setSendConfigured] = useState(false)
   const [sending, setSending] = useState('')
+  // Settings: local mirror paints instantly; CloudStorage (source of
+  // truth in Telegram) resolves before home previews fetch/play.
+  const [settings, setSettings] = useState<AppSettings>(() => readLocalSettings())
+  const [settingsReady, setSettingsReady] = useState(false)
+  useEffect(() => {
+    let alive = true
+    loadSettings(tg).then(loaded => {
+      if (!alive) return
+      setSettings(loaded)
+      setSettingsReady(true)
+      applyFullscreenSetting(tg, loaded.fullscreen)
+    }).catch(() => { if (alive) setSettingsReady(true) })
+    return () => { alive = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const updateSettings = useCallback((patch: Partial<AppSettings>) => {
+    setSettings(prev => {
+      const next = { ...prev, ...patch }
+      saveSettings(tg, next)
+      if (patch.fullscreen !== undefined) applyFullscreenSetting(tg, next.fullscreen)
+      return next
+    })
+    haptic(tg, 'selection')
+  }, [tg])
+  // Keep the toggle honest if the user exits fullscreen from Telegram UI.
+  useEffect(() => {
+    if (!insideTelegram || !tg?.onEvent) return
+    const onFullscreen = () => {
+      applyTelegramTheme(tg)
+      setSettings(prev => {
+        if (prev.fullscreen === Boolean(tg.isFullscreen)) return prev
+        const next = { ...prev, fullscreen: Boolean(tg.isFullscreen) }
+        saveSettings(tg, next)
+        return next
+      })
+    }
+    tg.onEvent('fullscreenChanged', onFullscreen)
+    return () => tg.offEvent?.('fullscreenChanged', onFullscreen)
+  }, [tg, insideTelegram])
   useEffect(() => {
     fetch('/api/config').then(r => r.json())
       .then((d: { sendConfigured?: boolean }) => setSendConfigured(Boolean(d.sendConfigured)))
@@ -269,7 +312,7 @@ export default function App() {
     return { svg: String(data.svg || ''), tgsBlob, webpBlob, pngBlob, tgsBytes: Number(data.tgsBytes || tgsBlob?.size || 0), paths: Number(data.paths || 0), profile: String(data.profile || 'Auto'), note: String(data.tgsError || prepared.sourceNote || '') }
   }, [authHeaders])
 
-  const ctx: Ctx = { tg, go, download, downloading, setNotice, saveCreation, convert, creations, setCreations, theme, setTheme, inside: insideTelegram, canSend, sendConfigured, sending, sendToChat, setCta, openPreset: p => { setPresetDef(p); go('editor') }, favourites, toggleFavourite, authHeaders }
+  const ctx: Ctx = { tg, go, download, downloading, setNotice, saveCreation, convert, creations, setCreations, theme, setTheme, inside: insideTelegram, canSend, sendConfigured, sending, sendToChat, setCta, openPreset: p => { setPresetDef(p); go('editor') }, favourites, toggleFavourite, authHeaders, settings, settingsReady, updateSettings }
 
   if ((!insideTelegram || !tg?.initData) && !devBypass) {
     return (
@@ -410,7 +453,7 @@ function ResultCard({ result, base, ctx }: { result: ConvertResult; base: string
     <div className="card result-card">
       <div className="result-stage checker">
         {webmUrl ? <video src={webmUrl} className="result-video" muted playsInline preload="metadata" controls />
-          : tgsUrl ? <TgsPreview src={tgsUrl} /> : pngUrl ? <img src={pngUrl} alt="Result" /> : <p>No preview</p>}
+          : tgsUrl ? <TgsPreview src={tgsUrl} autoplay={ctx.settings.autoplay} /> : pngUrl ? <img src={pngUrl} alt="Result" /> : <p>No preview</p>}
       </div>
       <p className="result-meta">
         {result.webmBlob ? `Animated WebM · ${formatBytes(result.webmBlob.size)}${result.webmBlob.size > 256 * 1024 ? ' · over Telegram 256 KB video-sticker cap' : ''} · ` : ''}
@@ -484,7 +527,10 @@ function PresetCard({ preset, ctx, onClick, compact }: { preset: PresetDef; ctx:
   const wrapRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     // Fetch the card document only when the card nears the viewport —
-    // opening home must not fire 16 preset requests at once.
+    // opening home must not fire 16 preset requests at once. Also wait
+    // for settings (CloudStorage) so autoplay preference is known
+    // before any preview loads.
+    if (!ctx.settingsReady) return
     let alive = true
     const load = () => { fetchCardDoc(ctx, preset).then(next => { if (alive) setDoc(next) }) }
     const el = wrapRef.current
@@ -495,12 +541,12 @@ function PresetCard({ preset, ctx, onClick, compact }: { preset: PresetDef; ctx:
     observer.observe(el)
     return () => { alive = false; observer.disconnect() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset.id])
+  }, [preset.id, ctx.settingsReady])
   return (
     <div ref={wrapRef} className={`template-card-wrap${compact ? ' is-compact' : ''}`}>
       <button className="template-card preset-card" onClick={onClick}>
         {doc
-          ? <PresetPreview document={doc} label={preset.name} />
+          ? <PresetPreview document={doc} label={preset.name} autoplay={ctx.settings.autoplay} />
           : <div className="preset-preview preset-skeleton" role="img" aria-label={`${preset.name} preview loading`} />}
         <span className="template-meta">{preset.name}</span>
         {!compact && <small className="preset-sub">{preset.sub}</small>}
@@ -731,8 +777,19 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     setLogoFile(file); setResult(null); setLogoSvg(''); setLogoBusy(true)
     try {
       if (/svg|xml/.test(file.type) || /\.(svg|xml)$/i.test(file.name)) {
-        if (file.size > 2 * 1024 * 1024) throw new Error('That SVG logo is over 2 MB. Use a smaller one.')
-        setLogoSvg(await file.text())
+        const { shrinkSvgText } = await import('./lib/image')
+        const shrunk = shrinkSvgText(await file.text())
+        if (shrunk.length <= 2_500_000) {
+          setLogoSvg(shrunk)
+        } else {
+          // Very detailed SVG: rasterize + trace it down instead of
+          // rejecting the user's logo for its file size.
+          ctx.setNotice('Simplifying your logo…')
+          const made = await ctx.convert(file, { motion: 'still', target: 'sticker', quality: 'auto' })
+          if (!made.svg) throw new Error('That logo could not be read.')
+          setLogoSvg(made.svg)
+          ctx.setNotice('Logo simplified — it is now inside the preset.')
+        }
       } else {
         ctx.setNotice('Tracing your logo…')
         const made = await ctx.convert(file, { motion: 'still', target: 'sticker', quality: 'auto' })
@@ -1155,7 +1212,7 @@ function InventoryScreen({ ctx }: { ctx: Ctx }) {
             <div key={c.id} className="card feed-card">
               <div className="feed-thumb checker">
                 {c.dataUrl && c.filename?.endsWith('.tgs')
-                  ? <span className="feed-tgs"><TgsPreview src={c.dataUrl} /></span>
+                  ? <span className="feed-tgs"><TgsPreview src={c.dataUrl} autoplay={ctx.settings.autoplay} /></span>
                   : c.thumb ? <img src={c.thumb} alt="" /> : <Sparkles size={26} />}
               </div>
               <strong className="feed-title" title={c.title}>{c.title}</strong>
@@ -1214,6 +1271,21 @@ function ProfileScreen({ ctx }: { ctx: Ctx }) {
         <ChevronLeft size={18} className="row-chevron" />
       </button>
       <h2 className="section-title">Settings</h2>
+      <div className="card pad settings-card">
+        <div className="switch-row settings-row">
+          <span>Fullscreen<small className="motion-hint">Off opens in normal mode; on uses the whole screen</small></span>
+          <button role="switch" aria-checked={ctx.settings.fullscreen} aria-label="Fullscreen"
+            className={`switch${ctx.settings.fullscreen ? ' is-on' : ''}`}
+            onClick={() => ctx.updateSettings({ fullscreen: !ctx.settings.fullscreen })}><span /></button>
+        </div>
+        <div className="switch-row settings-row">
+          <span>Autoplay previews<small className="motion-hint">Off keeps previews still until you tap; on plays visible ones</small></span>
+          <button role="switch" aria-checked={ctx.settings.autoplay} aria-label="Autoplay previews"
+            className={`switch${ctx.settings.autoplay ? ' is-on' : ''}`}
+            onClick={() => ctx.updateSettings({ autoplay: !ctx.settings.autoplay })}><span /></button>
+        </div>
+        <p className="hint settings-note">Saved to your Telegram account (CloudStorage), so they follow you across devices.</p>
+      </div>
       <div className="card pad">
         <p className="field-label">Theme</p>
         <div className="theme-grid">

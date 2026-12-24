@@ -1258,6 +1258,7 @@ export function svgToSlotGroups(svg: string, slot: SlotArea, style: SlotStyle): 
    no template data. Export returns the gzipped TGS (<=64 KB)
    built server-side; preview returns the document to animate. */
 import { createHash, timingSafeEqual } from 'node:crypto'
+import { gunzipSync } from 'node:zlib'
 import { gzipSync } from 'node:zlib'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { validateTelegramInitData } from './lib/telegram.js'
@@ -1328,8 +1329,9 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
   let secondaryGlyphs: SlotGroup[] | undefined
   const loadFont = async (): Promise<Font> => {
     if (params.uploadedFontBase64) {
-      const bytes = Buffer.from(params.uploadedFontBase64, 'base64')
-      if (bytes.byteLength > 8 * 1024 * 1024) throw new Error('That font file is over 8 MB.')
+      const raw = String(params.uploadedFontBase64)
+      let bytes = Buffer.from(raw.startsWith('gz:') ? raw.slice(3) : raw, 'base64')
+      if (raw.startsWith('gz:')) bytes = gunzipSync(bytes)
       return parseFont(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer)
     }
     const fontId = SLOT_FONTS.some(f => f.id === params.fontId) ? String(params.fontId) : (preset.defaultFontId ?? 'baloo-2')
@@ -1339,7 +1341,7 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
     const svg = String(params.logoSvg || '')
     if (!svg) slot = []
     else {
-      if (svg.length > 2_000_000) throw new Error('That logo is too large.')
+      if (svg.length > 4_000_000) throw new Error('That logo could not be read.')
       slot = svgToSlotGroups(svg, preset.slot, slotStyle)
     }
   } else {

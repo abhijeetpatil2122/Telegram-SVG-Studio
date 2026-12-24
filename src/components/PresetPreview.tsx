@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AnimationItem } from 'lottie-web'
-import { buildQueue, claimTapPlay, perfProfile } from '../lib/perf'
+import { autoplayBudget, buildQueue, claimTapPlay, perfProfile } from '../lib/perf'
 
 let lottiePromise: Promise<typeof import('lottie-web')> | null = null
 export function loadLottie() {
@@ -28,17 +28,23 @@ let previewSeq = 0
  *
  * Editor mode: the single full animation, loops, pauses when the tab
  * is hidden or `paused` (colour sheet open). */
-export function PresetPreview({ document: doc, label, mode = 'card', paused = false }: {
+export function PresetPreview({ document: doc, label, mode = 'card', paused = false, autoplay = false }: {
   document: Record<string, unknown>
   label: string
   mode?: 'card' | 'editor'
   paused?: boolean
+  /** Settings opt-in (default off): visible cards loop within the
+      perf autoplay budget; off-screen cards pause and release. */
+  autoplay?: boolean
 }) {
   const mount = useRef<HTMLDivElement>(null)
   const itemRef = useRef<AnimationItem | null>(null)
   const releaseRef = useRef<(() => void) | null>(null)
   const [playing, setPlaying] = useState(false)
+  const [ready, setReady] = useState(false)
+  const [visible, setVisible] = useState(false)
   const profile = perfProfile()
+  const autoplayId = useRef(`autoplay-${++previewSeq}`)
 
   const stopToStatic = () => {
     const item = itemRef.current
@@ -92,6 +98,7 @@ export function PresetPreview({ document: doc, label, mode = 'card', paused = fa
         })
         itemRef.current = item
         item.goToAndStop(Math.round(item.totalFrames * 0.45), true)
+        setReady(true)
         if (mode === 'card') {
           item.addEventListener('complete', stopToStatic)
         } else if (!document.hidden && !paused) {
@@ -111,10 +118,47 @@ export function PresetPreview({ document: doc, label, mode = 'card', paused = fa
       releaseRef.current?.()
       try { itemRef.current?.destroy() } catch { /* already gone */ }
       itemRef.current = null
+      autoplayBudget.cancel(autoplayId.current)
       host.replaceChildren()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc, label, mode])
+
+  useEffect(() => {
+    if (mode !== 'card') return
+    const el = mount.current
+    if (!el || typeof IntersectionObserver === 'undefined') { setVisible(true); return }
+    const observer = new IntersectionObserver(entries => {
+      setVisible(entries.some(e => e.isIntersecting))
+    }, { rootMargin: '40px' })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [mode])
+
+  useEffect(() => {
+    if (mode !== 'card' || !ready) return
+    const item = itemRef.current
+    if (!item) return
+    if (!autoplay || !visible || document.hidden) {
+      autoplayBudget.cancel(autoplayId.current)
+      if (!playing) return
+      item.goToAndStop(Math.round(item.totalFrames * 0.45), true)
+      setPlaying(false)
+      return
+    }
+    const state = { cancelled: false }
+    void autoplayBudget.acquire(autoplayId.current, state).then(granted => {
+      if (!granted || state.cancelled || !itemRef.current) return
+      itemRef.current.loop = true
+      itemRef.current.play()
+      setPlaying(true)
+    })
+    return () => {
+      state.cancelled = true
+      autoplayBudget.cancel(autoplayId.current)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoplay, visible, ready, mode])
 
   useEffect(() => {
     if (mode !== 'editor') return
@@ -127,7 +171,7 @@ export function PresetPreview({ document: doc, label, mode = 'card', paused = fa
   return (
     <div className="preset-preview-wrap" onMouseEnter={mode === 'card' ? playOnce : undefined}>
       <div ref={mount} className="preset-preview" role="img" aria-label={`${label} preview`} />
-      {mode === 'card' && !playing && (
+      {mode === 'card' && !playing && !autoplay && (
         <span role="button" tabIndex={0} className="preview-play-chip" aria-label={`Play ${label} once`}
           onClick={e => { e.stopPropagation(); e.preventDefault(); playOnce() }}
           onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); e.preventDefault(); playOnce() } }}>

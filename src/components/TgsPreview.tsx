@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AnimationItem } from 'lottie-web'
-import { claimTapPlay, perfProfile } from '../lib/perf'
+import { autoplayBudget, claimTapPlay, perfProfile } from '../lib/perf'
 import { loadLottie } from './PresetPreview'
 
 /** TGS preview (result card / inventory) on the same lazy lottie-web
@@ -8,7 +8,7 @@ import { loadLottie } from './PresetPreview'
     gone. Static frame by default on every tier; tap ▶ to play once,
     then it stops back to static. Only one preview plays at a time.
     The doc is only fetched/decoded when the preview nears viewport. */
-export function TgsPreview({ src }: { src: string }) {
+export function TgsPreview({ src, autoplay = false }: { src: string; autoplay?: boolean }) {
   const wrap = useRef<HTMLDivElement>(null)
   const mount = useRef<HTMLDivElement>(null)
   const itemRef = useRef<AnimationItem | null>(null)
@@ -17,6 +17,8 @@ export function TgsPreview({ src }: { src: string }) {
   const [ready, setReady] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [error, setError] = useState('')
+  const [visible, setVisible] = useState(false)
+  const autoplayId = useRef(`tgs-autoplay-${Math.random().toString(36).slice(2)}`)
 
   const stopToStatic = () => {
     const item = itemRef.current
@@ -43,6 +45,36 @@ export function TgsPreview({ src }: { src: string }) {
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
+
+  useEffect(() => {
+    const el = wrap.current
+    if (!el || typeof IntersectionObserver === 'undefined') { setVisible(true); return }
+    const observer = new IntersectionObserver(entries => {
+      setVisible(entries.some(e => e.isIntersecting))
+    }, { rootMargin: '40px' })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    if (!ready) return
+    const item = itemRef.current
+    if (!item) return
+    if (!autoplay || !visible || document.hidden) {
+      autoplayBudget.cancel(autoplayId.current)
+      if (playing) stopToStatic()
+      return
+    }
+    const state = { cancelled: false }
+    void autoplayBudget.acquire(autoplayId.current, state).then(granted => {
+      if (!granted || state.cancelled || !itemRef.current) return
+      itemRef.current.loop = true
+      itemRef.current.play()
+      setPlaying(true)
+    })
+    return () => { state.cancelled = true; autoplayBudget.cancel(autoplayId.current) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoplay, visible, ready])
 
   useEffect(() => {
     const host = mount.current
@@ -97,7 +129,7 @@ export function TgsPreview({ src }: { src: string }) {
   return (
     <div className="tgs-preview-wrap" ref={wrap} onMouseEnter={playOnce}>
       <div className="preset-preview tgs-player-mount" ref={mount} />
-      {ready && !playing && (
+      {ready && !playing && !autoplay && (
         <button type="button" className="preview-play-chip is-static" aria-label="Play animation once"
           onClick={e => { e.stopPropagation(); playOnce() }}>▶</button>
       )}

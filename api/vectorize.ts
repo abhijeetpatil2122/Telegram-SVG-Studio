@@ -18,7 +18,7 @@ async function readBody(req: VercelRequest): Promise<Buffer> {
   for await (const chunk of req) {
     const part = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
     size += part.length
-    if (size > MAX_BYTES) throw new Error('Image exceeds the 4 MB upload limit.')
+    if (size > MAX_BYTES) throw new Error('That image could not be read.')
     chunks.push(part)
   }
   return Buffer.concat(chunks)

@@ -39,13 +39,22 @@ export const SLOT_FONTS = [
 ]
 
 export async function parseUploadedFont(file: File): Promise<{ name: string; base64: string }> {
-  if (file.size > 8 * 1024 * 1024) throw new Error('That font file is over 8 MB.')
   const buffer = await file.arrayBuffer()
   const { parse: parseFont } = await import('opentype.js')
   const font = parseFont(buffer)
   const name = font.names?.fontFamily?.en || font.names?.fullName?.en || file.name.replace(/\.[^.]+$/, '')
-  const bytes = new Uint8Array(buffer)
+  // Gzip before base64 so large font files fit one server request
+  // instead of being rejected for size. Server inflates 'gz:' payloads.
+  let payload = new Uint8Array(buffer)
+  let prefix = ''
+  try {
+    if (typeof CompressionStream !== 'undefined') {
+      const stream = new Blob([buffer]).stream().pipeThrough(new CompressionStream('gzip'))
+      const gz = new Uint8Array(await new Response(stream).arrayBuffer())
+      if (gz.length < payload.length) { payload = gz; prefix = 'gz:' }
+    }
+  } catch { /* send raw */ }
   let binary = ''
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-  return { name, base64: btoa(binary) }
+  for (let i = 0; i < payload.length; i += 0x8000) binary += String.fromCharCode(...payload.subarray(i, i + 0x8000))
+  return { name, base64: prefix + btoa(binary) }
 }

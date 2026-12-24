@@ -32,8 +32,25 @@ function canvasBlob(canvas: HTMLCanvasElement, type: string, quality?: number): 
   })
 }
 
-export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 export const MAX_RASTER_EDGE = 1024
+/* Internal transport ceiling for one server request (platform body
+   limit), NOT a user-facing upload restriction: the pipeline below
+   downscales/compresses any input to fit it instead of rejecting. */
+const TRANSPORT_BYTES = 3_800_000
+
+/** Losslessly-ish shrink SVG text: drop comments/metadata/editor
+    cruft and trim number precision. Used so large designer SVGs fit
+    the transport ceiling without being rejected. */
+export function shrinkSvgText(source: string): string {
+  return source
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<metadata[\s\S]*?<\/metadata>/gi, '')
+    .replace(/<sodipodi:namedview[\s\S]*?(?:\/>|<\/sodipodi:namedview>)/gi, '')
+    .replace(/\s(?:inkscape|sodipodi|sketch|figma):[a-z-]+="[^"]*"/gi, '')
+    .replace(/-?\d+\.\d{3,}/g, m => String(Math.round(Number(m) * 100) / 100))
+    .replace(/>\s+</g, '><')
+    .trim()
+}
 
 async function decodeImage(source: Blob): Promise<ImageBitmap | HTMLImageElement> {
   if ('createImageBitmap' in window) {
@@ -243,20 +260,37 @@ async function prepareRasterBlob(
   for (let index = 3; index < pixels.length; index += 4) {
     if (pixels[index] < 255) { hasTransparency = true; break }
   }
-  const png = await canvasBlob(finalCanvas, 'image/png')
+  const sourceWidth = finalCanvas.width
+  const sourceHeight = finalCanvas.height
+  let png = await canvasBlob(finalCanvas, 'image/png')
+  // No user-facing size rejection: if the prepared PNG is too big for
+  // one server request, step the raster down and re-encode until it
+  // fits. Stickers render at 512px, so tracing input stays plenty.
+  let work = finalCanvas
+  while (png.size > TRANSPORT_BYTES && Math.max(work.width, work.height) > 256) {
+    const next = document.createElement('canvas')
+    next.width = Math.max(1, Math.round(work.width * 0.75))
+    next.height = Math.max(1, Math.round(work.height * 0.75))
+    const nextContext = next.getContext('2d', { alpha: true })
+    if (!nextContext) break
+    nextContext.imageSmoothingEnabled = true
+    nextContext.imageSmoothingQuality = 'high'
+    nextContext.drawImage(work, 0, 0, next.width, next.height)
+    if (work !== finalCanvas) { work.width = 0; work.height = 0 }
+    work = next
+    png = await canvasBlob(work, 'image/png')
+  }
   // Release the big backing stores promptly; low-end WebViews are slow
   // to reclaim canvas memory on their own.
   canvas.width = 0; canvas.height = 0
   if (finalCanvas !== canvas) { finalCanvas.width = 0; finalCanvas.height = 0 }
-  if (png.size > 4 * 1024 * 1024) {
-    throw new Error('The prepared PNG exceeds 4 MB. Use a smaller image or crop it first.')
-  }
+  if (work !== finalCanvas && work !== canvas) { work.width = 0; work.height = 0 }
   return {
     upload: png,
     uploadType: 'image/png',
     renderSource: png,
-    sourceWidth: finalCanvas.width,
-    sourceHeight: finalCanvas.height,
+    sourceWidth,
+    sourceHeight,
     hasTransparency,
     backgroundRemoved,
     trimmed: trimmedResult.trimmed,
@@ -291,7 +325,7 @@ function inlineComputedSvgStyles(source: string): string {
         ['strokeDasharray', 'stroke-dasharray'], ['fillRule', 'fill-rule'],
         ['stopColor', 'stop-color'], ['stopOpacity', 'stop-opacity'],
       ]
-      const elements = [imported, ...imported.querySelectorAll('*')]
+      const elements = [imported, ...Array.from(imported.querySelectorAll('*'))]
       for (const el of elements) {
         const style = getComputedStyle(el as Element)
         if (style.display === 'none' && el !== imported) {
@@ -324,9 +358,8 @@ export async function prepareArtwork(
   file: File,
   options: { removeBackground: boolean; tolerance: number },
 ): Promise<PreparedArtwork> {
-  if (file.size > MAX_UPLOAD_BYTES) {
-    throw new Error('That file is over 25 MB. Pick a smaller image — stickers only need 512 px.')
-  }
+  // No arbitrary upload-size rejection: only Telegram's output limits
+  // apply. Large inputs are downscaled/compressed by the pipeline.
   if (isSvgDocument(file)) {
     const svg = await svgRenderSource(file)
     if (SVG_RASTER_FALLBACK.test(svg.source)) {
@@ -340,7 +373,16 @@ export async function prepareArtwork(
         'SVG rendered first (text/clip/mask/filter), then traced',
       )
     }
-    const inlined = inlineComputedSvgStyles(svg.source)
+    const inlined = shrinkSvgText(inlineComputedSvgStyles(svg.source))
+    if (inlined.length > TRANSPORT_BYTES) {
+      // Extremely detailed vector: render + trace it down to sticker
+      // scale instead of rejecting it for file size.
+      return prepareRasterBlob(
+        svg.blob,
+        options,
+        'Detailed SVG rendered first, then traced at sticker scale',
+      )
+    }
     return {
       upload: new Blob([inlined], { type: 'image/svg+xml' }),
       uploadType: 'image/svg+xml',

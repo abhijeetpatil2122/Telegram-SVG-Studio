@@ -10,8 +10,11 @@ export type DeviceTier = 'low' | 'medium' | 'high'
 
 export type PerfProfile = {
   tier: DeviceTier
-  /** Max tap-to-play animations at once (always 1; nothing autoplays). */
+  /** Max tap-to-play animations at once (always 1). */
   maxPlaying: number
+  /** Max autoplaying card animations when the user enables autoplay
+      in settings (default off). Visible cards only, budget-enforced. */
+  autoplayMax: number
   /** Max concurrent card-doc fetches. */
   maxFetches: number
   /** Max concurrent Lottie instantiations (parse + first frame). */
@@ -21,9 +24,9 @@ export type PerfProfile = {
 }
 
 export function profileForTier(tier: DeviceTier): PerfProfile {
-  if (tier === 'low') return { tier, maxPlaying: 1, maxFetches: 2, maxBuilds: 1, cardDpr: 1 }
-  if (tier === 'high') return { tier, maxPlaying: 1, maxFetches: 4, maxBuilds: 2, cardDpr: 1.5 }
-  return { tier, maxPlaying: 1, maxFetches: 3, maxBuilds: 1, cardDpr: 1.25 }
+  if (tier === 'low') return { tier, maxPlaying: 1, autoplayMax: 2, maxFetches: 2, maxBuilds: 1, cardDpr: 1 }
+  if (tier === 'high') return { tier, maxPlaying: 1, autoplayMax: 6, maxFetches: 4, maxBuilds: 2, cardDpr: 1.5 }
+  return { tier, maxPlaying: 1, autoplayMax: 4, maxFetches: 3, maxBuilds: 1, cardDpr: 1.25 }
 }
 
 export type DeviceSignals = {
@@ -130,3 +133,5 @@ export function claimTapPlay(stop: () => void): () => void {
   return () => { if (tapStop === stop) tapStop = null }
 }
 export function stopTapPlay(): void { tapStop?.(); tapStop = null }
+/** Autoplay (settings opt-in) budget: visible cards only. */
+export const autoplayBudget = new Semaphore(profile.autoplayMax)

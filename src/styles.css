@@ -1125,3 +1125,53 @@ html[data-sf-perf="low"] .preset-skeleton { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .preset-skeleton { animation: none; }
 }
+
+/* ===== v6.2: normal mode by default, fullscreen is a setting =====
+   Shell follows viewportStableHeight in BOTH modes. The old
+   min-height:100dvh forced the shell taller than the normal-mode
+   WebView (~70-85% of screen), pushing the dock below the fold.
+   Header clears Telegram's overlay controls (contentSafeAreaInset)
+   in fullscreen and sits flush in normal mode; dock/action bar sit
+   above safe+content bottom insets with reserved shell space. */
+body { min-height: 0; }
+#root, .app-shell {
+  height: var(--app-shell-height, 100dvh);
+  min-height: var(--app-shell-height, 100dvh);
+}
+.gate-shell, .error-boundary { min-height: var(--app-shell-height, 100dvh); }
+.app-header {
+  padding-top: calc(max(var(--device-safe-top, 0px), var(--tg-content-safe-area-inset-top, 0px)) + 12px);
+  padding-left: calc(var(--safe-left, 0px) + 16px);
+  padding-right: calc(var(--safe-right, 0px) + 16px);
+}
+.view {
+  padding-left: calc(var(--safe-left, 0px) + 16px);
+  padding-right: calc(var(--safe-right, 0px) + 16px);
+}
+.picker-sheet {
+  max-height: calc(var(--app-shell-height, 100dvh) - max(var(--device-safe-top, 0px), var(--tg-content-safe-area-inset-top, 0px)) - 24px);
+}
+.preset-stage .preset-preview, .preset-preview-empty {
+  width: min(272px, 72vw, calc(var(--app-shell-height, 100dvh) * 0.36));
+  height: min(272px, 72vw, calc(var(--app-shell-height, 100dvh) * 0.36));
+}
+/* Settings rows (Profile): signature toggle, hint under label. */
+.settings-card { padding-top: 8px; padding-bottom: 12px; }
+.settings-row { padding: 12px 2px; }
+.settings-row + .settings-row { border-top: 1px solid var(--separator); }
+.settings-row > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.settings-note { margin: 8px 2px 0; }
+/* Short normal-mode heights: compact chrome so content + dock +
+   action bar never fight for the same pixels. */
+@media (max-height: 720px) {
+  .app-header { padding-bottom: 6px; }
+  .view { padding-top: 10px; }
+  .page h1 { font-size: 25px; }
+  .home-head h1 { font-size: 22px; }
+  .hero-mini { width: 44px; height: 44px; flex-basis: 44px; }
+  .page-head { margin-bottom: 10px; }
+  .section-title { margin: 16px 4px 8px; }
+  .preset-stage { padding: 10px; margin-bottom: 10px; }
+  .theme-mock { height: 52px; }
+  .picker-square { height: 170px; }
+}
