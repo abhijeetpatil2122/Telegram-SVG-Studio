@@ -1387,6 +1387,22 @@ function isAuthed(req: VercelRequest): boolean {
   try { validateTelegramInitData(initData, token); return true } catch { return false }
 }
 
+
+/** Card previews only need geometry/animation — strip names and editor
+    metadata to shrink the payload phones must download + parse. */
+export function stripCardDoc(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stripCardDoc)
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (k === 'nm' || k === 'mn' || k === 'meta' || k === 'ddd') continue
+      out[k] = stripCardDoc(v)
+    }
+    return out
+  }
+  return value
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST.' })
@@ -1400,7 +1416,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const doc = preset.id === 'face-card'
         ? buildPreset(preset, [], { accent: preset.defaultAccent })
         : buildPreset(preset, placeholderSlot(preset, preset.defaultColour), { accent: preset.defaultAccent })
-      return res.status(200).json({ doc })
+      return res.status(200).json({ doc: stripCardDoc(doc) })
     }
     const doc = await buildPresetFromParams({ ...body, preview: body.action !== 'export' })
     if (body.action === 'export') {

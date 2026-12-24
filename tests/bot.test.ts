@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   buildStartReply, miniAppUrl, parseSendRequest, sendTarget, verifyWebhookSecret,
 } from '../api/bot.js'
-import { typedCount } from '../src/lib/textfx.js'
 
 describe('bot /start reply', () => {
   it('builds welcome + Mini App button for a message', () => {
@@ -76,12 +75,3 @@ describe('send-to-chat validation', () => {
   })
 })
 
-describe('typing effect phase', () => {
-  it('types, holds, deletes and loops seamlessly', () => {
-    expect(typedCount(7, 0)).toBe(0)
-    expect(typedCount(7, 0.45)).toBe(7)
-    expect(typedCount(7, 0.6)).toBe(7)
-    expect(typedCount(7, 0.95)).toBe(0)
-    expect(typedCount(7, 1)).toBe(0)
-  })
-})

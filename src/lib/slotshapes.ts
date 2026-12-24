@@ -1,7 +1,6 @@
 /* Client-side slot helpers. Glyph/logo fitting and TGS generation run
    server-side in /api/preset; the client only lists fonts, reads an
    uploaded font's name + bytes to send, and holds style types. */
-import { parse as parseFont } from 'opentype.js'
 
 export type SlotStyle = {
   colour: string
@@ -42,6 +41,7 @@ export const SLOT_FONTS = [
 export async function parseUploadedFont(file: File): Promise<{ name: string; base64: string }> {
   if (file.size > 8 * 1024 * 1024) throw new Error('That font file is over 8 MB.')
   const buffer = await file.arrayBuffer()
+  const { parse: parseFont } = await import('opentype.js')
   const font = parseFont(buffer)
   const name = font.names?.fontFamily?.en || font.names?.fullName?.en || file.name.replace(/\.[^.]+$/, '')
   const bytes = new Uint8Array(buffer)

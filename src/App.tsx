@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   ArrowDownToLine, BadgeCheck, ChevronLeft, FileImage, ImagePlus,
@@ -6,11 +6,12 @@ import {
   Trash2, Type, User, Wand2,
 } from 'lucide-react'
 import { Segmented } from './components/Segmented'
-import { ColourPicker } from './components/ColourPicker'
+const ColourPicker = lazy(() => import('./components/ColourPicker').then(m => ({ default: m.ColourPicker })))
 import { SliderRow } from './components/SliderRow'
 import { TgsPreview } from './components/TgsPreview'
 import { HeroAnimation } from './components/HeroAnimation'
-import { prepareArtwork, renderStaticExport, type ArtworkTarget } from './lib/image'
+import type { ArtworkTarget } from './lib/image'
+import { fetchQueue } from './lib/perf'
 import { applyTelegramTheme, getTelegramWebApp, haptic, isInsideTelegram } from './lib/telegram'
 import { fileBaseName, formatBytes } from './lib/format'
 import { PRESETS, PRESET_CATEGORIES, type AnimMode, type PresetCategory, type PresetDef } from './lib/presets'
@@ -248,6 +249,7 @@ export default function App() {
   }, [])
 
   const convert = useCallback(async (file: File, opts: { motion: Motion; target: ArtworkTarget; quality?: string; padding?: number; removeBackground?: boolean; tolerance?: number }): Promise<ConvertResult> => {
+    const { prepareArtwork, renderStaticExport } = await import('./lib/image')
     const prepared = await prepareArtwork(file, { removeBackground: Boolean(opts.removeBackground), tolerance: opts.tolerance ?? 32 })
     const padding = (opts.padding ?? 2) / 100
     let webpBlob: Blob | null = null, pngBlob: Blob | null = null
@@ -440,11 +442,16 @@ const cardDocCache = new Map<string, Promise<Record<string, unknown> | null>>()
 function fetchCardDoc(ctx: Ctx, preset: PresetDef): Promise<Record<string, unknown> | null> {
   let cached = cardDocCache.get(preset.id)
   if (!cached) {
-    cached = fetch('/api/preset', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...ctx.authHeaders() },
-      body: JSON.stringify({ action: 'card', presetId: preset.id }),
-    }).then(async r => {
+    cached = (async () => {
+      await fetchQueue.acquire(`card-${preset.id}`)
+      try {
+        return await fetch('/api/preset', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...ctx.authHeaders() },
+          body: JSON.stringify({ action: 'card', presetId: preset.id }),
+        })
+      } finally { fetchQueue.release(`card-${preset.id}`) }
+    })().then(async r => {
       const data = await r.json().catch(() => ({})) as { doc?: Record<string, unknown> }
       return r.ok && data.doc ? data.doc : null
     }).catch(() => null)
@@ -456,18 +463,27 @@ function fetchCardDoc(ctx: Ctx, preset: PresetDef): Promise<Record<string, unkno
 function PresetCard({ preset, ctx, onClick, compact }: { preset: PresetDef; ctx: Ctx; onClick: () => void; compact?: boolean }) {
   const fav = ctx.favourites.includes(preset.id)
   const [doc, setDoc] = useState<Record<string, unknown> | null>(null)
+  const wrapRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
+    // Fetch the card document only when the card nears the viewport —
+    // opening home must not fire 16 preset requests at once.
     let alive = true
-    fetchCardDoc(ctx, preset).then(next => { if (alive) setDoc(next) })
-    return () => { alive = false }
+    const load = () => { fetchCardDoc(ctx, preset).then(next => { if (alive) setDoc(next) }) }
+    const el = wrapRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') { load(); return () => { alive = false } }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting)) { observer.disconnect(); load() }
+    }, { rootMargin: '240px' })
+    observer.observe(el)
+    return () => { alive = false; observer.disconnect() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preset.id])
   return (
-    <div className={`template-card-wrap${compact ? ' is-compact' : ''}`}>
+    <div ref={wrapRef} className={`template-card-wrap${compact ? ' is-compact' : ''}`}>
       <button className="template-card preset-card" onClick={onClick}>
         {doc
           ? <PresetPreview document={doc} label={preset.name} />
-          : <div className="preset-preview" role="img" aria-label={`${preset.name} preview loading`} />}
+          : <div className="preset-preview preset-skeleton" role="img" aria-label={`${preset.name} preview loading`} />}
         <span className="template-meta">{preset.name}</span>
         {!compact && <small className="preset-sub">{preset.sub}</small>}
       </button>
@@ -663,6 +679,16 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     return data.doc
   }, [presetParams, ctx])
 
+  useEffect(() => {
+    // Display-font CSS is render-blocking weight on home; load it only
+    // when an editor (font chips) actually opens.
+    if (document.querySelector('link[data-sf-fonts]')) return
+    const link = document.createElement('link')
+    link.rel = 'stylesheet'
+    link.dataset.sfFonts = '1'
+    link.href = 'https://fonts.googleapis.com/css2?family=Anton&family=Roboto:wght@500;700;900&family=Open+Sans:wght@600;800&family=Montserrat:wght@600;800&family=Poppins:wght@600;800&family=Lobster&family=Luckiest+Guy&family=Baloo+2:wght@600;800&family=Big+Shoulders+Display:wght@700;900&family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Fredoka:wght@500;700&family=JetBrains+Mono:wght@700;800&family=Pacifico&family=Playfair+Display:wght@700;900&family=Rubik+Mono+One&family=Russo+One&family=Saira+Stencil+One&family=Space+Grotesk:wght@500;700&display=swap'
+    document.head.appendChild(link)
+  }, [])
   const previewVersion = useRef(0)
   useEffect(() => {
     const version = ++previewVersion.current
@@ -819,7 +845,7 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
         <p className="field-label editor-section">Preview</p>
         <div className={`preset-stage checker${previewBusy ? ' is-updating' : ''}`} aria-busy={previewBusy}>
           {doc
-            ? <PresetPreview document={doc} label={preset.name} />
+            ? <PresetPreview document={doc} label={preset.name} mode="editor" paused={picker !== null} />
             : <div className="preset-preview preset-preview-empty" aria-hidden="true" />}
           {previewBusy && (
             <div className="preview-overlay" role="status" aria-live="polite">
@@ -958,7 +984,7 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
           display={`${outlineWidth}px`} min={1} max={20} disabled={!outline} onChange={setOutlineWidth} />
         </>)}
         {picker && (
-          <ColourPicker label={picker === 'colour' ? 'Words' : picker === 'accent' ? 'Artwork' : picker === 'gradientTo' ? 'Gradient' : 'Outline'}
+          <Suspense fallback={null}><ColourPicker label={picker === 'colour' ? 'Words' : picker === 'accent' ? 'Artwork' : picker === 'gradientTo' ? 'Gradient' : 'Outline'}
             value={pickerValue} recent={recent} onChange={pickerSet}
             onClose={finalHex => {
               setPicker(null)
@@ -966,7 +992,7 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
                 const next = [finalHex, ...recent.filter(c => c !== finalHex)].slice(0, 12)
                 window.localStorage.setItem('sf-recent-colours', JSON.stringify(next))
               } catch { /* quota */ }
-            }} />
+            }} /></Suspense>
         )}
       </EditorSection>
       )}
