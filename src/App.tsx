@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDownToLine, BadgeCheck, ChevronLeft, FileImage, ImagePlus,
-  ChevronDown, Heart, LoaderCircle, MoveHorizontal, MoveVertical, Package, Plus, RotateCw, Search, Send, Shapes, Sparkles,
+  ChevronDown, Heart, LoaderCircle, MoveHorizontal, MoveVertical, Package, Plus, RotateCw, Search, Shapes, Sparkles,
   Trash2, Type, User, Wand2,
 } from 'lucide-react'
 import { Segmented } from './components/Segmented'
@@ -12,16 +12,22 @@ import { HeroAnimation } from './components/HeroAnimation'
 import { prepareArtwork, renderStaticExport, type ArtworkTarget } from './lib/image'
 import { applyTelegramTheme, getTelegramWebApp, haptic, isInsideTelegram } from './lib/telegram'
 import { fileBaseName, formatBytes } from './lib/format'
-import { PRESETS, PRESET_CATEGORIES, buildPreset, placeholderSlot, type AnimMode, type PresetCategory, type PresetDef, type SlotGroup } from './lib/presets'
-import {
-  SLOT_FONTS, gzipTgs, loadSlotFont, parseUploadedFont, svgToSlotGroups, textToGlyphSlotGroups, textToSlotGroups, type SlotStyle,
-} from './lib/slotshapes'
-import type { Font } from 'opentype.js'
+import { PRESETS, PRESET_CATEGORIES, type AnimMode, type PresetCategory, type PresetDef } from './lib/presets'
+import { SLOT_FONTS, parseUploadedFont, type SlotStyle } from './lib/slotshapes'
 import { PresetPreview } from './components/PresetPreview'
 
 /* StickerForge v5 — Inventory / Create / Profile dock only. No Telegram
    MainButton/SecondaryButton anywhere; every action is in-app. Heading
    style kept: small thin centred sticky name, solid top zone, blur fade. */
+
+/* Telegram paper-plane logo for send buttons. */
+function TelegramPlane({ size = 17 }: { size?: number }) {
+  return (
+    <svg className="send-plane" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z" />
+    </svg>
+  )
+}
 
 type Screen = 'inventory' | 'create' | 'profile' | 'presets' | 'editor' | 'svgtools' | 'tosvg' | 'svgtotgs'
 type Tab = 'inventory' | 'create' | 'profile'
@@ -88,6 +94,7 @@ type Ctx = {
   sending: string
   sendToChat: (blob: Blob | null, filename: string) => Promise<void>
   setCta: (cta: CtaState | null) => void
+  authHeaders: () => Record<string, string>
 }
 type CtaState = { label: string; onClick: () => void; disabled?: boolean; busy?: boolean }
 
@@ -107,7 +114,7 @@ function useDevBypass(): boolean {
     window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)).then(buf => {
       const hex = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('')
       if (alive && hex === DEV_KEY_HASH) {
-        try { window.sessionStorage.setItem('sf-dev', '1') } catch { /* optional */ }
+        try { window.sessionStorage.setItem('sf-dev', '1'); window.sessionStorage.setItem('sf-dev-key', key) } catch { /* optional */ }
         window.history.replaceState(null, '', window.location.pathname)
         setDev(true)
       }
@@ -185,6 +192,19 @@ export default function App() {
     setNotice('')
   }, [tg])
 
+  const authHeaders = useCallback((): Record<string, string> => {
+    const headers: Record<string, string> = {}
+    if (tg?.initData) headers['X-Telegram-Init-Data'] = tg.initData
+    try {
+      const devKey = window.sessionStorage.getItem('sf-dev-key')
+      if (devKey) headers['X-Dev-Key'] = devKey
+    } catch { /* optional */ }
+    return headers
+  }, [tg])
+  // Every screen opens at the top — never inherit the last page's scroll.
+  const viewRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { viewRef.current?.scrollTo({ top: 0, left: 0 }) }, [screen, presetDef.id])
+
   const isSubPage = screen !== 'inventory' && screen !== 'create' && screen !== 'profile'
   useEffect(() => {
     const back = tg?.BackButton
@@ -232,7 +252,7 @@ export default function App() {
     try { pngBlob = (await renderStaticExport(prepared, opts.target, 'png', padding)).blob } catch { /* optional */ }
     const response = await fetch('/api/vectorize', {
       method: 'POST',
-      headers: { 'Content-Type': prepared.uploadType, ...(tg?.initData ? { 'X-Telegram-Init-Data': tg.initData } : {}), 'X-Trace-Options': JSON.stringify({ removeBackground: Boolean(opts.removeBackground), quality: opts.quality || 'auto', motion: opts.motion, padding }) },
+      headers: { 'Content-Type': prepared.uploadType, ...authHeaders(), 'X-Trace-Options': JSON.stringify({ removeBackground: Boolean(opts.removeBackground), quality: opts.quality || 'auto', motion: opts.motion, padding }) },
       body: prepared.upload,
     })
     const data = await response.json().catch(() => ({})) as Record<string, unknown>
@@ -242,9 +262,9 @@ export default function App() {
       tgsBlob = new Blob([Uint8Array.from(atob(data.tgs), c => c.charCodeAt(0))], { type: 'application/x-tgsticker' })
     }
     return { svg: String(data.svg || ''), tgsBlob, webpBlob, pngBlob, tgsBytes: Number(data.tgsBytes || tgsBlob?.size || 0), paths: Number(data.paths || 0), profile: String(data.profile || 'Auto'), note: String(data.tgsError || prepared.sourceNote || '') }
-  }, [])
+  }, [authHeaders])
 
-  const ctx: Ctx = { tg, go, download, downloading, setNotice, saveCreation, convert, creations, setCreations, theme, setTheme, inside: insideTelegram, canSend, sendConfigured, sending, sendToChat, setCta, openPreset: p => { setPresetDef(p); go('editor') }, favourites, toggleFavourite }
+  const ctx: Ctx = { tg, go, download, downloading, setNotice, saveCreation, convert, creations, setCreations, theme, setTheme, inside: insideTelegram, canSend, sendConfigured, sending, sendToChat, setCta, openPreset: p => { setPresetDef(p); go('editor') }, favourites, toggleFavourite, authHeaders }
 
   if ((!insideTelegram || !tg?.initData) && !devBypass) {
     return (
@@ -262,7 +282,7 @@ export default function App() {
   return (
     <main className="app-shell">
       <header className="app-header"><div className="header-title"><strong>StickerForge</strong></div></header>
-      <div className="views"><div className={`view${cta ? ' has-cta' : ''}`}>
+      <div className="views"><div ref={viewRef} className={`view${cta ? ' has-cta' : ''}`}>
         {screen === 'inventory' && <InventoryScreen ctx={ctx} />}
         {screen === 'create' && <CreateScreen ctx={ctx} />}
         {screen === 'profile' && <ProfileScreen ctx={ctx} />}
@@ -378,7 +398,7 @@ function ResultCard({ result, base, ctx }: { result: ConvertResult; base: string
         <div className="send-row">
           <button className="dl is-primary send-main" disabled={Boolean(ctx.sending)}
             onClick={() => void ctx.sendToChat(primary.blob, primary.filename)}>
-            {ctx.sending === primary.filename ? <LoaderCircle className="spin" size={17} /> : <Send size={17} />}
+            {ctx.sending === primary.filename ? <LoaderCircle className="spin" size={17} /> : <TelegramPlane size={18} />}
             {ctx.sending === primary.filename ? 'Sending…' : 'Send to chat'}
           </button>
           <button className="dl dl-icon" aria-label={`Download ${primary.label}`} title={`Download ${primary.label}`}
@@ -413,24 +433,38 @@ function ResultCard({ result, base, ctx }: { result: ConvertResult; base: string
   )
 }
 
+const cardDocCache = new Map<string, Promise<Record<string, unknown> | null>>()
+function fetchCardDoc(ctx: Ctx, preset: PresetDef): Promise<Record<string, unknown> | null> {
+  let cached = cardDocCache.get(preset.id)
+  if (!cached) {
+    cached = fetch('/api/preset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...ctx.authHeaders() },
+      body: JSON.stringify({ action: 'card', presetId: preset.id }),
+    }).then(async r => {
+      const data = await r.json().catch(() => ({})) as { doc?: Record<string, unknown> }
+      return r.ok && data.doc ? data.doc : null
+    }).catch(() => null)
+    cardDocCache.set(preset.id, cached)
+  }
+  return cached
+}
+
 function PresetCard({ preset, ctx, onClick }: { preset: PresetDef; ctx: Ctx; onClick: () => void }) {
   const fav = ctx.favourites.includes(preset.id)
-  // One bad preset must never blank the whole home screen.
-  const doc = useMemo(() => {
-    try {
-      return buildPreset(preset, placeholderSlot(preset, preset.defaultColour),
-        { accent: preset.defaultAccent })
-    } catch (error) {
-      console.error(`Preset preview failed: ${preset.id}`, error)
-      return null
-    }
-  }, [preset])
+  const [doc, setDoc] = useState<Record<string, unknown> | null>(null)
+  useEffect(() => {
+    let alive = true
+    fetchCardDoc(ctx, preset).then(next => { if (alive) setDoc(next) })
+    return () => { alive = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preset.id])
   return (
     <div className="template-card-wrap">
       <button className="template-card preset-card" onClick={onClick}>
         {doc
           ? <PresetPreview document={doc} label={preset.name} />
-          : <div className="preset-preview" role="img" aria-label={`${preset.name} preview unavailable`} />}
+          : <div className="preset-preview" role="img" aria-label={`${preset.name} preview loading`} />}
         <span className="template-meta">{preset.name}</span>
         <small className="preset-sub">{preset.sub}</small>
       </button>
@@ -571,7 +605,7 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   const [logoSvg, setLogoSvg] = useState('')
   const [fontId, setFontId] = useState(preset.defaultFontId ?? 'baloo-2')
   const [lines, setLines] = useState(1)
-  const [customFont, setCustomFont] = useState<{ font: Font; name: string } | null>(null)
+  const [customFont, setCustomFont] = useState<{ name: string; base64: string } | null>(null)
   const [colour, setColour] = useState(preset.defaultColour)
   const [accent, setAccent] = useState(preset.defaultAccent)
   const [gradient, setGradient] = useState(false)
@@ -601,51 +635,24 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     size, dx, dy, rotation,
   }
 
+  const presetParams = useCallback((action: 'preview' | 'export') => ({
+    action, presetId: preset.id, text, secondaryText, content,
+    logoSvg: content === 'logo' ? logoSvg : undefined,
+    fontId, uploadedFontBase64: customFont?.base64,
+    accent, mode, style,
+  }), [preset, text, secondaryText, content, logoSvg, fontId, customFont, accent, mode,
+    colour, gradient, gradientTo, outline, outlineWidth, outlineColour, size, dx, dy, rotation]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const buildDoc = useCallback(async (): Promise<Record<string, unknown>> => {
-    const fixed = Boolean(preset.fixedFit)
-    const slotStyle: SlotStyle = {
-      ...style,
-      gradient: fixed ? false : style.gradient,
-      outline: fixed ? false : style.outline,
-      dx: fixed ? 0 : style.dx,
-      dy: fixed ? 0 : style.dy,
-      rotation: (fixed ? 0 : style.rotation) + (preset.slotRotation ?? 0),
-    }
-    // Notebook notes wrap onto two lines at the middle space, like
-    // handwriting filling the page.
-    const wrapNote = (value: string) => {
-      const clean = value.trim().replace(/\s+/g, ' ').slice(0, 15)
-      if (!clean.includes(' ')) return clean
-      const mid = Math.floor(clean.length / 2)
-      let best = -1, bestDist = 99
-      for (let i = 1; i < clean.length - 1; i++) {
-        if (clean[i] === ' ' && Math.abs(i - mid) < bestDist) { bestDist = Math.abs(i - mid); best = i }
-      }
-      return best > 0 ? `${clean.slice(0, best).trim()}\n${clean.slice(best + 1).trim()}` : clean
-    }
-    let slot: SlotGroup[]
-    let secondaryGlyphs: SlotGroup[] | undefined
-    if (content === 'logo' && !logoSvg) {
-      slot = []
-    } else if (content === 'logo') {
-      slot = svgToSlotGroups(logoSvg, preset.slot, slotStyle)
-    } else {
-      const font = customFont?.font ?? await loadSlotFont(fontId)
-      const shown = preset.secondary ? wrapNote(text || preset.defaultText) : (text || preset.defaultText)
-      slot = textToSlotGroups(shown, font, preset.slot, slotStyle, preset.multiline || Boolean(preset.secondary))
-      if (preset.secondary && secondaryText.trim()) {
-        secondaryGlyphs = textToGlyphSlotGroups(wrapNote(secondaryText).replace('\n', ' '), font,
-          preset.secondary.slot, slotStyle)
-      }
-    }
-    return buildPreset(preset, slot, {
-      accent, mode, secondaryGlyphs,
-      gradient: preset.id === 'cube-text' ? gradient : undefined,
-      gradientTo,
+    const response = await fetch('/api/preset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...ctx.authHeaders() },
+      body: JSON.stringify(presetParams('preview')),
     })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset, content, logoSvg, text, secondaryText, fontId, customFont, colour, accent, gradient, gradientTo,
-    outline, outlineWidth, outlineColour, size, dx, dy, rotation, mode])
+    const data = await response.json().catch(() => ({})) as { doc?: Record<string, unknown>; error?: string }
+    if (!response.ok || !data.doc) throw new Error(data.error || 'Preview could not be built.')
+    return data.doc
+  }, [presetParams, ctx])
 
   const previewVersion = useRef(0)
   useEffect(() => {
@@ -724,8 +731,15 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   const make = async () => {
     setBusy(true); setResult(null)
     try {
-      const built = await buildDoc()
-      const tgs = await gzipTgs(built)
+      const response = await fetch('/api/preset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...ctx.authHeaders() },
+        body: JSON.stringify(presetParams('export')),
+      })
+      const data = await response.json().catch(() => ({})) as { doc?: Record<string, unknown>; tgsBase64?: string; error?: string }
+      if (!response.ok || !data.doc || !data.tgsBase64) throw new Error(data.error || 'Could not make it.')
+      const built = data.doc
+      const tgs = new Blob([Uint8Array.from(atob(data.tgsBase64), c => c.charCodeAt(0))], { type: 'application/x-tgsticker' })
       const px = target === 'emoji' ? 100 : 512
       const [png, webp] = await Promise.all([
         stillFrame(built, px, 'image/png'),
@@ -778,7 +792,7 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
         {swatches.map(c => (
           <button key={c} className={`swatch${value.toLowerCase() === c ? ' is-active' : ''}`}
             style={{ background: c }} aria-label={`${label} ${c}`} aria-pressed={value.toLowerCase() === c}
-            onClick={() => apply(c)} />
+            onClick={() => apply(c)}>{value.toLowerCase() === c && <span className="swatch-check">✓</span>}</button>
         ))}
         <button className="swatch swatch-custom" aria-label={`Custom ${label.toLowerCase()}`}
           onClick={() => setPicker(pickerKey)}><Plus size={15} /></button>
@@ -963,7 +977,7 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
             <div className="send-row">
               <button className="dl is-primary send-main" disabled={Boolean(ctx.sending)}
                 onClick={() => void ctx.sendToChat(result.tgs, `${preset.id}.tgs`)}>
-                {ctx.sending === `${preset.id}.tgs` ? <LoaderCircle className="spin" size={17} /> : <Send size={17} />}
+                {ctx.sending === `${preset.id}.tgs` ? <LoaderCircle className="spin" size={17} /> : <TelegramPlane size={18} />}
                 {ctx.sending === `${preset.id}.tgs` ? 'Sending…' : 'Send to chat'}
               </button>
               <button className="dl dl-icon" aria-label="Download TGS" title="Download TGS"
@@ -1085,7 +1099,7 @@ function InventoryScreen({ ctx }: { ctx: Ctx }) {
                 {ctx.canSend && c.dataUrl && (
                   <button className="icon-btn" aria-label="Send to chat" disabled={Boolean(ctx.sending)}
                     onClick={() => void fetch(c.dataUrl as string).then(r => r.blob()).then(b => ctx.sendToChat(b, c.filename || 'sticker.webm'))}>
-                    {ctx.sending === (c.filename || 'sticker.webm') ? <LoaderCircle className="spin" size={17} /> : <Send size={17} />}
+                    {ctx.sending === (c.filename || 'sticker.webm') ? <LoaderCircle className="spin" size={17} /> : <TelegramPlane size={18} />}
                   </button>
                 )}
                 <button className="icon-btn" aria-label="Download" disabled={Boolean(ctx.downloading)} onClick={() => void downloadCreation(c)}>

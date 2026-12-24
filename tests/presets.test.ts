@@ -1,11 +1,14 @@
 import { gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { PRESETS, buildPreset, placeholderSlot, roundedRect } from '../src/lib/presets.js'
+import { PRESETS as CLIENT_PRESETS } from '../src/lib/presets.js'
+import { PRESETS, buildPreset, buildPresetFromParams, placeholderSlot, roundedRect } from '../api/preset.js'
+import handler from '../api/preset.js'
 import { validateTelegramTgs } from '../api/lib/sticker.js'
 
-describe('v5.4 preset TGS templates', () => {
+describe('v5.5 preset TGS templates (server-side)', () => {
   it('ships 13 presets (9 ours + 2 duck + 2 gifts) in categories, no megaphone', () => {
     expect(PRESETS.length).toBe(13)
+    expect(CLIENT_PRESETS.map(p => p.id)).toEqual(PRESETS.map(p => p.id))
     expect(PRESETS.map(p => p.id)).toContain('cube-text')
     expect(PRESETS.map(p => p.id)).not.toContain('megaphone')
     expect(PRESETS.filter(p => p.category === 'telegram-duck').map(p => p.id)).toEqual(['duck-tag', 'angry-duck'])
@@ -116,5 +119,42 @@ describe('v5.4 template presets + transparent stills', () => {
     const decoded = PNG.sync.read(PNG.sync.write(png))
     expect(decoded.data[3]).toBe(0) // corner alpha
     expect(decoded.data[centre + 3]).toBe(255)
+  })
+})
+
+describe('v5.5 server-side preset endpoint', () => {
+  it('rejects unauthenticated requests with no template data', async () => {
+    let status = 0; let payload: unknown = null
+    const req = { method: 'POST', headers: {}, body: { action: 'card', presetId: 'duck-tag' } }
+    const res = {
+      setHeader() { return this },
+      status(code: number) { status = code; return this },
+      json(body: unknown) { payload = body; return this },
+    }
+    await handler(req as never, res as never)
+    expect(status).toBe(401)
+    expect(JSON.stringify(payload)).not.toContain('comp_0')
+  })
+
+  it('generates a duck doc server-side from params, under 64 KB gzipped', async () => {
+    const doc = await buildPresetFromParams({
+      presetId: 'duck-tag', text: 'HELLO!', fontId: 'russo-one',
+      accent: '#ff0000', style: { colour: '#000000', size: 100 },
+    })
+    expect(doc.w).toBe(512)
+    expect(gzipSync(Buffer.from(JSON.stringify(doc))).byteLength).toBeLessThanOrEqual(64 * 1024)
+  }, 30000)
+
+  it('client source carries no template assets or generators', async () => {
+    const { readFileSync, existsSync } = await import('node:fs')
+    const meta = readFileSync(new URL('../src/lib/presets.ts', import.meta.url), 'utf8')
+    const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+    for (const src of [meta, app]) {
+      expect(src).not.toContain('duck-tag.json')
+      expect(src).not.toContain('notebook.json')
+      expect(src).not.toContain('buildPreset(')
+    }
+    expect(existsSync(new URL('../src/assets', import.meta.url))).toBe(false)
+    expect(existsSync(new URL('../api/_assets/duck-tag.json', import.meta.url))).toBe(true)
   })
 })

@@ -52,6 +52,7 @@ export function ColourPicker({ label, value, recent, onChange, onClose }: {
   const [hexText, setHexText] = useState(value)
   const squareRef = useRef<HTMLDivElement>(null)
   const dragging = useRef(false)
+  const sheetDrag = useRef<number | null>(null)
   const rgb = hsvToRgb(hsv)
   const hex = rgbToHex(rgb.r, rgb.g, rgb.b)
 
@@ -81,7 +82,13 @@ export function ColourPicker({ label, value, recent, onChange, onClose }: {
 
   return (
     <div className="picker-overlay" role="dialog" aria-label={`${label} colour picker`} onClick={() => onClose(hex)}>
-      <div className="picker-sheet" onClick={e => e.stopPropagation()}>
+      <div className="picker-sheet colour-sheet" onClick={e => e.stopPropagation()}
+        onTouchStart={e => { sheetDrag.current = e.touches[0].clientY }}
+        onTouchEnd={e => {
+          if (sheetDrag.current !== null && e.changedTouches[0].clientY - sheetDrag.current > 90) onClose(hex)
+          sheetDrag.current = null
+        }}>
+        <div className="sheet-grabber" />
         <div className="picker-head">
           <strong>{label} colour</strong>
           <span className="picker-current" style={{ background: hex }} />
@@ -96,7 +103,7 @@ export function ColourPicker({ label, value, recent, onChange, onClose }: {
           onPointerUp={() => { dragging.current = false }}
           onPointerCancel={() => { dragging.current = false }}
         >
-          <span className="picker-thumb" style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%`, background: hex }} />
+          <span className="picker-thumb" style={{ left: `clamp(15px, ${hsv.s * 100}%, calc(100% - 15px))`, top: `clamp(15px, ${(1 - hsv.v) * 100}%, calc(100% - 15px))`, background: hex }} />
         </div>
         <input className="picker-hue" type="range" min={0} max={360} value={Math.round(hsv.h)} aria-label="Hue"
           onChange={e => setHsv(prev => ({ ...prev, h: Number(e.target.value) }))} />
@@ -114,7 +121,9 @@ export function ColourPicker({ label, value, recent, onChange, onClose }: {
             <div className="swatch-row">
               {recent.map(c => (
                 <button key={c} className={`swatch${hex === c ? ' is-active' : ''}`} style={{ background: c }}
-                  aria-label={`Use recent ${c}`} onClick={() => setFromHex(c)} />
+                  aria-label={`Use recent ${c}`} aria-pressed={hex === c} onClick={() => setFromHex(c)}>
+                  {hex === c && <span className="swatch-check">✓</span>}
+                </button>
               ))}
             </div>
           </>
@@ -123,7 +132,9 @@ export function ColourPicker({ label, value, recent, onChange, onClose }: {
         <div className="swatch-row">
           {PRESETS.map(c => (
             <button key={c} className={`swatch${hex === c ? ' is-active' : ''}`} style={{ background: c }}
-              aria-label={`Use preset ${c}`} onClick={() => setFromHex(c)} />
+              aria-label={`Use preset ${c}`} aria-pressed={hex === c} onClick={() => setFromHex(c)}>
+              {hex === c && <span className="swatch-check">✓</span>}
+            </button>
           ))}
         </div>
         <button className="cta-inline picker-done" onClick={() => onClose(hex)}><Check size={17} /> Done</button>

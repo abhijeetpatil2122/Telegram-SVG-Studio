@@ -1022,3 +1022,28 @@ button:disabled { opacity: .78; }
 .preview-overlay { background: color-mix(in srgb, var(--group-raised) 55%, transparent); }
 button:disabled, .dl:disabled, .cta-float:disabled { opacity: .88; }
 .spin { animation: spin .8s linear infinite; }
+
+/* ===== v5.5: colour sheet + selected swatch clipping, send plane =====
+   Selected ring was clipped by accordion overflow + zero row padding;
+   rows/inner now carry padding and the ring sits inside that space. */
+.swatch-row { padding: 6px 5px; }
+.accordion-inner { padding: 4px 6px 14px; }
+.swatch { position: relative; display: grid; place-items: center; }
+.swatch.is-active { transform: none; box-shadow: 0 0 0 2px var(--group), 0 0 0 5px var(--accent); }
+.swatch-check {
+  font-size: 15px; font-weight: 900; line-height: 1; color: #fff;
+  text-shadow: 0 1px 3px rgb(0 0 0 / .55); pointer-events: none;
+}
+.colour-sheet {
+  overflow-x: hidden; overscroll-behavior: contain;
+  padding-left: 20px; padding-right: 20px;
+}
+.colour-sheet .picker-square { margin: 0 2px; }
+.colour-sheet .picker-hue { width: calc(100% - 6px); margin-left: 3px; margin-right: 3px; }
+.colour-sheet .picker-fields { flex-wrap: wrap; }
+.colour-sheet .hex-field { flex: 1.4 1 110px; }
+.colour-sheet .rgb-field { flex: 1 1 56px; }
+.picker-current { flex: 0 0 34px; }
+.send-plane { flex: 0 0 auto; display: block; }
+.send-main { gap: 8px; }
+.icon-btn .send-plane { margin: 0 auto; }

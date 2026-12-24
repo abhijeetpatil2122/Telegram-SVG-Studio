@@ -1,4 +1,4 @@
-# StickerForge — Preset TGS Sticker Studio (v5.0.0)
+# StickerForge — Preset TGS Sticker Studio (v5.5.0)
 
 StickerForge is a Telegram-only Mini App (@TgsForgeBot) built around
 **preset animated TGS templates**: pick a pre-made animation, drop in your
@@ -6,7 +6,7 @@ text or logo, customise font (including uploading your own font), colours,
 gradient, outline, size, position, rotation, animation mode and speed, then
 send the finished TGS sticker straight to your chat with the bot.
 
-Presets are original animations authored in code (`src/lib/presets.ts`) as
+Preset templates and generators live server-side (`api/preset.ts` + `api/_assets/`), never in the client bundle; `/api/preset` builds previews/exports only for authenticated Telegram (or dev-key) requests. Presets are authored in code there as
 Lottie generators with a designated editable slot layer; text is converted
 to real glyph outlines with opentype.js and injected into that slot. Adding
 a new preset means adding one generator with its slot area — see that file.
