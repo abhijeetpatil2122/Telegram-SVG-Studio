@@ -28,12 +28,13 @@ export type PresetOptions = {
   gradient?: boolean
   gradientTo?: string
 }
-export type PresetCategory = 'ours' | 'telegram-duck' | 'telegram-gifts' | 'verified-badges'
+export type PresetCategory = 'ours' | 'telegram-duck' | 'telegram-gifts' | 'verified-badges' | 'pepe-frog'
 export const PRESET_CATEGORIES: Array<{ id: PresetCategory; name: string; sub: string }> = [
   { id: 'ours', name: 'Our Presets', sub: 'Our own animated set — text or logo inside' },
   { id: 'telegram-duck', name: 'Telegram Duck', sub: 'The duck, holding your words' },
   { id: 'telegram-gifts', name: 'Telegram Gifts', sub: 'Gift-style animations for your words' },
   { id: 'verified-badges', name: 'Verified Badges', sub: 'Your logo or name inside the verified seal' },
+  { id: 'pepe-frog', name: 'Pepe Frog', sub: 'Pepe holding a banner with your name' },
 ]
 export type SlotType = 'logo' | 'text' | 'both'
 export type PresetDef = {
@@ -183,4 +184,18 @@ const verifiedBadge: PresetDef = {
   slot: { cx: 256, cy: 256, w: 220, h: 220 },
 }
 
-export const PRESETS: PresetDef[] = [jelly, neon, ribbon, button, tag, stamp, balloon, bubble, cubeText, duckTag, angryDuck, giftNotebook, flexButton, verifiedBadge]
+
+const pepeBanner: PresetDef = {
+  id: 'pepe-banner', category: 'pepe-frog', slotType: 'both', name: 'Pepe Banner', sub: 'Pepe holding a banner with your name or logo',
+  defaultText: '', defaultColour: '#000000', defaultAccent: '#eae2a7', multiline: true,
+  defaultFontId: 'baloo-2', maxCharsPerLine: 16, maxLines: 3, fixedFit: true, lineSelector: true,
+  textLabel: 'Name on the banner',
+  textSwatches: ['#000000', '#ffffff', '#ff4d4d', '#2aabee', '#8d52c1', '#1e7a46'],
+  accentSwatches: ['#eae2a7', '#ffffff', '#ffd60a', '#ffb3c7', '#a7e8bd', '#a8d8ff'],
+  accentLabel: 'Banner colour',
+  // Banner rect in layer-3 local space: centre (262.5, 88.6),
+  // 497x154; slot is the safe inner area the original name occupied.
+  slot: { cx: 262.5, cy: 88.6, w: 440, h: 118 },
+}
+
+export const PRESETS: PresetDef[] = [jelly, neon, ribbon, button, tag, stamp, balloon, bubble, cubeText, duckTag, angryDuck, giftNotebook, flexButton, verifiedBadge, pepeBanner]

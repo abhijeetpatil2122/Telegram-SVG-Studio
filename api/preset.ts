@@ -16,6 +16,7 @@ import cubeTemplate from './_assets/cube-text.json' with { type: 'json' }
 import notebookTemplate from './_assets/notebook.json' with { type: 'json' }
 import flexButtonTemplate from './_assets/flexible-button.json' with { type: 'json' }
 import verifiedBadgeTemplate from './_assets/verified-badge.json' with { type: 'json' }
+import pepeBannerTemplate from './_assets/pepe-banner.json' with { type: 'json' }
 
 export type Pt = [number, number]
 export type ShapePath = { v: Pt[]; i: Pt[]; o: Pt[]; c: boolean }
@@ -40,12 +41,13 @@ export type PresetOptions = {
   gradient?: boolean
   gradientTo?: string
 }
-export type PresetCategory = 'ours' | 'telegram-duck' | 'telegram-gifts' | 'verified-badges'
+export type PresetCategory = 'ours' | 'telegram-duck' | 'telegram-gifts' | 'verified-badges' | 'pepe-frog'
 export const PRESET_CATEGORIES: Array<{ id: PresetCategory; name: string; sub: string }> = [
   { id: 'ours', name: 'Our Presets', sub: 'Our own animated set — text or logo inside' },
   { id: 'telegram-duck', name: 'Telegram Duck', sub: 'The duck, holding your words' },
   { id: 'telegram-gifts', name: 'Telegram Gifts', sub: 'Gift-style animations for your words' },
   { id: 'verified-badges', name: 'Verified Badges', sub: 'Your logo or name inside the seal' },
+  { id: 'pepe-frog', name: 'Pepe Frog', sub: 'Pepe holding a banner with your name' },
 ]
 export type SlotType = 'logo' | 'text' | 'both'
 export type PresetDef = {
@@ -811,7 +813,64 @@ const verifiedBadge: PresetDef = {
   },
 }
 
-export const PRESETS: PresetDef[] = [jelly, neon, ribbon, button, tag, stamp, balloon, bubble, cubeText, duckTag, angryDuck, giftNotebook, flexButton, verifiedBadge]
+
+/* ---------- Pepe Banner (user-provided TGS) ----------
+   Structure: 512x512, 60fps, 17f loop, no assets, 4 layers under
+   root null ind 0 (static scale 97.04%, offset). Layer ind 3 (top,
+   parent 0) holds BOTH the banner and the original name: banner is a
+   cream rect (497x154, centre 262.5,88.6 in layer-local space, black
+   7px stroke) and the name is black glyph outline shapes (bounds
+   x56-470, y33-138 local) in a nested group. Layer 3 ks animates
+   position-y 107.2 -> 170.2 (f9) -> 107.2 (f17) with scale-x
+   90.828%, so banner+name bounce down/up together; frog layers
+   ind 2 (arms/shirt, animated paths) and ind 1 (face/body) sit
+   behind. Customisation: content layer is a clone of layer 3 (same
+   parent 0, identical ks/ip/op/st) with only slot shapes, the
+   original name group is removed from layer 3, so name/logo bounce
+   in perfect sync with the banner - no invented timing. Banner fill
+   recolours only on a non-default pick. Default EXPORT (no name/
+   logo, original banner colour) is the exact original document;
+   default PREVIEW shows the clean placeholder bars on the banner. */
+const pepeBanner: PresetDef = {
+  id: 'pepe-banner', category: 'pepe-frog', slotType: 'both', name: 'Pepe Banner', sub: 'Pepe holding a banner with your name or logo',
+  defaultText: '', defaultColour: '#000000', defaultAccent: '#eae2a7', multiline: true,
+  defaultFontId: 'baloo-2', maxCharsPerLine: 16, maxLines: 3, fixedFit: true, lineSelector: true,
+  textLabel: 'Name on the banner',
+  textSwatches: ['#000000', '#ffffff', '#ff4d4d', '#2aabee', '#8d52c1', '#1e7a46'],
+  accentSwatches: ['#eae2a7', '#ffffff', '#ffd60a', '#ffb3c7', '#a7e8bd', '#a8d8ff'],
+  accentLabel: 'Banner colour',
+  slot: { cx: 262.5, cy: 88.6, w: 440, h: 118 },
+  build(slot, { accent }) {
+    const doc = cloneDoc(pepeBannerTemplate)
+    const layers = doc.layers as LottieDoc[]
+    const isDefaultColour = accent.toLowerCase() === pepeBanner.defaultAccent
+    // Default (no name/logo, original banner colour) = exact original.
+    if (!slot.length && isDefaultColour) return doc
+    const bannerLayer = layers.find(l => l.ind === 3)
+    if (!bannerLayer) throw new Error('Pepe banner layer not found')
+    const groups = bannerLayer.shapes as LottieDoc[]
+    const bannerGroup = groups.find(gr => (gr.it as LottieDoc[] | undefined)?.some(x => x.ty === 'rc'))
+    if (!bannerGroup) throw new Error('Pepe banner shape not found')
+    if (!isDefaultColour) {
+      const fill = (bannerGroup.it as LottieDoc[]).find(x => x.ty === 'fl')
+      if (fill) fill.c = { a: 0, k: hexRgb(accent) }
+    }
+    if (!slot.length) return doc
+    // Drop the original name glyphs, keep only the banner rect group.
+    bannerLayer.shapes = [bannerGroup]
+    // Clone the banner layer itself - same parent (null 0), identical
+    // ks keyframes (the f0-9-17 bounce), same ip/op/st - shapes
+    // swapped for the slot, authored in the same layer-local space.
+    const content = cloneDoc(bannerLayer)
+    content.ind = 4
+    content.nm = 'Banner content'
+    content.shapes = slot.map(g => grp(g.paths, { ...g }))
+    doc.layers = [content, ...layers]
+    return doc
+  },
+}
+
+export const PRESETS: PresetDef[] = [jelly, neon, ribbon, button, tag, stamp, balloon, bubble, cubeText, duckTag, angryDuck, giftNotebook, flexButton, verifiedBadge, pepeBanner]
 
 export function buildPreset(preset: PresetDef, slot: SlotGroup[], opts: PresetOptions): Record<string, unknown> {
   return preset.build(slot, opts)
@@ -1221,7 +1280,7 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
     }
   } else {
     const text = String(params.text ?? preset.defaultText).slice(0, 200)
-    if (preset.id === 'verified-badge' && !text.trim()) {
+    if ((preset.id === 'verified-badge' || preset.id === 'pepe-banner') && !text.trim()) {
       slot = []
     } else {
       const font = await loadFont()

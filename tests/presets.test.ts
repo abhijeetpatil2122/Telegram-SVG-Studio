@@ -6,9 +6,9 @@ import { PRESETS, buildPreset, buildPresetFromParams, placeholderSlot, roundedRe
 import handler from '../api/preset.js'
 import { validateTelegramTgs } from '../api/lib/sticker.js'
 
-describe('v5.7 preset TGS templates (server-side)', () => {
-  it('ships 14 presets (9 ours + 2 duck + 2 gifts + 1 verified badge) in categories, no megaphone', () => {
-    expect(PRESETS.length).toBe(14)
+describe('v5.8 preset TGS templates (server-side)', () => {
+  it('ships 15 presets (9 ours + 2 duck + 2 gifts + 1 verified badge + 1 pepe) in categories, no megaphone', () => {
+    expect(PRESETS.length).toBe(15)
     expect(CLIENT_PRESETS.map(p => p.id)).toEqual(PRESETS.map(p => p.id))
     expect(CLIENT_PRESETS.map(p => p.slotType)).toEqual(PRESETS.map(p => p.slotType))
     for (const p of PRESETS) expect(['logo', 'text', 'both']).toContain(p.slotType)
@@ -19,11 +19,12 @@ describe('v5.7 preset TGS templates (server-side)', () => {
     expect(PRESETS.filter(p => p.category === 'ours').length).toBe(9)
     expect(PRESETS.filter(p => p.category === 'telegram-gifts').map(p => p.id)).toEqual(['gift-notebook', 'flex-button'])
     expect(PRESETS.filter(p => p.category === 'verified-badges').map(p => p.id)).toEqual(['verified-badge'])
-    for (const p of PRESETS) expect(['ours', 'telegram-duck', 'telegram-gifts', 'verified-badges']).toContain(p.category)
+    expect(PRESETS.filter(p => p.category === 'pepe-frog').map(p => p.id)).toEqual(['pepe-banner'])
+    for (const p of PRESETS) expect(['ours', 'telegram-duck', 'telegram-gifts', 'verified-badges', 'pepe-frog']).toContain(p.category)
     for (const preset of PRESETS) {
       expect(preset.slot.w).toBeGreaterThanOrEqual(80)
       expect(preset.slot.h).toBeGreaterThanOrEqual(30)
-      if (preset.id !== 'verified-badge') expect(preset.defaultText.length).toBeGreaterThan(0)
+      if (!['verified-badge', 'pepe-banner'].includes(preset.id)) expect(preset.defaultText.length).toBeGreaterThan(0)
     }
   })
 
@@ -211,6 +212,71 @@ describe('v5.4 template presets + transparent stills', () => {
     expect(gzipSync(Buffer.from(JSON.stringify(fromParams))).byteLength).toBeLessThanOrEqual(64 * 1024)
   }, 30000)
 
+
+  it('pepe banner: exact original by default; slot clones banner layer transform', async () => {
+    const pepe = PRESETS.find(p => p.id === 'pepe-banner')!
+    const original = JSON.parse(readFileSync(new URL('../api/_assets/pepe-banner.json', import.meta.url), 'utf8'))
+    expect(pepe.slotType).toBe('both')
+    expect(pepe.lineSelector).toBe(true)
+    expect(original.op - original.ip).toBe(17)
+    // Default export = exact original TGS, nothing added/recoloured.
+    const dflt = buildPreset(pepe, [], { accent: pepe.defaultAccent }) as any
+    expect(dflt).toEqual(original)
+    expect(JSON.stringify(dflt)).toBe(JSON.stringify(original))
+    const fromParamsDefault = await buildPresetFromParams({
+      presetId: 'pepe-banner', text: '', fontId: 'baloo-2',
+      accent: pepe.defaultAccent, style: { colour: '#000000', size: 100 },
+    })
+    expect(fromParamsDefault).toEqual(original)
+    // Customised: content is a clone of banner layer ind 3 (same
+    // parent null 0, identical bounce keyframes), original name
+    // glyphs removed, banner rect kept + recoloured on request.
+    const slot = [{ paths: [roundedRect(pepe.slot.cx, pepe.slot.cy, 300, 70, 20)], fill: '#000000' }]
+    const doc = buildPreset(pepe, slot, { accent: '#ffd60a' }) as any
+    const content = doc.layers.find((l: any) => l.nm === 'Banner content')
+    const origBanner = original.layers.find((l: any) => l.ind === 3)
+    expect(content.parent).toBe(0)
+    expect(content.parent).toBe(origBanner.parent)
+    expect(content.ks).toEqual(origBanner.ks)
+    expect([content.ip, content.op, content.st]).toEqual([origBanner.ip, origBanner.op, origBanner.st])
+    const banner = doc.layers.find((l: any) => l.ind === 3)
+    expect(banner.shapes.length).toBe(1) // name group gone, rect only
+    expect(banner.shapes[0].it.some((x: any) => x.ty === 'rc')).toBe(true)
+    const fill = banner.shapes[0].it.find((x: any) => x.ty === 'fl')
+    expect(fill.c.k[0]).toBeCloseTo(1, 3) // #ffd60a
+    expect(fill.c.k[1]).toBeCloseTo(0xd6 / 255, 2)
+    // Sampled sync: content position-y equals banner position-y at
+    // every frame of the 17f bounce (linear sample of keyframes).
+    const sampleY = (layer: any, frame: number) => {
+      const kfs = layer.ks.p.k
+      if (frame <= kfs[0].t) return kfs[0].s[1]
+      let idx = 0
+      kfs.forEach((kf: any, i: number) => { if (kf.t <= frame) idx = i })
+      const cur = kfs[idx], next = kfs[idx + 1]
+      if (!next) return cur.s[1]
+      return cur.s[1] + (next.s[1] - cur.s[1]) * ((frame - cur.t) / (next.t - cur.t))
+    }
+    for (const frame of [0, 4, 9, 13, 16]) {
+      expect(sampleY(content, frame)).toBeCloseTo(sampleY(origBanner, frame), 9)
+    }
+    expect(sampleY(content, 9)).toBeCloseTo(170.2, 1) // bounce bottom
+    expect(gzipSync(Buffer.from(JSON.stringify(doc))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    // Clean default PREVIEW: placeholder bars on banner, name gone.
+    const preview = await buildPresetFromParams({
+      presetId: 'pepe-banner', text: '', preview: true, fontId: 'baloo-2',
+      accent: pepe.defaultAccent, style: { colour: '#000000', size: 100 },
+    }) as any
+    expect(preview).not.toEqual(original)
+    expect(preview.layers.some((l: any) => l.nm === 'Banner content')).toBe(true)
+    expect(preview.layers.find((l: any) => l.ind === 3).shapes.length).toBe(1)
+    // Multiline name from params builds under the size cap.
+    const named = await buildPresetFromParams({
+      presetId: 'pepe-banner', text: 'beta\nchat', fontId: 'baloo-2',
+      accent: pepe.defaultAccent, style: { colour: '#000000', size: 100 },
+    })
+    expect(gzipSync(Buffer.from(JSON.stringify(named))).byteLength).toBeLessThanOrEqual(64 * 1024)
+  }, 30000)
+
   it('preset documents carry no background fill (transparent stills)', async () => {
     for (const preset of PRESETS) {
       const doc = buildPreset(preset, placeholderSlot(preset, preset.defaultColour),
@@ -272,5 +338,7 @@ describe('v5.5 server-side preset endpoint', () => {
     }
     expect(existsSync(new URL('../src/assets', import.meta.url))).toBe(false)
     expect(existsSync(new URL('../api/_assets/duck-tag.json', import.meta.url))).toBe(true)
+    expect(existsSync(new URL('../api/_assets/pepe-banner.json', import.meta.url))).toBe(true)
+    expect(meta).not.toContain('pepe-banner.json')
   })
 })
