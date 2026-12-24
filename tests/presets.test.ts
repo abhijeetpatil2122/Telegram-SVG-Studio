@@ -5,16 +5,17 @@ import { PRESETS, buildPreset, buildPresetFromParams, placeholderSlot, roundedRe
 import handler from '../api/preset.js'
 import { validateTelegramTgs } from '../api/lib/sticker.js'
 
-describe('v5.5 preset TGS templates (server-side)', () => {
-  it('ships 13 presets (9 ours + 2 duck + 2 gifts) in categories, no megaphone', () => {
-    expect(PRESETS.length).toBe(13)
+describe('v5.6 preset TGS templates (server-side)', () => {
+  it('ships 14 presets (9 ours + 2 duck + 2 gifts + 1 verified badge) in categories, no megaphone', () => {
+    expect(PRESETS.length).toBe(14)
     expect(CLIENT_PRESETS.map(p => p.id)).toEqual(PRESETS.map(p => p.id))
     expect(PRESETS.map(p => p.id)).toContain('cube-text')
     expect(PRESETS.map(p => p.id)).not.toContain('megaphone')
     expect(PRESETS.filter(p => p.category === 'telegram-duck').map(p => p.id)).toEqual(['duck-tag', 'angry-duck'])
     expect(PRESETS.filter(p => p.category === 'ours').length).toBe(9)
     expect(PRESETS.filter(p => p.category === 'telegram-gifts').map(p => p.id)).toEqual(['gift-notebook', 'flex-button'])
-    for (const p of PRESETS) expect(['ours', 'telegram-duck', 'telegram-gifts']).toContain(p.category)
+    expect(PRESETS.filter(p => p.category === 'verified-badges').map(p => p.id)).toEqual(['verified-badge'])
+    for (const p of PRESETS) expect(['ours', 'telegram-duck', 'telegram-gifts', 'verified-badges']).toContain(p.category)
     for (const preset of PRESETS) {
       expect(preset.slot.w).toBeGreaterThanOrEqual(80)
       expect(preset.slot.h).toBeGreaterThanOrEqual(30)
@@ -94,6 +95,28 @@ describe('v5.4 template presets + transparent stills', () => {
     expect(JSON.stringify(flexDoc)).toContain('275.91')
     expect(gzipSync(Buffer.from(JSON.stringify(flexDoc))).byteLength).toBeLessThanOrEqual(64 * 1024)
   })
+
+  it('verified badge: centre slot + check overlay + name under shrunken badge', async () => {
+    const badge = PRESETS.find(p => p.id === 'verified-badge')!
+    const slot = [{ paths: [roundedRect(256, 250, 180, 180, 40)], fill: '#ffffff' }]
+    const name = [{ paths: [roundedRect(256, 438, 200, 40, 20)], fill: '#2aabee' }]
+    const doc = buildPreset(badge, slot, { accent: '#8e5cf7', secondaryGlyphs: name }) as any
+    const json = JSON.stringify(doc)
+    expect(doc.op - doc.ip).toBe(120)
+    expect(doc.layers.find((l: any) => l.ind === 8).hd).toBe(true) // original check hidden
+    expect(doc.layers.some((l: any) => l.nm === 'Check badge')).toBe(true)
+    expect(doc.layers.some((l: any) => l.nm === 'Name under badge')).toBe(true)
+    expect(doc.layers.find((l: any) => l.ind === 2).parent).toBe(14) // badge shrinks for name
+    expect(gzipSync(Buffer.from(json)).byteLength).toBeLessThanOrEqual(64 * 1024)
+    const noName = buildPreset(badge, slot, { accent: badge.defaultAccent }) as any
+    expect(noName.layers.some((l: any) => l.nm === 'Name under badge')).toBe(false)
+    expect(noName.layers.find((l: any) => l.ind === 2).parent).toBeUndefined()
+    const fromParams = await buildPresetFromParams({
+      presetId: 'verified-badge', text: 'AB', secondaryText: 'My Channel',
+      fontId: 'inter', accent: '#2aabee', style: { colour: '#ffffff', size: 100 },
+    })
+    expect(gzipSync(Buffer.from(JSON.stringify(fromParams))).byteLength).toBeLessThanOrEqual(64 * 1024)
+  }, 30000)
 
   it('preset documents carry no background fill (transparent stills)', async () => {
     for (const preset of PRESETS) {

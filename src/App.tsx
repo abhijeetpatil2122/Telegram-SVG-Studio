@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   ArrowDownToLine, BadgeCheck, ChevronLeft, FileImage, ImagePlus,
   ChevronDown, Heart, LoaderCircle, MoveHorizontal, MoveVertical, Package, Plus, RotateCw, Search, Shapes, Sparkles,
@@ -20,11 +21,12 @@ import { PresetPreview } from './components/PresetPreview'
    MainButton/SecondaryButton anywhere; every action is in-app. Heading
    style kept: small thin centred sticky name, solid top zone, blur fade. */
 
-/* Telegram paper-plane logo for send buttons. */
-function TelegramPlane({ size = 17 }: { size?: number }) {
+/* Telegram paper-plane glyph only (inner plane, no circular badge)
+   for send buttons. Sizes: 20 primary pill, 16 small icon buttons. */
+function TelegramPlane({ size = 20 }: { size?: number }) {
   return (
     <svg className="send-plane" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z" />
+      <path d="M9.04 15.31l-.38 5.32c.54 0 .78-.23 1.06-.5l2.55-2.44 5.28 3.87c.97.53 1.66.25 1.92-.9L22.95 4.5c.31-1.42-.51-1.98-1.46-1.63L2.4 10.2c-1.4.54-1.38 1.32-.24 1.67l4.88 1.52L18.37 6.2c.53-.35 1.02-.16.62.2L9.04 15.31z" />
     </svg>
   )
 }
@@ -398,7 +400,7 @@ function ResultCard({ result, base, ctx }: { result: ConvertResult; base: string
         <div className="send-row">
           <button className="dl is-primary send-main" disabled={Boolean(ctx.sending)}
             onClick={() => void ctx.sendToChat(primary.blob, primary.filename)}>
-            {ctx.sending === primary.filename ? <LoaderCircle className="spin" size={17} /> : <TelegramPlane size={18} />}
+            {ctx.sending === primary.filename ? <LoaderCircle className="spin" size={17} /> : <TelegramPlane size={20} />}
             {ctx.sending === primary.filename ? 'Sending…' : 'Send to chat'}
           </button>
           <button className="dl dl-icon" aria-label={`Download ${primary.label}`} title={`Download ${primary.label}`}
@@ -826,7 +828,7 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
         {content === 'text' || preset.textOnly ? (
           <div className="words-block">
             <div className="words-head">
-              <p className="field-label">{preset.secondary ? 'Note on the page' : 'Your words'}</p>
+              <p className="field-label">{preset.textLabel ?? (preset.id === 'gift-notebook' ? 'Note on the page' : 'Your words')}</p>
               {preset.maxCharsPerLine && (
                 <span className="char-count">{text.replace(/\n/g, '').length}/{maxPerLine * rowCount}</span>
               )}
@@ -846,18 +848,6 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
                     ? `Up to ${rowCount} rows, ${maxPerLine} characters a row.`
                     : `One row, up to ${maxPerLine} characters.`}
               </p>
-            )}
-            {preset.secondary && (
-              <>
-                <div className="words-head">
-                  <p className="field-label">{preset.secondary.label}</p>
-                  <span className="char-count">{secondaryText.length}/{preset.secondary.maxChars}</span>
-                </div>
-                <input className="text-input" value={secondaryText} maxLength={preset.secondary.maxChars}
-                  placeholder="Signed by…" aria-label={preset.secondary.label}
-                  onChange={e => setSecondaryText(e.target.value.replace(/\n/g, ' ').slice(0, preset.secondary!.maxChars))} />
-                <p className="hint">{preset.secondary.hint}. Leave empty to skip it.</p>
-              </>
             )}
             {preset.lineSelector && (
               <div className="rows-picker">
@@ -887,6 +877,19 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
             <p className="hint">{logoBusy
               ? 'Tracing your logo into the preset — watch the preview update.'
               : 'Transparent PNG logos work best. Need a cleaner trace first? Use PNG to SVG on Create.'}</p>
+          </div>
+        )}
+        {preset.secondary && (
+          <div className="words-block">
+            <div className="words-head">
+              <p className="field-label">{preset.secondary.label}</p>
+              <span className="char-count">{secondaryText.length}/{preset.secondary.maxChars}</span>
+            </div>
+            <input className="text-input" value={secondaryText} maxLength={preset.secondary.maxChars}
+              placeholder={preset.id === 'verified-badge' ? 'Your channel or brand name' : 'Signed by…'}
+              aria-label={preset.secondary.label}
+              onChange={e => setSecondaryText(e.target.value.replace(/\n/g, ' ').slice(0, preset.secondary!.maxChars))} />
+            <p className="hint">{preset.secondary.hint}. Leave empty to skip it.</p>
           </div>
         )}
       </div>
@@ -977,7 +980,7 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
             <div className="send-row">
               <button className="dl is-primary send-main" disabled={Boolean(ctx.sending)}
                 onClick={() => void ctx.sendToChat(result.tgs, `${preset.id}.tgs`)}>
-                {ctx.sending === `${preset.id}.tgs` ? <LoaderCircle className="spin" size={17} /> : <TelegramPlane size={18} />}
+                {ctx.sending === `${preset.id}.tgs` ? <LoaderCircle className="spin" size={17} /> : <TelegramPlane size={20} />}
                 {ctx.sending === `${preset.id}.tgs` ? 'Sending…' : 'Send to chat'}
               </button>
               <button className="dl dl-icon" aria-label="Download TGS" title="Download TGS"
@@ -1099,7 +1102,7 @@ function InventoryScreen({ ctx }: { ctx: Ctx }) {
                 {ctx.canSend && c.dataUrl && (
                   <button className="icon-btn" aria-label="Send to chat" disabled={Boolean(ctx.sending)}
                     onClick={() => void fetch(c.dataUrl as string).then(r => r.blob()).then(b => ctx.sendToChat(b, c.filename || 'sticker.webm'))}>
-                    {ctx.sending === (c.filename || 'sticker.webm') ? <LoaderCircle className="spin" size={17} /> : <TelegramPlane size={18} />}
+                    {ctx.sending === (c.filename || 'sticker.webm') ? <LoaderCircle className="spin" size={17} /> : <TelegramPlane size={16} />}
                   </button>
                 )}
                 <button className="icon-btn" aria-label="Download" disabled={Boolean(ctx.downloading)} onClick={() => void downloadCreation(c)}>
@@ -1122,6 +1125,8 @@ function ProfileScreen({ ctx }: { ctx: Ctx }) {
   const [guideOpen, setGuideOpen] = useState(false)
   const [guideSection, setGuideSection] = useState(0)
   const guideDrag = useRef<number | null>(null)
+  const guideSheetRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (guideOpen) guideSheetRef.current?.scrollTo(0, 0) }, [guideOpen])
   const downloads = Number(window.localStorage.getItem('sf-downloads') || 0)
   const packs = ctx.creations.filter(c => /strip|pack/i.test(c.kind)).length
   return (
@@ -1170,9 +1175,9 @@ function ProfileScreen({ ctx }: { ctx: Ctx }) {
         <span className="row-text"><strong>How StickerForge works</strong><small>Presets, fonts, packs and Telegram limits</small></span>
         <ChevronLeft size={18} className="row-chevron" />
       </button>
-      {guideOpen && (
+      {guideOpen && createPortal(
         <div className="picker-overlay" role="dialog" aria-label="Guide" onClick={() => setGuideOpen(false)}>
-          <div className="picker-sheet guide-sheet" onClick={e => e.stopPropagation()}
+          <div ref={guideSheetRef} className="picker-sheet guide-sheet" onClick={e => e.stopPropagation()}
             onTouchStart={e => { guideDrag.current = e.touches[0].clientY }}
             onTouchEnd={e => {
               if (guideDrag.current !== null && e.changedTouches[0].clientY - guideDrag.current > 70) setGuideOpen(false)
@@ -1183,7 +1188,7 @@ function ProfileScreen({ ctx }: { ctx: Ctx }) {
               <button className="icon-btn" aria-label="Close guide" onClick={() => setGuideOpen(false)}>✕</button>
             </div>
             {([
-              ['Preset stickers', 'Pick a preset on Create — Our Presets, Telegram Duck or Telegram Gifts. Add your words or a logo, open Typeface / Colours / Fit & placement to tune it, then Make TGS sticker. The animation stays, your content goes inside it.'],
+              ['Preset stickers', 'Pick a preset on Create — Our Presets, Telegram Duck, Telegram Gifts or Verified Badges. Add your words or a logo, open Typeface / Colours / Fit & placement to tune it, then Make TGS sticker. The animation stays, your content goes inside it.'],
               ['Fonts & logo', 'Choose a built-in font or upload your own .ttf / .otf / .woff — it applies instantly. Transparent PNG logos trace cleanest; use PNG to SVG on Create first for a cleaner logo.'],
               ['Send & download', 'Send to chat delivers the sticker to your chat with @TgsForgeBot — tap it there to save or forward. The small download icon saves the .tgs file instead. Everything you make is kept in Inventory.'],
               ['Add to a pack', 'Open @Stickers → /newanimated for TGS stickers or /newemojipack for custom emoji → upload the downloaded .tgs → choose an emoji → /publish. Static WebP/PNG packs use /newpack.'],
@@ -1198,8 +1203,7 @@ function ProfileScreen({ ctx }: { ctx: Ctx }) {
               </div>
             ))}
           </div>
-        </div>
-      )}
+        </div>, document.body)}
     </section>
   )
 }

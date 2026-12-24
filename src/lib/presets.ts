@@ -28,11 +28,12 @@ export type PresetOptions = {
   gradient?: boolean
   gradientTo?: string
 }
-export type PresetCategory = 'ours' | 'telegram-duck' | 'telegram-gifts'
+export type PresetCategory = 'ours' | 'telegram-duck' | 'telegram-gifts' | 'verified-badges'
 export const PRESET_CATEGORIES: Array<{ id: PresetCategory; name: string; sub: string }> = [
   { id: 'ours', name: 'Our Presets', sub: 'Our own animated set — text or logo inside' },
   { id: 'telegram-duck', name: 'Telegram Duck', sub: 'The duck, holding your words' },
   { id: 'telegram-gifts', name: 'Telegram Gifts', sub: 'Gift-style animations for your words' },
+  { id: 'verified-badges', name: 'Verified Badges', sub: 'Your logo or name inside the verified seal' },
 ]
 export type PresetDef = {
   id: string
@@ -54,6 +55,8 @@ export type PresetDef = {
   /** Text-only slot, fixed fit/placement (no logo, layout sliders). */
   textOnly?: boolean
   pushOption?: boolean
+  /** Editor label for the main text field. */
+  textLabel?: string
   /** Template preset: fixed fit, swatch colours, size slider only. */
   fixedFit?: boolean
   /** Show our row-count picker (duck tag / flex button). */
@@ -168,4 +171,20 @@ const flexButton: PresetDef = {
   slot: { cx: 0, cy: 0, w: 165, h: 140 }
 }
 
-export const PRESETS: PresetDef[] = [jelly, neon, ribbon, button, tag, stamp, balloon, bubble, cubeText, duckTag, angryDuck, giftNotebook, flexButton]
+
+const verifiedBadge: PresetDef = {
+  id: 'verified-badge', category: 'verified-badges', name: 'Verified Badge', sub: 'Your logo or initials inside the seal',
+  defaultText: 'TG', defaultColour: '#ffffff', defaultAccent: '#2aabee', multiline: true,
+  defaultFontId: 'inter', maxCharsPerLine: 12, maxLines: 2, fixedFit: true, textLabel: 'Initials / short name',
+  textSwatches: ['#ffffff', '#000000', '#ffd60a', '#ff4d4d', '#34c759', '#2aabee'],
+  accentSwatches: ['#2aabee', '#8e5cf7', '#34c759', '#f5a623', '#ff5c9d', '#16202b'],
+  accentLabel: 'Badge colour',
+  secondary: {
+    label: 'Name under badge', hint: 'Optional — badge shrinks to make room',
+    defaultText: '', maxChars: 20,
+    slot: { cx: 256, cy: 438, w: 400, h: 64 },
+  },
+  slot: { cx: 256, cy: 250, w: 250, h: 250 },
+}
+
+export const PRESETS: PresetDef[] = [jelly, neon, ribbon, button, tag, stamp, balloon, bubble, cubeText, duckTag, angryDuck, giftNotebook, flexButton, verifiedBadge]

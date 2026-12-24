@@ -1047,3 +1047,8 @@ button:disabled, .dl:disabled, .cta-float:disabled { opacity: .88; }
 .send-plane { flex: 0 0 auto; display: block; }
 .send-main { gap: 8px; }
 .icon-btn .send-plane { margin: 0 auto; }
+
+/* ===== v5.6: sheets portal to body, above dock + action bar ===== */
+.picker-overlay { z-index: 200; touch-action: none; }
+.picker-sheet { touch-action: pan-y; }
+.send-plane { flex: 0 0 auto; transform: translateX(.5px); }

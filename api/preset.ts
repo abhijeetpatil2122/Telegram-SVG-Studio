@@ -15,6 +15,7 @@ import angryDuckTemplate from './_assets/angry-duck.json' with { type: 'json' }
 import cubeTemplate from './_assets/cube-text.json' with { type: 'json' }
 import notebookTemplate from './_assets/notebook.json' with { type: 'json' }
 import flexButtonTemplate from './_assets/flexible-button.json' with { type: 'json' }
+import verifiedBadgeTemplate from './_assets/verified-badge.json' with { type: 'json' }
 
 export type Pt = [number, number]
 export type ShapePath = { v: Pt[]; i: Pt[]; o: Pt[]; c: boolean }
@@ -39,11 +40,12 @@ export type PresetOptions = {
   gradient?: boolean
   gradientTo?: string
 }
-export type PresetCategory = 'ours' | 'telegram-duck' | 'telegram-gifts'
+export type PresetCategory = 'ours' | 'telegram-duck' | 'telegram-gifts' | 'verified-badges'
 export const PRESET_CATEGORIES: Array<{ id: PresetCategory; name: string; sub: string }> = [
   { id: 'ours', name: 'Our Presets', sub: 'Our own animated set — text or logo inside' },
   { id: 'telegram-duck', name: 'Telegram Duck', sub: 'The duck, holding your words' },
   { id: 'telegram-gifts', name: 'Telegram Gifts', sub: 'Gift-style animations for your words' },
+  { id: 'verified-badges', name: 'Verified Badges', sub: 'Your logo or name inside the seal' },
 ]
 export type PresetDef = {
   id: string
@@ -65,6 +67,8 @@ export type PresetDef = {
   /** Text-only slot, fixed fit/placement (no logo, layout sliders). */
   textOnly?: boolean
   pushOption?: boolean
+  /** Editor label for the main text field. */
+  textLabel?: string
   /** Template preset: fixed fit, swatch colours, size slider only. */
   fixedFit?: boolean
   /** Show our row-count picker (duck tag / flex button). */
@@ -726,7 +730,92 @@ const flexButton: PresetDef = {
   },
 }
 
-export const PRESETS: PresetDef[] = [jelly, neon, ribbon, button, tag, stamp, balloon, bubble, cubeText, duckTag, angryDuck, giftNotebook, flexButton]
+
+/* ---------- Verified Badge (user-provided TGS) ----------
+   Structure: blue gradient seal (animated morph path x30-482, layers
+   3/4 gradient + 6 white outline pulse) filling the canvas, big white
+   check (layer 8) coin-flipping via nulls 7<-5<-3, root null 2 bounce/
+   squash. 512x512, 60fps, 120f. Centre is occupied by the check, so
+   customisation: user logo/initials take the centre (original check
+   hidden), a small check badge pops in at the seal's lower right, and
+   an optional name sits under a shrunken badge. Seal/check animation
+   timing untouched; content layers parent to seal layer 3 so they ride
+   the root bounce. */
+const verifiedBadge: PresetDef = {
+  id: 'verified-badge', category: 'verified-badges', name: 'Verified Badge', sub: 'Your logo or initials inside the seal',
+  defaultText: 'TG', defaultColour: '#ffffff', defaultAccent: '#2aabee', multiline: true,
+  defaultFontId: 'inter', maxCharsPerLine: 12, maxLines: 2, fixedFit: true, textLabel: 'Initials / short name',
+  textSwatches: ['#ffffff', '#000000', '#ffd60a', '#ff4d4d', '#34c759', '#2aabee'],
+  accentSwatches: ['#2aabee', '#8e5cf7', '#34c759', '#f5a623', '#ff5c9d', '#16202b'],
+  accentLabel: 'Badge colour',
+  secondary: {
+    label: 'Name under badge', hint: 'Optional — badge shrinks to make room',
+    defaultText: '', maxChars: 20,
+    slot: { cx: 256, cy: 438, w: 400, h: 64 },
+  },
+  slot: { cx: 256, cy: 250, w: 250, h: 250 },
+  build(slot, { accent, secondaryGlyphs }) {
+    const doc = cloneDoc(verifiedBadgeTemplate)
+    const layers = doc.layers as LottieDoc[]
+    // Recolour the seal gradients from the chosen badge colour
+    // (light -> accent -> dark), keeping animated gradient endpoints.
+    const stops = [0, mix(accent, '#ffffff', 0.28), 0.55, accent, 1, shade(accent, 0.62)]
+    const stopArr: number[] = []
+    for (let i = 0; i < stops.length; i += 2) {
+      const [r, g, b] = hexRgb(stops[i + 1] as string)
+      stopArr.push(stops[i] as number, r, g, b)
+    }
+    stopArr.push(0, 1, 0.55, 1, 1, 1)
+    for (const ind of [3, 4]) {
+      const seal = layers.find(l => l.ind === ind)
+      const group = seal?.shapes?.[0] as LottieDoc | undefined
+      const grad = (group?.it as LottieDoc[] | undefined)?.find(x => x.ty === 'gf')
+      if (grad) grad.g = { p: 3, k: { a: 0, k: stopArr } }
+    }
+    const front: LottieDoc[] = []
+    if (slot.length) {
+      const check = layers.find(l => l.ind === 8)
+      if (check) check.hd = true
+      front.push({
+        ddd: 0, ind: 11, ty: 4, nm: 'Badge content', parent: 3, sr: 1, ao: 0,
+        ks: ks({ p: [256, 256], a: [256, 256],
+          s: [[50, [70, 70]], [67, [108, 108]], [78, [100, 100]], [120, [100, 100]]],
+          o: [[50, [0]], [60, [100]], [120, [100]]] }),
+        shapes: slot.map(g => grp(g.paths, { ...g })), ip: 0, op: 120, st: 0, bm: 0,
+      })
+      front.push({
+        ddd: 0, ind: 12, ty: 4, nm: 'Check badge', parent: 3, sr: 1, ao: 0,
+        ks: ks({ p: [368, 368], a: [368, 368],
+          s: [[67, [0, 0]], [82, [112, 112]], [92, [100, 100]], [120, [100, 100]]],
+          o: [[67, [0]], [74, [100]], [120, [100]]] }),
+        shapes: [
+          grp([ellipse(368, 368, 52, 52)], { fill: shade(accent, 0.82), stroke: '#ffffff', strokeWidth: 7 }),
+          grp([curve([[338, 369], [359, 391], [400, 341]])], { stroke: '#ffffff', strokeWidth: 17 }),
+        ],
+        ip: 0, op: 120, st: 0, bm: 0,
+      })
+    }
+    if (secondaryGlyphs?.length) {
+      const root = layers.find(l => l.ind === 2)
+      if (root) root.parent = 14
+      front.push({
+        ddd: 0, ind: 13, ty: 4, nm: 'Name under badge', sr: 1, ao: 0,
+        ks: ks({ p: [[70, [256, 454]], [90, [256, 438]], [120, [256, 438]]], a: [256, 438],
+          o: [[70, [0]], [86, [100]], [120, [100]]] }),
+        shapes: secondaryGlyphs.map(g => grp(g.paths, { ...g })), ip: 0, op: 120, st: 0, bm: 0,
+      })
+      front.push({
+        ddd: 0, ind: 14, ty: 3, nm: 'Badge shrink', sr: 1, ao: 0,
+        ks: ks({ p: [256, 222], a: [256, 256], s: [76, 76], o: 0 }),
+        ip: 0, op: 120, st: 0, bm: 0,
+      })
+    }
+    doc.layers = [...front, ...layers]
+    return doc
+  },
+}
+
+export const PRESETS: PresetDef[] = [jelly, neon, ribbon, button, tag, stamp, balloon, bubble, cubeText, duckTag, angryDuck, giftNotebook, flexButton, verifiedBadge]
 
 export function buildPreset(preset: PresetDef, slot: SlotGroup[], opts: PresetOptions): Record<string, unknown> {
   return preset.build(slot, opts)
@@ -1095,8 +1184,18 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
     return best > 0 ? `${clean.slice(0, best).trim()}\n${clean.slice(best + 1).trim()}` : clean
   }
   const content = params.content === 'logo' && !preset.textOnly ? 'logo' : 'text'
+  const accent = hexOr(params.accent, preset.defaultAccent)
   let slot: SlotGroup[]
   let secondaryGlyphs: SlotGroup[] | undefined
+  const loadFont = async (): Promise<Font> => {
+    if (params.uploadedFontBase64) {
+      const bytes = Buffer.from(params.uploadedFontBase64, 'base64')
+      if (bytes.byteLength > 8 * 1024 * 1024) throw new Error('That font file is over 8 MB.')
+      return parseFont(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer)
+    }
+    const fontId = SLOT_FONTS.some(f => f.id === params.fontId) ? String(params.fontId) : (preset.defaultFontId ?? 'baloo-2')
+    return loadSlotFont(fontId)
+  }
   if (content === 'logo') {
     const svg = String(params.logoSvg || '')
     if (!svg) slot = []
@@ -1105,26 +1204,22 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
       slot = svgToSlotGroups(svg, preset.slot, slotStyle)
     }
   } else {
-    let font: Font
-    if (params.uploadedFontBase64) {
-      const bytes = Buffer.from(params.uploadedFontBase64, 'base64')
-      if (bytes.byteLength > 8 * 1024 * 1024) throw new Error('That font file is over 8 MB.')
-      font = parseFont(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer)
-    } else {
-      const fontId = SLOT_FONTS.some(f => f.id === params.fontId) ? String(params.fontId) : (preset.defaultFontId ?? 'baloo-2')
-      font = await loadSlotFont(fontId)
-    }
+    const font = await loadFont()
     const text = String(params.text ?? preset.defaultText).slice(0, 200)
-    const shown = preset.secondary ? wrapNote(text || preset.defaultText) : (text || preset.defaultText)
-    slot = textToSlotGroups(shown, font, preset.slot, slotStyle, preset.multiline || Boolean(preset.secondary))
-    const secondaryText = String(params.secondaryText || '').slice(0, 60)
-    if (preset.secondary && secondaryText.trim()) {
-      secondaryGlyphs = textToGlyphSlotGroups(wrapNote(secondaryText).replace('\n', ' '), font,
-        preset.secondary.slot, slotStyle)
-    }
+    const shown = preset.id === 'gift-notebook' ? wrapNote(text || preset.defaultText) : (text || preset.defaultText)
+    slot = textToSlotGroups(shown, font, preset.slot, slotStyle, preset.multiline)
+  }
+  const secondaryText = String(params.secondaryText || '').slice(0, 60)
+  if (preset.secondary && secondaryText.trim()) {
+    const font = await loadFont()
+    const isBadge = preset.id === 'verified-badge'
+    secondaryGlyphs = textToGlyphSlotGroups(
+      (isBadge ? secondaryText.trim().slice(0, preset.secondary.maxChars) : wrapNote(secondaryText).replace('\n', ' ')),
+      font, preset.secondary.slot,
+      isBadge ? { ...slotStyle, colour: accent } : slotStyle)
   }
   return buildPreset(preset, slot, {
-    accent: hexOr(params.accent, preset.defaultAccent),
+    accent,
     mode: params.mode === 'push' ? 'push' : 'normal',
     secondaryGlyphs,
     gradient: preset.id === 'cube-text' ? style.gradient : undefined,

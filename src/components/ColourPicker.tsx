@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Check, X } from 'lucide-react'
 
 /* In-app colour picker sheet — saturation/value square, hue bar, hex,
@@ -53,6 +54,16 @@ export function ColourPicker({ label, value, recent, onChange, onClose }: {
   const squareRef = useRef<HTMLDivElement>(null)
   const dragging = useRef(false)
   const sheetDrag = useRef<number | null>(null)
+  const sheetRef = useRef<HTMLDivElement>(null)
+  // Sheet portals to <body>: rendered inside the animated accordion card
+  // it inherited that card's transform, so position:fixed anchored to
+  // the scrolled card (below dock/CTA, pre-scrolled) instead of viewport.
+  useEffect(() => {
+    sheetRef.current?.scrollTo(0, 0)
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = prev }
+  }, [])
   const rgb = hsvToRgb(hsv)
   const hex = rgbToHex(rgb.r, rgb.g, rgb.b)
 
@@ -80,9 +91,9 @@ export function ColourPicker({ label, value, recent, onChange, onClose }: {
     </label>
   )
 
-  return (
+  return createPortal(
     <div className="picker-overlay" role="dialog" aria-label={`${label} colour picker`} onClick={() => onClose(hex)}>
-      <div className="picker-sheet colour-sheet" onClick={e => e.stopPropagation()}
+      <div ref={sheetRef} className="picker-sheet colour-sheet" onClick={e => e.stopPropagation()}
         onTouchStart={e => { sheetDrag.current = e.touches[0].clientY }}
         onTouchEnd={e => {
           if (sheetDrag.current !== null && e.changedTouches[0].clientY - sheetDrag.current > 90) onClose(hex)
@@ -139,6 +150,5 @@ export function ColourPicker({ label, value, recent, onChange, onClose }: {
         </div>
         <button className="cta-inline picker-done" onClick={() => onClose(hex)}><Check size={17} /> Done</button>
       </div>
-    </div>
-  )
+    </div>, document.body)
 }
