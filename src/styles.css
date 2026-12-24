@@ -1052,3 +1052,41 @@ button:disabled, .dl:disabled, .cta-float:disabled { opacity: .88; }
 .picker-overlay { z-index: 200; touch-action: none; }
 .picker-sheet { touch-action: pan-y; }
 .send-plane { flex: 0 0 auto; transform: translateX(.5px); }
+
+/* ===== v5.9: compact home, Inter heading ===== */
+.header-title strong {
+  font-family: "Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 16px; font-weight: 800; letter-spacing: -.02em;
+}
+.home-compact .home-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 2px 2px 10px;
+}
+.home-head h1 { font-size: 24px; }
+.home-head p { margin: 2px 0 0; color: var(--subtitle); font-size: 13px; }
+.hero-mini { width: 54px; height: 54px; flex: 0 0 54px; }
+.hero-mini .hero-animation, .hero-mini .tgs-preview-wrap, .hero-mini .tgs-player-mount { width: 100%; height: 100%; }
+.home-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px 6px; touch-action: pan-x; }
+.home-chips::-webkit-scrollbar { display: none; }
+.home-chips .chip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; }
+.home-cat-sub { margin: 2px 2px 12px; color: var(--subtitle); font-size: 12.5px; }
+.preset-grid-compact { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.template-card-wrap.is-compact { flex: none; min-width: 0; }
+.is-compact .preset-card {
+  flex-basis: auto; min-height: 0; padding: 10px 6px 9px; gap: 6px;
+  border-radius: 18px; justify-content: flex-start;
+}
+.is-compact .preset-preview { width: 100%; max-width: 92px; height: auto; aspect-ratio: 1; flex: none; }
+.is-compact .template-meta {
+  color: var(--text); font-size: 12px; font-weight: 680; text-transform: none;
+  text-align: center; line-height: 1.2; overflow-wrap: anywhere;
+}
+.is-compact .fav-btn { top: 4px; right: 4px; }
+.home-convert-title { margin: 20px 4px 10px; font-size: 16px; }
+.home-convert { padding: 10px; }
+.home-convert .inset-row { margin-top: 6px; padding: 12px; }
+.home-convert .inset-row:first-child { margin-top: 0; }
+.home-convert .row-icon { width: 36px; height: 36px; flex-basis: 36px; border-radius: 11px; }
+.motion-row { margin-top: 14px; }
+.motion-row > span { display: flex; flex-direction: column; gap: 1px; }
+.motion-hint { color: var(--subtitle); font-size: 12px; font-weight: 400; }

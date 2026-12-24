@@ -28,13 +28,12 @@ export type PresetOptions = {
   gradient?: boolean
   gradientTo?: string
 }
-export type PresetCategory = 'ours' | 'telegram-duck' | 'telegram-gifts' | 'verified-badges' | 'pepe-frog'
+export type PresetCategory = 'characters' | 'badges-gifts' | 'text-lettering' | 'objects-chat'
 export const PRESET_CATEGORIES: Array<{ id: PresetCategory; name: string; sub: string }> = [
-  { id: 'ours', name: 'Our Presets', sub: 'Our own animated set — text or logo inside' },
-  { id: 'telegram-duck', name: 'Telegram Duck', sub: 'The duck, holding your words' },
-  { id: 'telegram-gifts', name: 'Telegram Gifts', sub: 'Gift-style animations for your words' },
-  { id: 'verified-badges', name: 'Verified Badges', sub: 'Your logo or name inside the verified seal' },
-  { id: 'pepe-frog', name: 'Pepe Frog', sub: 'Pepe holding a banner with your name' },
+  { id: 'characters', name: 'Characters', sub: 'Duck and Pepe holding your words' },
+  { id: 'badges-gifts', name: 'Badges & Gifts', sub: 'Seals, notebooks, buttons and face cards' },
+  { id: 'text-lettering', name: 'Text & Lettering', sub: 'Your words as the artwork' },
+  { id: 'objects-chat', name: 'Objects & Chat', sub: 'Tags, stamps, balloons and bubbles' },
 ]
 export type SlotType = 'logo' | 'text' | 'both'
 export type PresetDef = {
@@ -57,6 +56,8 @@ export type PresetDef = {
   accentLabel?: string
   hideAccent?: boolean
   pushOption?: boolean
+  /** Face Card: optional gentle float/pulse motion toggle. */
+  motionOption?: boolean
   /** Editor label for the main text field. */
   textLabel?: string
   /** Template preset: fixed fit, swatch colours, size slider only. */
@@ -72,55 +73,55 @@ export type PresetDef = {
 
 
 const jelly: PresetDef = {
-  id: 'jelly', category: 'ours', slotType: 'both', name: 'Jelly Lettering', sub: 'Squashy pink-and-blue jelly text',
+  id: 'jelly', category: 'text-lettering', slotType: 'both', name: 'Jelly Lettering', sub: 'Squashy pink-and-blue jelly text',
   defaultText: 'jelly', defaultColour: '#ffffff', defaultAccent: '#e5488f', multiline: true,
   slot: { cx: 256, cy: 256, w: 360, h: 200 }
 }
 
 const button: PresetDef = {
-  id: 'button', category: 'ours', slotType: 'both', name: 'Press Button', sub: 'Logo or text on a 3D button',
+  id: 'button', category: 'objects-chat', slotType: 'both', name: 'Press Button', sub: 'Logo or text on a 3D button',
   defaultText: 'PRESS', defaultColour: '#ffffff', defaultAccent: '#2f7bff', multiline: true,
   slot: { cx: 256, cy: 252, w: 300, h: 150 }
 }
 
 const tag: PresetDef = {
-  id: 'tag', category: 'ours', slotType: 'both', name: 'Swing Tag', sub: 'Your text on a hanging tag',
+  id: 'tag', category: 'objects-chat', slotType: 'both', name: 'Swing Tag', sub: 'Your text on a hanging tag',
   defaultText: 'HELLO!', defaultColour: '#3a2a12', defaultAccent: '#f2c879', multiline: true,
   slot: { cx: 256, cy: 330, w: 270, h: 170 }
 }
 
 const bubble: PresetDef = {
-  id: 'bubble', category: 'ours', slotType: 'both', name: 'Speech Bubble', sub: 'Pop-in chat bubble',
+  id: 'bubble', category: 'objects-chat', slotType: 'both', name: 'Speech Bubble', sub: 'Pop-in chat bubble',
   defaultText: 'Hi there!', defaultColour: '#16202b', defaultAccent: '#ffffff', multiline: true,
   slot: { cx: 256, cy: 238, w: 320, h: 190 }
 }
 
 const neon: PresetDef = {
-  id: 'neon', category: 'ours', slotType: 'both', name: 'Neon Sign', sub: 'Flickering neon glow sign',
+  id: 'neon', category: 'text-lettering', slotType: 'both', name: 'Neon Sign', sub: 'Flickering neon glow sign',
   defaultText: 'OPEN', defaultColour: '#7df9ff', defaultAccent: '#ff5c9e', multiline: true,
   slot: { cx: 256, cy: 256, w: 340, h: 180 }
 }
 
 const stamp: PresetDef = {
-  id: 'stamp', category: 'ours', slotType: 'both', name: 'Stamp Slam', sub: 'Rubber stamp slam',
+  id: 'stamp', category: 'objects-chat', slotType: 'both', name: 'Stamp Slam', sub: 'Rubber stamp slam',
   defaultText: 'APPROVED', defaultColour: '#d92b2b', defaultAccent: '#d92b2b', multiline: true,
   slot: { cx: 256, cy: 256, w: 300, h: 150 }
 }
 
 const balloon: PresetDef = {
-  id: 'balloon', category: 'ours', slotType: 'both', name: 'Balloon Float', sub: 'Text on a floating balloon',
+  id: 'balloon', category: 'objects-chat', slotType: 'both', name: 'Balloon Float', sub: 'Text on a floating balloon',
   defaultText: 'YAY!', defaultColour: '#ffffff', defaultAccent: '#e4572e', multiline: true,
   slot: { cx: 256, cy: 216, w: 260, h: 180 }
 }
 
 const ribbon: PresetDef = {
-  id: 'ribbon', category: 'ours', slotType: 'both', name: 'Ribbon Banner', sub: 'Waving ribbon banner',
+  id: 'ribbon', category: 'text-lettering', slotType: 'both', name: 'Ribbon Banner', sub: 'Waving ribbon banner',
   defaultText: "LET'S GO", defaultColour: '#ffffff', defaultAccent: '#1e7a46', multiline: false,
   slot: { cx: 256, cy: 256, w: 330, h: 120 }
 }
 
 const duckTag: PresetDef = {
-  id: 'duck-tag', category: 'telegram-duck', slotType: 'text', name: 'Duck Tag', sub: 'Duck holding a tag with your words',
+  id: 'duck-tag', category: 'characters', slotType: 'text', name: 'Duck Tag', sub: 'Duck holding a tag with your words',
   defaultText: 'HELLO!', defaultColour: '#000000', defaultAccent: '#ff0000', multiline: true,
   defaultFontId: 'russo-one', maxCharsPerLine: 15, maxLines: 3, fixedFit: true, lineSelector: true,
   textSwatches: ['#000000', '#ffffff', '#ff4d4d', '#2aabee', '#8d52c1', '#34c759'],
@@ -132,7 +133,7 @@ const duckTag: PresetDef = {
 }
 
 const angryDuck: PresetDef = {
-  id: 'angry-duck', category: 'telegram-duck', slotType: 'text', name: 'Angry Duck', sub: 'Your headline over the angry duck',
+  id: 'angry-duck', category: 'characters', slotType: 'text', name: 'Angry Duck', sub: 'Your headline over the angry duck',
   defaultText: "I'm angry!", defaultColour: '#8d52c1', defaultAccent: '#8d52c1', multiline: false,
   defaultFontId: 'russo-one', maxCharsPerLine: 30, maxLines: 1, fixedFit: true, hideAccent: true, pushOption: true,
   textSwatches: ['#8d52c1', '#ffffff', '#ffd60a', '#ff4d4d', '#34c759', '#2aabee'],
@@ -141,7 +142,7 @@ const angryDuck: PresetDef = {
 }
 
 const cubeText: PresetDef = {
-  id: 'cube-text', category: 'ours', slotType: 'both', name: 'Cube Words', sub: 'Your words or logo on a bouncing cube',
+  id: 'cube-text', category: 'text-lettering', slotType: 'both', name: 'Cube Words', sub: 'Your words or logo on a bouncing cube',
   defaultText: 'FORGE', defaultColour: '#ffffff', defaultAccent: '#3b87ff', multiline: true,
   defaultFontId: 'roboto', maxCharsPerLine: 30, maxLines: 5, fixedFit: true,
   textSwatches: ['#ffffff', '#000000', '#ffd60a', '#ff4d4d', '#34c759', '#2aabee'],
@@ -151,7 +152,7 @@ const cubeText: PresetDef = {
 }
 
 const giftNotebook: PresetDef = {
-  id: 'gift-notebook', category: 'telegram-gifts', slotType: 'text', name: 'Gift Notebook', sub: 'A note written inside a gift notebook',
+  id: 'gift-notebook', category: 'badges-gifts', slotType: 'text', name: 'Gift Notebook', sub: 'A note written inside a gift notebook',
   defaultText: 'Dear diary', defaultColour: '#1467a3', defaultAccent: '#1467a3', multiline: false,
   defaultFontId: 'caveat', maxCharsPerLine: 15, maxLines: 1, fixedFit: true,
   hideAccent: true, slotRotation: -17,
@@ -165,7 +166,7 @@ const giftNotebook: PresetDef = {
 }
 
 const flexButton: PresetDef = {
-  id: 'flex-button', category: 'telegram-gifts', slotType: 'both', name: 'Flex Button', sub: 'Your logo or words on a springy button',
+  id: 'flex-button', category: 'badges-gifts', slotType: 'both', name: 'Flex Button', sub: 'Your logo or words on a springy button',
   defaultText: 'PRESS ME', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
   defaultFontId: 'inter', maxCharsPerLine: 15, maxLines: 3, fixedFit: true, lineSelector: true,
   hideAccent: true,
@@ -175,7 +176,7 @@ const flexButton: PresetDef = {
 
 
 const verifiedBadge: PresetDef = {
-  id: 'verified-badge', category: 'verified-badges', slotType: 'both', name: 'Verified Badge', sub: 'Your logo or initials inside the seal',
+  id: 'verified-badge', category: 'badges-gifts', slotType: 'both', name: 'Verified Badge', sub: 'Your logo or initials inside the seal',
   defaultText: '', defaultColour: '#ffffff', defaultAccent: '#2499ff', multiline: true,
   defaultFontId: 'inter', maxCharsPerLine: 12, maxLines: 2, fixedFit: true, textLabel: 'Initials / short name',
   textSwatches: ['#ffffff', '#000000', '#ffd60a', '#ff4d4d', '#34c759', '#2aabee'],
@@ -186,9 +187,9 @@ const verifiedBadge: PresetDef = {
 
 
 const pepeBanner: PresetDef = {
-  id: 'pepe-banner', category: 'pepe-frog', slotType: 'both', name: 'Pepe Banner', sub: 'Pepe holding a banner with your name or logo',
+  id: 'pepe-banner', category: 'characters', slotType: 'both', name: 'Pepe Banner', sub: 'Pepe holding a banner with your name or logo',
   defaultText: '', defaultColour: '#000000', defaultAccent: '#eae2a7', multiline: true,
-  defaultFontId: 'baloo-2', maxCharsPerLine: 16, maxLines: 3, fixedFit: true, lineSelector: true,
+  defaultFontId: 'luckiest-guy', maxCharsPerLine: 16, maxLines: 3, fixedFit: true, lineSelector: true,
   textLabel: 'Name on the banner',
   textSwatches: ['#000000', '#ffffff', '#ff4d4d', '#2aabee', '#8d52c1', '#1e7a46'],
   accentSwatches: ['#eae2a7', '#ffffff', '#ffd60a', '#ffb3c7', '#a7e8bd', '#a8d8ff'],
@@ -198,4 +199,13 @@ const pepeBanner: PresetDef = {
   slot: { cx: 262.5, cy: 88.6, w: 440, h: 118 },
 }
 
-export const PRESETS: PresetDef[] = [jelly, neon, ribbon, button, tag, stamp, balloon, bubble, cubeText, duckTag, angryDuck, giftNotebook, flexButton, verifiedBadge, pepeBanner]
+const faceCard: PresetDef = {
+  id: 'face-card', category: 'badges-gifts', slotType: 'logo', name: 'Face Card', sub: 'Your logo in the round face card',
+  defaultText: '', defaultColour: '#000000', defaultAccent: '#ffffff', multiline: false,
+  fixedFit: true, hideAccent: true, motionOption: true,
+  // White circle card centre ~(257,249), diameter ~483; logo fitted
+  // inside and clipped by the original circle track matte.
+  slot: { cx: 257, cy: 249, w: 400, h: 400 },
+}
+
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, verifiedBadge, giftNotebook, flexButton, faceCard, jelly, neon, ribbon, cubeText, button, tag, stamp, balloon, bubble]

@@ -6,25 +6,26 @@ import { PRESETS, buildPreset, buildPresetFromParams, placeholderSlot, roundedRe
 import handler from '../api/preset.js'
 import { validateTelegramTgs } from '../api/lib/sticker.js'
 
-describe('v5.8 preset TGS templates (server-side)', () => {
-  it('ships 15 presets (9 ours + 2 duck + 2 gifts + 1 verified badge + 1 pepe) in categories, no megaphone', () => {
-    expect(PRESETS.length).toBe(15)
+describe('v5.9 preset TGS templates (server-side)', () => {
+  it('ships 16 presets in 4 clear categories, no megaphone', () => {
+    expect(PRESETS.length).toBe(16)
     expect(CLIENT_PRESETS.map(p => p.id)).toEqual(PRESETS.map(p => p.id))
     expect(CLIENT_PRESETS.map(p => p.slotType)).toEqual(PRESETS.map(p => p.slotType))
     for (const p of PRESETS) expect(['logo', 'text', 'both']).toContain(p.slotType)
     expect(PRESETS.filter(p => p.slotType === 'text').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'gift-notebook'])
     expect(PRESETS.map(p => p.id)).toContain('cube-text')
     expect(PRESETS.map(p => p.id)).not.toContain('megaphone')
-    expect(PRESETS.filter(p => p.category === 'telegram-duck').map(p => p.id)).toEqual(['duck-tag', 'angry-duck'])
-    expect(PRESETS.filter(p => p.category === 'ours').length).toBe(9)
-    expect(PRESETS.filter(p => p.category === 'telegram-gifts').map(p => p.id)).toEqual(['gift-notebook', 'flex-button'])
-    expect(PRESETS.filter(p => p.category === 'verified-badges').map(p => p.id)).toEqual(['verified-badge'])
-    expect(PRESETS.filter(p => p.category === 'pepe-frog').map(p => p.id)).toEqual(['pepe-banner'])
-    for (const p of PRESETS) expect(['ours', 'telegram-duck', 'telegram-gifts', 'verified-badges', 'pepe-frog']).toContain(p.category)
+    expect(PRESETS.filter(p => p.category === 'characters').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'pepe-banner'])
+    expect(PRESETS.filter(p => p.category === 'badges-gifts').map(p => p.id)).toEqual(['verified-badge', 'gift-notebook', 'flex-button', 'face-card'])
+    expect(PRESETS.filter(p => p.category === 'text-lettering').map(p => p.id)).toEqual(['jelly', 'neon', 'ribbon', 'cube-text'])
+    expect(PRESETS.filter(p => p.category === 'objects-chat').map(p => p.id)).toEqual(['button', 'tag', 'stamp', 'balloon', 'bubble'])
+    for (const p of PRESETS) expect(['characters', 'badges-gifts', 'text-lettering', 'objects-chat']).toContain(p.category)
+    expect(CLIENT_PRESETS.map(p => p.category)).toEqual(PRESETS.map(p => p.category))
+    expect(PRESETS.find(p => p.id === 'pepe-banner')!.defaultFontId).toBe('luckiest-guy')
     for (const preset of PRESETS) {
       expect(preset.slot.w).toBeGreaterThanOrEqual(80)
       expect(preset.slot.h).toBeGreaterThanOrEqual(30)
-      if (!['verified-badge', 'pepe-banner'].includes(preset.id)) expect(preset.defaultText.length).toBeGreaterThan(0)
+      if (!['verified-badge', 'pepe-banner', 'face-card'].includes(preset.id)) expect(preset.defaultText.length).toBeGreaterThan(0)
     }
   })
 
@@ -36,7 +37,7 @@ describe('v5.8 preset TGS templates (server-side)', () => {
         fill: '#123abc',
       }]
       const doc = buildPreset(preset, slot, { accent: preset.defaultAccent })
-      if (preset.category !== 'ours' || preset.id === 'cube-text') {
+      if (['duck-tag','angry-duck','cube-text','gift-notebook','flex-button','verified-badge','pepe-banner','face-card'].includes(preset.id)) {
         // Real duck templates use precomp assets, which our strict
         // validator rejects; check Telegram headline specs instead.
         expect(doc.tgs).toBe(1); expect(doc.fr).toBe(60)
@@ -62,7 +63,7 @@ describe('v5.8 preset TGS templates (server-side)', () => {
     for (const preset of PRESETS) {
       const doc = buildPreset(preset, placeholderSlot(preset, preset.defaultColour),
         { accent: preset.defaultAccent })
-      if (preset.category === 'ours' && preset.id !== 'cube-text') expect(() => validateTelegramTgs(doc)).not.toThrow()
+      if (!['duck-tag','angry-duck','cube-text','gift-notebook','flex-button','verified-badge','pepe-banner','face-card'].includes(preset.id)) expect(() => validateTelegramTgs(doc)).not.toThrow()
     }
   })
 
@@ -277,6 +278,51 @@ describe('v5.4 template presets + transparent stills', () => {
     expect(gzipSync(Buffer.from(JSON.stringify(named))).byteLength).toBeLessThanOrEqual(64 * 1024)
   }, 30000)
 
+  it('face card: logo-only, exact still by default, as-is preview, gentle motion loop', async () => {
+    const face = PRESETS.find(p => p.id === 'face-card')!
+    const original = JSON.parse(readFileSync(new URL('../api/_assets/face-card.json', import.meta.url), 'utf8'))
+    expect(face.slotType).toBe('logo')
+    expect(face.motionOption).toBe(true)
+    expect(original.op - original.ip).toBe(1) // still, 1 frame
+    // Untouched + motion off = exact original.
+    const dflt = buildPreset(face, [], { accent: face.defaultAccent }) as any
+    expect(dflt).toEqual(original)
+    expect(JSON.stringify(dflt)).toBe(JSON.stringify(original))
+    // Preview/card as-is: Durov face shown, no placeholder injected.
+    const preview = await buildPresetFromParams({
+      presetId: 'face-card', content: 'logo', preview: true,
+      accent: face.defaultAccent, style: { colour: '#000000', size: 100 },
+    })
+    expect(preview).toEqual(original)
+    // Logo replaces face, clipped by original circle matte (tt=1 under td=1).
+    const slot = [{ paths: [roundedRect(face.slot.cx, face.slot.cy, 300, 300, 40)], fill: '#123abc' }]
+    const doc = buildPreset(face, slot, { accent: face.defaultAccent }) as any
+    const logo = doc.layers.find((l: any) => l.nm === 'Logo content')
+    expect(logo.tt).toBe(1)
+    expect(doc.layers[doc.layers.indexOf(logo) - 1].td).toBe(1)
+    expect(doc.layers.find((l: any) => l.ind === 2).hd).toBe(true)
+    expect(doc.layers.find((l: any) => l.ind === 3).hd).toBe(true)
+    expect(doc.op).toBe(1)
+    // Gentle motion: 120f seamless loop, all layers float together.
+    const moving = buildPreset(face, slot, { accent: face.defaultAccent, gentleMotion: true }) as any
+    expect(moving.op).toBe(120)
+    for (const l of moving.layers) {
+      expect(l.op).toBe(120)
+      expect(l.ks.p.a).toBe(1)
+      expect(l.ks.p.k[0].s).toEqual(l.ks.p.k[2].s) // loop seam
+      expect(l.ks.s.k[0].s).toEqual(l.ks.s.k[2].s)
+    }
+    expect(gzipSync(Buffer.from(JSON.stringify(moving))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    // Params path with logo svg + motion stays under cap; text is ignored (logo-only).
+    const fromParams = await buildPresetFromParams({
+      presetId: 'face-card', content: 'text', text: 'ignored', gentleMotion: true,
+      logoSvg: '<svg viewBox="0 0 100 100"><path d="M10 10h80v80H10z" fill="#ff0000"/></svg>',
+      accent: face.defaultAccent, style: { colour: '#000000', size: 100 },
+    }) as any
+    expect(fromParams.layers.some((l: any) => l.nm === 'Logo content')).toBe(true)
+    expect(gzipSync(Buffer.from(JSON.stringify(fromParams))).byteLength).toBeLessThanOrEqual(64 * 1024)
+  }, 30000)
+
   it('preset documents carry no background fill (transparent stills)', async () => {
     for (const preset of PRESETS) {
       const doc = buildPreset(preset, placeholderSlot(preset, preset.defaultColour),
@@ -340,5 +386,7 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(existsSync(new URL('../api/_assets/duck-tag.json', import.meta.url))).toBe(true)
     expect(existsSync(new URL('../api/_assets/pepe-banner.json', import.meta.url))).toBe(true)
     expect(meta).not.toContain('pepe-banner.json')
+    expect(existsSync(new URL('../api/_assets/face-card.json', import.meta.url))).toBe(true)
+    expect(meta).not.toContain('face-card.json')
   })
 })

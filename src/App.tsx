@@ -453,7 +453,7 @@ function fetchCardDoc(ctx: Ctx, preset: PresetDef): Promise<Record<string, unkno
   return cached
 }
 
-function PresetCard({ preset, ctx, onClick }: { preset: PresetDef; ctx: Ctx; onClick: () => void }) {
+function PresetCard({ preset, ctx, onClick, compact }: { preset: PresetDef; ctx: Ctx; onClick: () => void; compact?: boolean }) {
   const fav = ctx.favourites.includes(preset.id)
   const [doc, setDoc] = useState<Record<string, unknown> | null>(null)
   useEffect(() => {
@@ -463,13 +463,13 @@ function PresetCard({ preset, ctx, onClick }: { preset: PresetDef; ctx: Ctx; onC
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preset.id])
   return (
-    <div className="template-card-wrap">
+    <div className={`template-card-wrap${compact ? ' is-compact' : ''}`}>
       <button className="template-card preset-card" onClick={onClick}>
         {doc
           ? <PresetPreview document={doc} label={preset.name} />
           : <div className="preset-preview" role="img" aria-label={`${preset.name} preview loading`} />}
         <span className="template-meta">{preset.name}</span>
-        <small className="preset-sub">{preset.sub}</small>
+        {!compact && <small className="preset-sub">{preset.sub}</small>}
       </button>
       <button className={`fav-btn${fav ? ' is-fav' : ''}`} aria-label={fav ? `Remove ${preset.name} from favourites` : `Favourite ${preset.name}`}
         aria-pressed={fav} onClick={() => ctx.toggleFavourite(preset.id)}>
@@ -480,58 +480,63 @@ function PresetCard({ preset, ctx, onClick }: { preset: PresetDef; ctx: Ctx; onC
 }
 
 function CreateScreen({ ctx }: { ctx: Ctx }) {
+  const [filter, setFilter] = useState<'all' | 'favourites' | PresetCategory>('all')
+  const shown = PRESETS.filter(p =>
+    filter === 'all' || (filter === 'favourites' ? ctx.favourites.includes(p.id) : p.category === filter))
+  const activeCat = PRESET_CATEGORIES.find(c => c.id === filter)
   return (
-    <section className="page">
-      <div className="card pad home-hero">
-        <div className="create-hero">
-          <div>
-            <h1>Create</h1>
-            <p>Pick a preset animation, add your text or logo, send it as a real TGS sticker.</p>
-          </div>
-          <div className="hero-small"><HeroAnimation /></div>
+    <section className="page home-compact">
+      <div className="home-head">
+        <div>
+          <h1>Create</h1>
+          <p>Preset animations with your text or logo inside.</p>
         </div>
+        <div className="hero-mini"><HeroAnimation /></div>
       </div>
 
-      {PRESET_CATEGORIES.map(cat => (
-        <div key={cat.id} className="card pad home-box">
-          <div className="box-head">
-            <div><h2>{cat.name}</h2><small className="box-sub">{cat.sub}</small></div>
-            <button className="box-link" onClick={() => ctx.go('presets')}>All</button>
-          </div>
-          <div className="carousel">
-            {PRESETS.filter(p => p.category === cat.id).map(p => (
-              <PresetCard key={p.id} preset={p} ctx={ctx} onClick={() => ctx.openPreset(p)} />
-            ))}
-          </div>
-        </div>
-      ))}
+      <div className="chip-row home-chips" role="tablist" aria-label="Preset categories">
+        <button role="tab" aria-selected={filter === 'all'} className={`chip${filter === 'all' ? ' is-active' : ''}`}
+          onClick={() => setFilter('all')}>All {PRESETS.length}</button>
+        {PRESET_CATEGORIES.map(cat => (
+          <button key={cat.id} role="tab" aria-selected={filter === cat.id}
+            className={`chip${filter === cat.id ? ' is-active' : ''}`} onClick={() => setFilter(cat.id)}>{cat.name}</button>
+        ))}
+        <button role="tab" aria-selected={filter === 'favourites'}
+          className={`chip${filter === 'favourites' ? ' is-active' : ''}`} onClick={() => setFilter('favourites')}>
+          <Heart size={13} fill={filter === 'favourites' ? 'currentColor' : 'none'} /> Favourites
+        </button>
+      </div>
+      <p className="home-cat-sub">{filter === 'favourites'
+        ? 'Your starred presets, one tap away.'
+        : activeCat ? activeCat.sub : 'Every preset, grouped by Characters, Badges & Gifts, Text & Lettering, Objects & Chat.'}</p>
 
-      {ctx.favourites.length > 0 && (
-        <div className="card pad home-box">
-          <div className="box-head"><h2>Favourites</h2></div>
-          <div className="carousel">
-            {PRESETS.filter(p => ctx.favourites.includes(p.id)).map(p => (
-              <PresetCard key={p.id} preset={p} ctx={ctx} onClick={() => ctx.openPreset(p)} />
-            ))}
-          </div>
+      {shown.length ? (
+        <div className="preset-grid-compact">
+          {shown.map(p => <PresetCard key={p.id} preset={p} ctx={ctx} compact onClick={() => ctx.openPreset(p)} />)}
+        </div>
+      ) : (
+        <div className="card empty">
+          <Heart size={28} />
+          <strong>No favourites yet</strong>
+          <p>Tap the heart on any preset to keep it here.</p>
         </div>
       )}
 
-      <div className="card pad home-box">
-        <div className="box-head"><h2>Convert</h2></div>
+      <h2 className="section-title home-convert-title">Convert</h2>
+      <div className="card pad home-convert">
         <button className="card row-card inset-row" onClick={() => ctx.go('tosvg')}>
-          <span className="row-icon tint-green"><Wand2 size={20} /></span>
-          <span className="row-text"><strong>PNG to SVG</strong><small>Trace a picture into clean paths — perfect for logos</small></span>
+          <span className="row-icon tint-green"><Wand2 size={18} /></span>
+          <span className="row-text"><strong>PNG to SVG</strong><small>Trace a picture into clean paths</small></span>
           <ChevronLeft size={18} className="row-chevron" />
         </button>
         <button className="card row-card inset-row" onClick={() => ctx.go('svgtotgs')}>
-          <span className="row-icon tint-violet"><Shapes size={20} /></span>
-          <span className="row-text"><strong>SVG to TGS</strong><small>Turn vector art into an animated sticker</small></span>
+          <span className="row-icon tint-violet"><Shapes size={18} /></span>
+          <span className="row-text"><strong>SVG to TGS</strong><small>Vector art into an animated sticker</small></span>
           <ChevronLeft size={18} className="row-chevron" />
         </button>
         <button className="card row-card inset-row" onClick={() => ctx.go('svgtools')}>
-          <span className="row-icon tint-blue"><FileImage size={20} /></span>
-          <span className="row-text"><strong>SVG tools</strong><small>Shrink an SVG or export it as PNG</small></span>
+          <span className="row-icon tint-blue"><FileImage size={18} /></span>
+          <span className="row-text"><strong>SVG tools</strong><small>Shrink an SVG or export PNG</small></span>
           <ChevronLeft size={18} className="row-chevron" />
         </button>
       </div>
@@ -621,6 +626,7 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   const [dy, setDy] = useState(0)
   const [rotation, setRotation] = useState(0)
   const [mode, setMode] = useState<AnimMode>('normal')
+  const [gentleMotion, setGentleMotion] = useState(false)
   const [previewState, setPreviewState] = useState<'loading' | 'updating' | 'ready'>('loading')
   const [logoBusy, setLogoBusy] = useState(false)
   const [target, setTarget] = useState<ArtworkTarget>('sticker')
@@ -642,8 +648,8 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     action, presetId: preset.id, text, secondaryText, content,
     logoSvg: content === 'logo' ? logoSvg : undefined,
     fontId, uploadedFontBase64: customFont?.base64,
-    accent, mode, style,
-  }), [preset, text, secondaryText, content, logoSvg, fontId, customFont, accent, mode,
+    accent, mode, gentleMotion, style,
+  }), [preset, text, secondaryText, content, logoSvg, fontId, customFont, accent, mode, gentleMotion,
     colour, gradient, gradientTo, outline, outlineWidth, outlineColour, size, dx, dy, rotation]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const buildDoc = useCallback(async (): Promise<Record<string, unknown>> => {
@@ -880,6 +886,12 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
               : 'Transparent PNG logos work best. Need a cleaner trace first? Use PNG to SVG on Create.'}</p>
           </div>
         )}
+        {preset.motionOption && (
+          <div className="switch-row motion-row"><span>Gentle motion<small className="motion-hint">Soft float and pulse — off keeps the exact still card</small></span>
+            <button role="switch" aria-checked={gentleMotion} aria-label="Gentle motion"
+              className={`switch${gentleMotion ? ' is-on' : ''}`} onClick={() => setGentleMotion(!gentleMotion)}><span /></button>
+          </div>
+        )}
         {preset.secondary && (
           <div className="words-block">
             <div className="words-head">
@@ -913,6 +925,7 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
       </EditorSection>
       )}
 
+      {!(preset.slotType === 'logo' && preset.hideAccent) && (
       <EditorSection title="Colours" summary={[colour, ...(preset.hideAccent ? [] : [accent])]}
         open={openSection === 'colours'} onToggle={() => toggleSection('colours')}>
         {fixed ? (<>
@@ -956,6 +969,7 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
             }} />
         )}
       </EditorSection>
+      )}
 
       <EditorSection title="Fit & placement" summary={[`${size}%`]}
         open={openSection === 'fit'} onToggle={() => toggleSection('fit')}>
@@ -1191,7 +1205,7 @@ function ProfileScreen({ ctx }: { ctx: Ctx }) {
               <button className="icon-btn" aria-label="Close guide" onClick={() => setGuideOpen(false)}>✕</button>
             </div>
             {([
-              ['Preset stickers', 'Pick a preset on Create — Our Presets, Telegram Duck, Telegram Gifts or Verified Badges. Add your words or a logo, open Typeface / Colours / Fit & placement to tune it, then Make TGS sticker. The animation stays, your content goes inside it.'],
+              ['Preset stickers', 'Pick a preset on Create — Characters, Badges & Gifts, Text & Lettering or Objects & Chat. Add your words or a logo, open Typeface / Colours / Fit & placement to tune it, then Make TGS sticker. The animation stays, your content goes inside it.'],
               ['Fonts & logo', 'Choose a built-in font or upload your own .ttf / .otf / .woff — it applies instantly. Transparent PNG logos trace cleanest; use PNG to SVG on Create first for a cleaner logo.'],
               ['Send & download', 'Send to chat delivers the sticker to your chat with @TgsForgeBot — tap it there to save or forward. The small download icon saves the .tgs file instead. Everything you make is kept in Inventory.'],
               ['Add to a pack', 'Open @Stickers → /newanimated for TGS stickers or /newemojipack for custom emoji → upload the downloaded .tgs → choose an emoji → /publish. Static WebP/PNG packs use /newpack.'],
