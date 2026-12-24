@@ -6,10 +6,13 @@ import { PRESETS, buildPreset, buildPresetFromParams, placeholderSlot, roundedRe
 import handler from '../api/preset.js'
 import { validateTelegramTgs } from '../api/lib/sticker.js'
 
-describe('v5.6 preset TGS templates (server-side)', () => {
+describe('v5.7 preset TGS templates (server-side)', () => {
   it('ships 14 presets (9 ours + 2 duck + 2 gifts + 1 verified badge) in categories, no megaphone', () => {
     expect(PRESETS.length).toBe(14)
     expect(CLIENT_PRESETS.map(p => p.id)).toEqual(PRESETS.map(p => p.id))
+    expect(CLIENT_PRESETS.map(p => p.slotType)).toEqual(PRESETS.map(p => p.slotType))
+    for (const p of PRESETS) expect(['logo', 'text', 'both']).toContain(p.slotType)
+    expect(PRESETS.filter(p => p.slotType === 'text').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'gift-notebook'])
     expect(PRESETS.map(p => p.id)).toContain('cube-text')
     expect(PRESETS.map(p => p.id)).not.toContain('megaphone')
     expect(PRESETS.filter(p => p.category === 'telegram-duck').map(p => p.id)).toEqual(['duck-tag', 'angry-duck'])
@@ -110,21 +113,33 @@ describe('v5.4 template presets + transparent stills', () => {
       fontId: 'inter', accent: badge.defaultAccent, style: { colour: '#ffffff', size: 100 },
     })
     expect(fromParamsDefault).toEqual(original)
-    const slot = [{ paths: [roundedRect(256, 250, 180, 180, 40)], fill: '#ffffff' }]
-    const name = [{ paths: [roundedRect(256, 438, 200, 40, 20)], fill: '#2aabee' }]
-    const doc = buildPreset(badge, slot, { accent: '#8e5cf7', secondaryGlyphs: name }) as any
+    expect(badge.secondary).toBeUndefined() // name-under-badge removed
+    expect(badge.slotType).toBe('both')
+    const slot = [{ paths: [roundedRect(256, 256, 180, 180, 40)], fill: '#ffffff' }]
+    const doc = buildPreset(badge, slot, { accent: '#8e5cf7' }) as any
     const json = JSON.stringify(doc)
     expect(doc.op - doc.ip).toBe(120)
     expect(doc.layers.find((l: any) => l.ind === 8).hd).toBe(true) // original check hidden
     expect(doc.layers.some((l: any) => l.nm === 'Check badge')).toBe(false) // no dot/badge artifact
-    expect(doc.layers.some((l: any) => l.nm === 'Name under badge')).toBe(true)
-    expect(doc.layers.find((l: any) => l.ind === 2).parent).toBe(14) // badge shrinks for name
+    expect(doc.layers.some((l: any) => l.nm === 'Name under badge')).toBe(false)
+    expect(doc.layers.find((l: any) => l.ind === 2).parent).toBeUndefined() // no shrink wrapper
+    // Logo/initials visible through the whole animation, not only at end:
+    const content = doc.layers.find((l: any) => l.nm === 'Badge content')
+    expect(content.parent).toBe(3) // rides seal bounce
+    expect(content.ks.o).toEqual({ a: 0, k: 100 }) // full opacity from frame 0
+    expect(content.ks.s.k[0].t).toBe(0)
+    expect(content.ks.s.k.at(-1)).toMatchObject({ t: 120, s: [100, 100, 100] })
     expect(gzipSync(Buffer.from(json)).byteLength).toBeLessThanOrEqual(64 * 1024)
-    const noName = buildPreset(badge, slot, { accent: badge.defaultAccent }) as any
-    expect(noName.layers.some((l: any) => l.nm === 'Name under badge')).toBe(false)
-    expect(noName.layers.find((l: any) => l.ind === 2).parent).toBeUndefined()
+    // Clean default PREVIEW: placeholder in slot, check hidden; EXPORT exact.
+    const preview = await buildPresetFromParams({
+      presetId: 'verified-badge', text: '', preview: true,
+      fontId: 'inter', accent: badge.defaultAccent, style: { colour: '#ffffff', size: 100 },
+    }) as any
+    expect(preview).not.toEqual(original)
+    expect(preview.layers.find((l: any) => l.ind === 8).hd).toBe(true)
+    expect(preview.layers.some((l: any) => l.nm === 'Badge content')).toBe(true)
     const fromParams = await buildPresetFromParams({
-      presetId: 'verified-badge', text: 'AB', secondaryText: 'My Channel',
+      presetId: 'verified-badge', text: 'AB',
       fontId: 'inter', accent: '#2aabee', style: { colour: '#ffffff', size: 100 },
     })
     expect(gzipSync(Buffer.from(JSON.stringify(fromParams))).byteLength).toBeLessThanOrEqual(64 * 1024)

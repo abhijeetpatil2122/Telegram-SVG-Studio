@@ -19,6 +19,16 @@ describe('bot /start reply', () => {
     expect(markup.inline_keyboard[0][0].web_app.url).toBe('https://example.vercel.app')
   })
 
+  it('only replies to /start /create /help, ignores every other message', () => {
+    for (const text of ['hello', 'hi there', '/unknown', 'start', '', undefined]) {
+      expect(buildStartReply({ message: { chat: { id: 42 }, text } }, 'https://x.app')).toBeNull()
+    }
+    expect(buildStartReply({ edited_message: { chat: { id: 42 }, text: '/start' } }, 'https://x.app')).toBeNull()
+    for (const text of ['/start', '/create', '/help', '/start@TgsForgeBot', '/help please']) {
+      expect(buildStartReply({ message: { chat: { id: 42 }, text } }, 'https://x.app')?.chat_id).toBe(42)
+    }
+  })
+
   it('ignores updates without a chat', () => {
     expect(buildStartReply({ poll: {} }, 'https://x.app')).toBeNull()
     expect(buildStartReply(null, 'https://x.app')).toBeNull()

@@ -48,7 +48,7 @@ export type StartReply = {
   reply_markup: string
 }
 
-/** /start (and any message) gets the welcome + Mini App button. */
+/** Only /start, /create, /help get a reply; all other messages are ignored. */
 export const BOT_COMMANDS = [
   { command: 'start', description: 'Open StickerForge' },
   { command: 'create', description: 'Create a preset TGS sticker' },
@@ -61,6 +61,7 @@ export function buildStartReply(update: unknown, url: string): StartReply | null
   if (!Number.isSafeInteger(chatId)) return null
   const name = u.message?.from?.first_name?.trim()
   const command = (u.message?.text || '').trim().split(/\s+/)[0].replace(/@\w+$/, '').toLowerCase()
+  if (!['/start', '/create', '/help'].includes(command)) return null
   const text = command === '/help'
     ? '🛠 How StickerForge works\n\n' +
       '1. Open the studio below and pick a preset animation (cube, jelly, button, tag and more).\n' +
@@ -179,8 +180,9 @@ async function handleSend(req: VercelRequest, res: VercelResponse) {
   }
 }
 
-/* @TgsForgeBot webhook (POST /api/bot, no action). /start (and any
-   message) replies with the welcome text + "Open StickerForge" button. The bot token
+/* @TgsForgeBot webhook (POST /api/bot, no action). Only
+   /start, /create, /help reply (welcome + "Open StickerForge" button);
+   every other message is ignored so the bot never spams the chat. The bot token
    lives only in Vercel env (TELEGRAM_BOT_TOKEN); never hardcode it.
    Setup (once, after adding the token + redeploying):
      setWebhook  url=https://<deployment>/api/bot  secret_token=<TELEGRAM_WEBHOOK_SECRET>

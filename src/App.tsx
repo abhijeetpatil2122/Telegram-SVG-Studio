@@ -603,7 +603,7 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   const [text, setText] = useState(preset.defaultText)
   const [secondaryText, setSecondaryText] = useState(preset.secondary?.defaultText ?? '')
   const [openSection, setOpenSection] = useState<string | null>(null)
-  const [content, setContent] = useState<'text' | 'logo'>('text')
+  const [content, setContent] = useState<'text' | 'logo'>(preset.slotType === 'logo' ? 'logo' : 'text')
   const [logoFile, setLogoFile] = useState<File | null>(null)
   const [logoSvg, setLogoSvg] = useState('')
   const [fontId, setFontId] = useState(preset.defaultFontId ?? 'baloo-2')
@@ -822,11 +822,11 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
             </div>
           )}
         </div>
-        {!preset.textOnly && (
+        {preset.slotType === 'both' && (
           <Segmented columns={2} value={content} onChange={setContent}
             options={[{ value: 'text', label: 'Words' }, { value: 'logo', label: 'Logo / image' }]} />
         )}
-        {content === 'text' || preset.textOnly ? (
+        {content === 'text' && preset.slotType !== 'logo' ? (
           <div className="words-block">
             <div className="words-head">
               <p className="field-label">{preset.textLabel ?? (preset.id === 'gift-notebook' ? 'Note on the page' : 'Your words')}</p>
@@ -836,10 +836,10 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
             </div>
             {preset.multiline
               ? <textarea className="text-input editor-text" value={text} rows={preset.lineSelector ? lines : 2}
-                  placeholder={preset.id === 'verified-badge' ? 'Optional — leave empty for the original check' : 'Type something short and punchy'} aria-label="Preset text"
+                  placeholder={preset.id === 'verified-badge' ? 'Your initials, e.g. AB' : 'Type something short and punchy'} aria-label="Preset text"
                   onChange={e => setText(cleanText(e.target.value, rowCount))} />
               : <input className="text-input" value={text} maxLength={maxPerLine}
-                  placeholder={preset.id === 'verified-badge' ? 'Optional — leave empty for the original check' : 'Type something short and punchy'} aria-label="Preset text"
+                  placeholder={preset.id === 'verified-badge' ? 'Your initials, e.g. AB' : 'Type something short and punchy'} aria-label="Preset text"
                   onChange={e => setText(cleanText(e.target.value, 1))} />}
             {preset.maxCharsPerLine && (
               <p className="hint">
@@ -887,7 +887,7 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
               <span className="char-count">{secondaryText.length}/{preset.secondary.maxChars}</span>
             </div>
             <input className="text-input" value={secondaryText} maxLength={preset.secondary.maxChars}
-              placeholder={preset.id === 'verified-badge' ? 'Your channel or brand name' : 'Signed by…'}
+              placeholder="Signed by…"
               aria-label={preset.secondary.label}
               onChange={e => setSecondaryText(e.target.value.replace(/\n/g, ' ').slice(0, preset.secondary!.maxChars))} />
             <p className="hint">{preset.secondary.hint}. Leave empty to skip it.</p>
@@ -895,6 +895,7 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
         )}
       </div>
 
+      {preset.slotType !== 'logo' && (
       <EditorSection title="Typeface" summary={[fontName]}
         open={openSection === 'typeface'} onToggle={() => toggleSection('typeface')}>
         <div className="font-grid">
@@ -910,11 +911,12 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
         </div>
         <p className="hint">Clean defaults up top, display faces below. Upload your own .ttf / .otf / .woff and it applies instantly.</p>
       </EditorSection>
+      )}
 
       <EditorSection title="Colours" summary={[colour, ...(preset.hideAccent ? [] : [accent])]}
         open={openSection === 'colours'} onToggle={() => toggleSection('colours')}>
         {fixed ? (<>
-          {content === 'text' || preset.textOnly
+          {content === 'text' && preset.slotType !== 'logo'
             ? swatchRow('Word colour', preset.textSwatches, colour, setColour, 'colour')
             : <p className="hint">Your logo keeps its own colours here.</p>}
           {!preset.hideAccent && swatchRow(preset.accentLabel ?? 'Artwork colour', preset.accentSwatches, accent, setAccent, 'accent')}

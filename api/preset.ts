@@ -47,7 +47,10 @@ export const PRESET_CATEGORIES: Array<{ id: PresetCategory; name: string; sub: s
   { id: 'telegram-gifts', name: 'Telegram Gifts', sub: 'Gift-style animations for your words' },
   { id: 'verified-badges', name: 'Verified Badges', sub: 'Your logo or name inside the seal' },
 ]
+export type SlotType = 'logo' | 'text' | 'both'
 export type PresetDef = {
+  /** What the slot accepts: logo-only, text-only, or either (editor shows only relevant inputs). */
+  slotType: SlotType
   id: string
   category: PresetCategory
   name: string
@@ -64,8 +67,6 @@ export type PresetDef = {
   accentSwatches?: string[]
   accentLabel?: string
   hideAccent?: boolean
-  /** Text-only slot, fixed fit/placement (no logo, layout sliders). */
-  textOnly?: boolean
   pushOption?: boolean
   /** Editor label for the main text field. */
   textLabel?: string
@@ -239,7 +240,7 @@ function doc(name: string, layers: Record<string, unknown>[]) {
 /* ---------- the presets (layers front -> back) ---------- */
 
 const jelly: PresetDef = {
-  id: 'jelly', category: 'ours', name: 'Jelly Lettering', sub: 'Squashy pink-and-blue jelly text',
+  id: 'jelly', category: 'ours', slotType: 'both', name: 'Jelly Lettering', sub: 'Squashy pink-and-blue jelly text',
   defaultText: 'jelly', defaultColour: '#ffffff', defaultAccent: '#e5488f', multiline: true,
   slot: { cx: 256, cy: 256, w: 360, h: 200 },
   build(slot, { accent }) {
@@ -266,7 +267,7 @@ const jelly: PresetDef = {
 }
 
 const button: PresetDef = {
-  id: 'button', category: 'ours', name: 'Press Button', sub: 'Logo or text on a 3D button',
+  id: 'button', category: 'ours', slotType: 'both', name: 'Press Button', sub: 'Logo or text on a 3D button',
   defaultText: 'PRESS', defaultColour: '#ffffff', defaultAccent: '#2f7bff', multiline: true,
   slot: { cx: 256, cy: 252, w: 300, h: 150 },
   build(slot, { accent }) {
@@ -295,7 +296,7 @@ const button: PresetDef = {
 }
 
 const tag: PresetDef = {
-  id: 'tag', category: 'ours', name: 'Swing Tag', sub: 'Your text on a hanging tag',
+  id: 'tag', category: 'ours', slotType: 'both', name: 'Swing Tag', sub: 'Your text on a hanging tag',
   defaultText: 'HELLO!', defaultColour: '#3a2a12', defaultAccent: '#f2c879', multiline: true,
   slot: { cx: 256, cy: 330, w: 270, h: 170 },
   build(slot, { accent }) {
@@ -323,7 +324,7 @@ const tag: PresetDef = {
 }
 
 const bubble: PresetDef = {
-  id: 'bubble', category: 'ours', name: 'Speech Bubble', sub: 'Pop-in chat bubble',
+  id: 'bubble', category: 'ours', slotType: 'both', name: 'Speech Bubble', sub: 'Pop-in chat bubble',
   defaultText: 'Hi there!', defaultColour: '#16202b', defaultAccent: '#ffffff', multiline: true,
   slot: { cx: 256, cy: 238, w: 320, h: 190 },
   build(slot, { accent }) {
@@ -356,7 +357,7 @@ const bubble: PresetDef = {
 }
 
 const neon: PresetDef = {
-  id: 'neon', category: 'ours', name: 'Neon Sign', sub: 'Flickering neon glow sign',
+  id: 'neon', category: 'ours', slotType: 'both', name: 'Neon Sign', sub: 'Flickering neon glow sign',
   defaultText: 'OPEN', defaultColour: '#7df9ff', defaultAccent: '#ff5c9e', multiline: true,
   slot: { cx: 256, cy: 256, w: 340, h: 180 },
   build(slot, { accent }) {
@@ -381,7 +382,7 @@ const neon: PresetDef = {
 }
 
 const stamp: PresetDef = {
-  id: 'stamp', category: 'ours', name: 'Stamp Slam', sub: 'Rubber stamp slam',
+  id: 'stamp', category: 'ours', slotType: 'both', name: 'Stamp Slam', sub: 'Rubber stamp slam',
   defaultText: 'APPROVED', defaultColour: '#d92b2b', defaultAccent: '#d92b2b', multiline: true,
   slot: { cx: 256, cy: 256, w: 300, h: 150 },
   build(slot, { accent }) {
@@ -413,7 +414,7 @@ const stamp: PresetDef = {
 }
 
 const balloon: PresetDef = {
-  id: 'balloon', category: 'ours', name: 'Balloon Float', sub: 'Text on a floating balloon',
+  id: 'balloon', category: 'ours', slotType: 'both', name: 'Balloon Float', sub: 'Text on a floating balloon',
   defaultText: 'YAY!', defaultColour: '#ffffff', defaultAccent: '#e4572e', multiline: true,
   slot: { cx: 256, cy: 216, w: 260, h: 180 },
   build(slot, { accent }) {
@@ -443,7 +444,7 @@ const balloon: PresetDef = {
 }
 
 const ribbon: PresetDef = {
-  id: 'ribbon', category: 'ours', name: 'Ribbon Banner', sub: 'Waving ribbon banner',
+  id: 'ribbon', category: 'ours', slotType: 'both', name: 'Ribbon Banner', sub: 'Waving ribbon banner',
   defaultText: "LET'S GO", defaultColour: '#ffffff', defaultAccent: '#1e7a46', multiline: false,
   slot: { cx: 256, cy: 256, w: 330, h: 120 },
   build(slot, { accent }) {
@@ -495,9 +496,9 @@ function compLayer(doc: LottieDoc, ind: number): LottieDoc {
 }
 
 const duckTag: PresetDef = {
-  id: 'duck-tag', category: 'telegram-duck', name: 'Duck Tag', sub: 'Duck holding a tag with your words',
+  id: 'duck-tag', category: 'telegram-duck', slotType: 'text', name: 'Duck Tag', sub: 'Duck holding a tag with your words',
   defaultText: 'HELLO!', defaultColour: '#000000', defaultAccent: '#ff0000', multiline: true,
-  defaultFontId: 'russo-one', maxCharsPerLine: 15, maxLines: 3, textOnly: true, fixedFit: true, lineSelector: true,
+  defaultFontId: 'russo-one', maxCharsPerLine: 15, maxLines: 3, fixedFit: true, lineSelector: true,
   textSwatches: ['#000000', '#ffffff', '#ff4d4d', '#2aabee', '#8d52c1', '#34c759'],
   accentSwatches: ['#ff0000', '#2aabee', '#8e5cf7', '#34c759', '#ff9f1c', '#ff5c9d'],
   accentLabel: 'Tag outline',
@@ -545,9 +546,9 @@ const duckTag: PresetDef = {
 }
 
 const angryDuck: PresetDef = {
-  id: 'angry-duck', category: 'telegram-duck', name: 'Angry Duck', sub: 'Your headline over the angry duck',
+  id: 'angry-duck', category: 'telegram-duck', slotType: 'text', name: 'Angry Duck', sub: 'Your headline over the angry duck',
   defaultText: "I'm angry!", defaultColour: '#8d52c1', defaultAccent: '#8d52c1', multiline: false,
-  defaultFontId: 'russo-one', maxCharsPerLine: 30, maxLines: 1, textOnly: true, fixedFit: true, hideAccent: true, pushOption: true,
+  defaultFontId: 'russo-one', maxCharsPerLine: 30, maxLines: 1, fixedFit: true, hideAccent: true, pushOption: true,
   textSwatches: ['#8d52c1', '#ffffff', '#ffd60a', '#ff4d4d', '#34c759', '#2aabee'],
   // Original title area: centred (272.607, 42.178), 450x60 box at 0.9 fit.
   slot: { cx: 272.607, cy: 42.178, w: 405, h: 54 },
@@ -590,7 +591,7 @@ const angryDuck: PresetDef = {
      isometric face transform, group anchored at (275.91, 171.399). */
 
 const cubeText: PresetDef = {
-  id: 'cube-text', category: 'ours', name: 'Cube Words', sub: 'Your words or logo on a bouncing cube',
+  id: 'cube-text', category: 'ours', slotType: 'both', name: 'Cube Words', sub: 'Your words or logo on a bouncing cube',
   defaultText: 'FORGE', defaultColour: '#ffffff', defaultAccent: '#3b87ff', multiline: true,
   defaultFontId: 'roboto', maxCharsPerLine: 30, maxLines: 5, fixedFit: true,
   textSwatches: ['#ffffff', '#000000', '#ffd60a', '#ff4d4d', '#34c759', '#2aabee'],
@@ -686,9 +687,9 @@ function syncNotebookPen(doc: LottieDoc, glyphs: SlotGroup[]) {
 }
 
 const giftNotebook: PresetDef = {
-  id: 'gift-notebook', category: 'telegram-gifts', name: 'Gift Notebook', sub: 'A note written inside a gift notebook',
+  id: 'gift-notebook', category: 'telegram-gifts', slotType: 'text', name: 'Gift Notebook', sub: 'A note written inside a gift notebook',
   defaultText: 'Dear diary', defaultColour: '#1467a3', defaultAccent: '#1467a3', multiline: false,
-  defaultFontId: 'caveat', maxCharsPerLine: 15, maxLines: 1, textOnly: true, fixedFit: true,
+  defaultFontId: 'caveat', maxCharsPerLine: 15, maxLines: 1, fixedFit: true,
   hideAccent: true, slotRotation: -17,
   textSwatches: ['#1467a3', '#000000', '#ff4d4d', '#8d52c1', '#34c759', '#ff9f1c'],
   secondary: {
@@ -712,7 +713,7 @@ const giftNotebook: PresetDef = {
 
 const iso = ([x, y]: Pt): Pt => [Math.round((x * 0.83 - y * 0.80) * 100) / 100, Math.round((x * 0.55 + y * 0.60) * 100) / 100]
 const flexButton: PresetDef = {
-  id: 'flex-button', category: 'telegram-gifts', name: 'Flex Button', sub: 'Your logo or words on a springy button',
+  id: 'flex-button', category: 'telegram-gifts', slotType: 'both', name: 'Flex Button', sub: 'Your logo or words on a springy button',
   defaultText: 'PRESS ME', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
   defaultFontId: 'inter', maxCharsPerLine: 15, maxLines: 3, fixedFit: true, lineSelector: true,
   hideAccent: true,
@@ -737,31 +738,27 @@ const flexButton: PresetDef = {
    check (layer 8) coin-flipping via nulls 7<-5<-3, root null 2 bounce/
    squash. 512x512, 60fps, 120f. Centre is occupied by the check, so
    customisation only on request: user logo/initials take the centre
-   (original check hidden), an optional name sits under a shrunken
-   badge, badge colour recolours only when a non-default colour is
-   picked. Default output is the exact original document. Seal/check animation
-   timing untouched; content layers parent to seal layer 3 so they ride
-   the root bounce. */
+   (original check hidden), badge colour recolours only when a
+   non-default colour is picked. Default EXPORT is the exact original
+   document; default PREVIEW shows a clean placeholder in the slot
+   (preview-only, never exported). Content layer parents to seal
+   layer 3 so it rides the root bounce, and is visible from frame 0
+   (early pop-in, then stays) — never only at the end. */
 const verifiedBadge: PresetDef = {
-  id: 'verified-badge', category: 'verified-badges', name: 'Verified Badge', sub: 'Your logo or initials inside the seal',
+  id: 'verified-badge', category: 'verified-badges', slotType: 'both', name: 'Verified Badge', sub: 'Your logo or initials inside the seal',
   defaultText: '', defaultColour: '#ffffff', defaultAccent: '#2499ff', multiline: true,
   defaultFontId: 'inter', maxCharsPerLine: 12, maxLines: 2, fixedFit: true, textLabel: 'Initials / short name',
   textSwatches: ['#ffffff', '#000000', '#ffd60a', '#ff4d4d', '#34c759', '#2aabee'],
   accentSwatches: ['#2499ff', '#8e5cf7', '#34c759', '#f5a623', '#ff5c9d', '#16202b'],
   accentLabel: 'Badge colour',
-  secondary: {
-    label: 'Name under badge', hint: 'Optional — badge shrinks to make room',
-    defaultText: '', maxChars: 20,
-    slot: { cx: 256, cy: 438, w: 400, h: 64 },
-  },
-  slot: { cx: 256, cy: 250, w: 250, h: 250 },
-  build(slot, { accent, secondaryGlyphs }) {
+  slot: { cx: 256, cy: 256, w: 220, h: 220 },
+  build(slot, { accent }) {
     const doc = cloneDoc(verifiedBadgeTemplate)
     const layers = doc.layers as LottieDoc[]
     const isDefaultColour = accent.toLowerCase() === verifiedBadge.defaultAccent
     // Default (no logo/name, original colour) = the exact original TGS:
     // same layers, gradients, check and keyframes, nothing added.
-    if (!slot.length && !secondaryGlyphs?.length && isDefaultColour) return doc
+    if (!slot.length && isDefaultColour) return doc
     if (!isDefaultColour) {
       // Recolour the seal gradients from the chosen badge colour
       // (light -> accent -> dark), keeping animated gradient endpoints.
@@ -785,25 +782,12 @@ const verifiedBadge: PresetDef = {
       if (check) check.hd = true
       front.push({
         ddd: 0, ind: 11, ty: 4, nm: 'Badge content', parent: 3, sr: 1, ao: 0,
+        // Visible through the whole loop: pop in early with the seal
+        // bounce (frames 0-24), then stay at full opacity/size.
         ks: ks({ p: [256, 256], a: [256, 256],
-          s: [[50, [70, 70]], [67, [108, 108]], [78, [100, 100]], [120, [100, 100]]],
-          o: [[50, [0]], [60, [100]], [120, [100]]] }),
+          s: [[0, [72, 72]], [14, [106, 106]], [24, [100, 100]], [120, [100, 100]]],
+          o: 100 }),
         shapes: slot.map(g => grp(g.paths, { ...g })), ip: 0, op: 120, st: 0, bm: 0,
-      })
-    }
-    if (secondaryGlyphs?.length) {
-      const root = layers.find(l => l.ind === 2)
-      if (root) root.parent = 14
-      front.push({
-        ddd: 0, ind: 13, ty: 4, nm: 'Name under badge', sr: 1, ao: 0,
-        ks: ks({ p: [[70, [256, 454]], [90, [256, 438]], [120, [256, 438]]], a: [256, 438],
-          o: [[70, [0]], [86, [100]], [120, [100]]] }),
-        shapes: secondaryGlyphs.map(g => grp(g.paths, { ...g })), ip: 0, op: 120, st: 0, bm: 0,
-      })
-      front.push({
-        ddd: 0, ind: 14, ty: 3, nm: 'Badge shrink', sr: 1, ao: 0,
-        ks: ks({ p: [256, 222], a: [256, 256], s: [76, 76], o: 0 }),
-        ip: 0, op: 120, st: 0, bm: 0,
       })
     }
     doc.layers = [...front, ...layers]
@@ -820,6 +804,22 @@ export function buildPreset(preset: PresetDef, slot: SlotGroup[], opts: PresetOp
 /** Placeholder slot (rounded bar) used for library previews before typing. */
 export function placeholderSlot(preset: PresetDef, colour: string): SlotGroup[] {
   const { cx, cy, w, h } = preset.slot
+  if (preset.id === 'verified-badge') {
+    // Clean default like other presets: neutral logo placeholder in the
+    // seal centre (ring + image mark), original check hidden. Preview
+    // only — export with no customisation stays the exact original.
+    const r = Math.min(w, h) * 0.42
+    const ring = roundedRect(cx, cy, r * 2, r * 2, r)
+    const sun = roundedRect(cx - r * 0.38, cy - r * 0.38, r * 0.34, r * 0.34, r * 0.17)
+    const hill: ShapePath = {
+      v: [[cx - r * 0.62, cy + r * 0.52], [cx - r * 0.12, cy - r * 0.02], [cx + r * 0.18, cy + r * 0.3], [cx + r * 0.42, cy + r * 0.08], [cx + r * 0.62, cy + r * 0.52]],
+      i: [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0]], o: [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0]], c: true,
+    }
+    return [
+      { paths: [ring], fill: colour, fillOpacity: 0.16, stroke: colour, strokeWidth: 7, strokeOpacity: 0.85 },
+      { paths: [sun, hill], fill: colour, fillOpacity: 0.9 },
+    ]
+  }
   const barH = Math.min(54, h * 0.42)
   return [{
     paths: [roundedRect(cx, cy - barH * 0.42, w * 0.72, barH, barH / 2),
@@ -1137,6 +1137,8 @@ export type PresetParams = {
   accent?: string
   mode?: AnimMode
   style?: Partial<SlotStyle>
+  /** Preview/card builds may show a clean placeholder slot; export never does. */
+  preview?: boolean
 }
 
 const hexOr = (v: unknown, fallback: string) =>
@@ -1179,7 +1181,9 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
     }
     return best > 0 ? `${clean.slice(0, best).trim()}\n${clean.slice(best + 1).trim()}` : clean
   }
-  const content = params.content === 'logo' && !preset.textOnly ? 'logo' : 'text'
+  const content = preset.slotType === 'logo' ? 'logo'
+    : preset.slotType === 'text' ? 'text'
+    : params.content === 'logo' ? 'logo' : 'text'
   const accent = hexOr(params.accent, preset.defaultAccent)
   let slot: SlotGroup[]
   let secondaryGlyphs: SlotGroup[] | undefined
@@ -1212,12 +1216,14 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
   const secondaryText = String(params.secondaryText || '').slice(0, 60)
   if (preset.secondary && secondaryText.trim()) {
     const font = await loadFont()
-    const isBadge = preset.id === 'verified-badge'
     secondaryGlyphs = textToGlyphSlotGroups(
-      (isBadge ? secondaryText.trim().slice(0, preset.secondary.maxChars) : wrapNote(secondaryText).replace('\n', ' ')),
-      font, preset.secondary.slot,
-      isBadge ? { ...slotStyle, colour: accent } : slotStyle)
+      wrapNote(secondaryText).replace('\n', ' '),
+      font, preset.secondary.slot, slotStyle)
   }
+  // Clean default preview (like duck/other presets): empty slot shows
+  // the placeholder so the user sees where content goes. Export with
+  // no customisation keeps the exact original (badge) / default text.
+  if (params.preview && !slot.length) slot = placeholderSlot(preset, style.colour)
   return buildPreset(preset, slot, {
     accent,
     mode: params.mode === 'push' ? 'push' : 'normal',
@@ -1250,12 +1256,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const preset = PRESETS.find(p => p.id === body.presetId)
     if (!preset) return res.status(404).json({ error: 'Unknown preset.' })
     if (body.action === 'card') {
-      const doc = preset.id === 'verified-badge'
-        ? buildPreset(preset, [], { accent: preset.defaultAccent })
-        : buildPreset(preset, placeholderSlot(preset, preset.defaultColour), { accent: preset.defaultAccent })
+      const doc = buildPreset(preset, placeholderSlot(preset, preset.defaultColour), { accent: preset.defaultAccent })
       return res.status(200).json({ doc })
     }
-    const doc = await buildPresetFromParams(body)
+    const doc = await buildPresetFromParams({ ...body, preview: body.action !== 'export' })
     if (body.action === 'export') {
       const tgs = gzipSync(Buffer.from(JSON.stringify(doc)))
       if (tgs.byteLength > 64 * 1024) {
