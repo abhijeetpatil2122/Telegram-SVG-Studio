@@ -23,6 +23,11 @@ const r2 = (n: number) => Math.round(n * 100) / 100
 
 /* ---------- font loading ---------- */
 export const SLOT_FONTS = [
+  { name: 'Inter', family: 'Inter', id: 'inter', stack: '"Inter", system-ui, sans-serif' },
+  { name: 'Roboto', family: 'Roboto', id: 'roboto', stack: '"Roboto", system-ui, sans-serif' },
+  { name: 'Open Sans', family: 'Open Sans', id: 'open-sans', stack: '"Open Sans", system-ui, sans-serif' },
+  { name: 'Montserrat', family: 'Montserrat', id: 'montserrat', stack: '"Montserrat", system-ui, sans-serif' },
+  { name: 'Poppins', family: 'Poppins', id: 'poppins', stack: '"Poppins", system-ui, sans-serif' },
   { name: 'Baloo', family: 'Baloo 2', id: 'baloo-2', stack: '"Baloo 2", system-ui, sans-serif' },
   { name: 'Fredoka', family: 'Fredoka', id: 'fredoka', stack: '"Fredoka", system-ui, sans-serif' },
   { name: 'Pacifico', family: 'Pacifico', id: 'pacifico', stack: '"Pacifico", cursive' },
@@ -180,6 +185,30 @@ export function textToSlotGroups(
     }
   })
   return fitShapesToSlot([{ shapes }], slot, style, true)
+}
+
+/** Per-glyph slot groups (notebook pen line): same collective fit as
+    textToSlotGroups, but each character stays its own group so the
+    preset can animate letters one by one. */
+export function textToGlyphSlotGroups(
+  text: string, font: Font, slot: SlotArea, style: SlotStyle,
+): SlotGroup[] {
+  const line = text.replace(/\s+/g, ' ').trim()
+  if (!line) return []
+  const SZ = 100
+  let width = 0
+  for (const ch of line) width += (font.charToGlyph(ch).advanceWidth ?? font.unitsPerEm / 2) * SZ / font.unitsPerEm
+  let x = -width / 2
+  const groups: Array<{ shapes: ShapePath[] }> = []
+  for (const ch of line) {
+    const glyph = font.charToGlyph(ch)
+    if (ch !== ' ') {
+      const shapes = commandsToShapes(glyph.getPath(x, 0, SZ).commands)
+      if (shapes.length) groups.push({ shapes })
+    }
+    x += (glyph.advanceWidth ?? font.unitsPerEm / 2) * SZ / font.unitsPerEm
+  }
+  return fitShapesToSlot(groups, slot, style, true)
 }
 
 /* ---------- SVG logo parsing ---------- */

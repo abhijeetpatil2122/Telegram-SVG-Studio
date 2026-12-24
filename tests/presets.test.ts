@@ -3,14 +3,15 @@ import { describe, expect, it } from 'vitest'
 import { PRESETS, buildPreset, placeholderSlot, roundedRect } from '../src/lib/presets.js'
 import { validateTelegramTgs } from '../api/lib/sticker.js'
 
-describe('v5.2 preset TGS templates', () => {
-  it('ships 10 presets (8 ours + 2 telegram duck) in categories, no cube/megaphone', () => {
-    expect(PRESETS.length).toBe(10)
-    expect(PRESETS.map(p => p.id)).not.toContain('cube')
+describe('v5.4 preset TGS templates', () => {
+  it('ships 13 presets (9 ours + 2 duck + 2 gifts) in categories, no megaphone', () => {
+    expect(PRESETS.length).toBe(13)
+    expect(PRESETS.map(p => p.id)).toContain('cube-text')
     expect(PRESETS.map(p => p.id)).not.toContain('megaphone')
     expect(PRESETS.filter(p => p.category === 'telegram-duck').map(p => p.id)).toEqual(['duck-tag', 'angry-duck'])
-    expect(PRESETS.filter(p => p.category === 'ours').length).toBe(8)
-    for (const p of PRESETS) expect(['ours', 'telegram-duck']).toContain(p.category)
+    expect(PRESETS.filter(p => p.category === 'ours').length).toBe(9)
+    expect(PRESETS.filter(p => p.category === 'telegram-gifts').map(p => p.id)).toEqual(['gift-notebook', 'flex-button'])
+    for (const p of PRESETS) expect(['ours', 'telegram-duck', 'telegram-gifts']).toContain(p.category)
     for (const preset of PRESETS) {
       expect(preset.slot.w).toBeGreaterThanOrEqual(80)
       expect(preset.slot.h).toBeGreaterThanOrEqual(30)
@@ -26,7 +27,7 @@ describe('v5.2 preset TGS templates', () => {
         fill: '#123abc',
       }]
       const doc = buildPreset(preset, slot, { accent: preset.defaultAccent })
-      if (preset.category === 'telegram-duck') {
+      if (preset.category !== 'ours' || preset.id === 'cube-text') {
         // Real duck templates use precomp assets, which our strict
         // validator rejects; check Telegram headline specs instead.
         expect(doc.tgs).toBe(1); expect(doc.fr).toBe(60)
@@ -52,7 +53,7 @@ describe('v5.2 preset TGS templates', () => {
     for (const preset of PRESETS) {
       const doc = buildPreset(preset, placeholderSlot(preset, preset.defaultColour),
         { accent: preset.defaultAccent })
-      if (preset.category !== 'telegram-duck') expect(() => validateTelegramTgs(doc)).not.toThrow()
+      if (preset.category === 'ours' && preset.id !== 'cube-text') expect(() => validateTelegramTgs(doc)).not.toThrow()
     }
   })
 
@@ -67,5 +68,53 @@ describe('v5.2 preset TGS templates', () => {
       { accent: angry.defaultAccent, mode: 'push' })
     expect(Number(pushed.op) - Number(pushed.ip)).toBeLessThanOrEqual(180)
     expect(JSON.stringify(pushed)).toContain('"t":147')
+  })
+})
+
+describe('v5.4 template presets + transparent stills', () => {
+  it('notebook pen glyphs, cube gradient and flex iso slot inject', () => {
+    const notebook = PRESETS.find(p => p.id === 'gift-notebook')!
+    const glyph = { paths: [roundedRect(250, 295, 30, 30, 8)], fill: '#1467a3' }
+    const doc = buildPreset(notebook, placeholderSlot(notebook, '#1467a3'),
+      { accent: notebook.defaultAccent, secondaryGlyphs: [glyph, glyph, glyph] })
+    const json = JSON.stringify(doc)
+    expect(json).toContain('"ty":"tm"')
+    expect(gzipSync(Buffer.from(json)).byteLength).toBeLessThanOrEqual(64 * 1024)
+
+    const cube = PRESETS.find(p => p.id === 'cube-text')!
+    const cubeDoc = buildPreset(cube, placeholderSlot(cube, '#ffffff'),
+      { accent: '#3b87ff', gradient: true, gradientTo: '#8e5cf7' })
+    expect(JSON.stringify(cubeDoc)).toContain('"ty":"gf"')
+
+    const flex = PRESETS.find(p => p.id === 'flex-button')!
+    const flexDoc = buildPreset(flex, placeholderSlot(flex, '#ffffff'), { accent: flex.defaultAccent })
+    expect(JSON.stringify(flexDoc)).toContain('275.91')
+    expect(gzipSync(Buffer.from(JSON.stringify(flexDoc))).byteLength).toBeLessThanOrEqual(64 * 1024)
+  })
+
+  it('preset documents carry no background fill (transparent stills)', async () => {
+    for (const preset of PRESETS) {
+      const doc = buildPreset(preset, placeholderSlot(preset, preset.defaultColour),
+        { accent: preset.defaultAccent })
+      expect(doc.bg).toBeUndefined()
+    }
+    const { readFileSync } = await import('node:fs')
+    const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+    const still = app.slice(app.indexOf('const stillFrame'), app.indexOf('const make ='))
+    expect(still).toContain('clearCanvas: true')
+    expect(still).not.toContain('fillRect')
+    expect(still).not.toContain('checker')
+  })
+
+  it('PNG encoder path preserves alpha (transparent corner pixel)', async () => {
+    const { PNG } = await import('pngjs')
+    const png = new PNG({ width: 4, height: 4 })
+    // Fully transparent except one opaque centre pixel, like a sticker still.
+    png.data.fill(0)
+    const centre = (1 * 4 + 1) * 4
+    png.data[centre] = 255; png.data[centre + 3] = 255
+    const decoded = PNG.sync.read(PNG.sync.write(png))
+    expect(decoded.data[3]).toBe(0) // corner alpha
+    expect(decoded.data[centre + 3]).toBe(255)
   })
 })

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDownToLine, BadgeCheck, ChevronLeft, FileImage, ImagePlus,
-  Heart, LoaderCircle, MoveHorizontal, MoveVertical, Package, Plus, RotateCw, Search, Send, Shapes, Sparkles,
+  ChevronDown, Heart, LoaderCircle, MoveHorizontal, MoveVertical, Package, Plus, RotateCw, Search, Send, Shapes, Sparkles,
   Trash2, Type, User, Wand2,
 } from 'lucide-react'
 import { Segmented } from './components/Segmented'
@@ -14,7 +14,7 @@ import { applyTelegramTheme, getTelegramWebApp, haptic, isInsideTelegram } from 
 import { fileBaseName, formatBytes } from './lib/format'
 import { PRESETS, PRESET_CATEGORIES, buildPreset, placeholderSlot, type AnimMode, type PresetCategory, type PresetDef, type SlotGroup } from './lib/presets'
 import {
-  SLOT_FONTS, gzipTgs, loadSlotFont, parseUploadedFont, svgToSlotGroups, textToSlotGroups, type SlotStyle,
+  SLOT_FONTS, gzipTgs, loadSlotFont, parseUploadedFont, svgToSlotGroups, textToGlyphSlotGroups, textToSlotGroups, type SlotStyle,
 } from './lib/slotshapes'
 import type { Font } from 'opentype.js'
 import { PresetPreview } from './components/PresetPreview'
@@ -540,8 +540,32 @@ function PresetsScreen({ ctx }: { ctx: Ctx }) {
 
 type EditorResult = { tgs: Blob; png: Blob | null; webp: Blob | null; bytes: number }
 
+
+/* Our collapsible editor section: header row with summary chips,
+   smooth spring expand. Primary content stays open above these. */
+function EditorSection({ title, summary, open, onToggle, children }: {
+  title: string; summary: string[]; open: boolean; onToggle: () => void; children: React.ReactNode
+}) {
+  return (
+    <div className={`card pad editor-accordion${open ? ' is-open' : ''}`}>
+      <button className="accordion-head" aria-expanded={open} onClick={onToggle}>
+        <span className="accordion-title">{title}</span>
+        <span className="accordion-summary">
+          {summary.map(chip => <span key={chip} className="summary-chip">{chip}</span>)}
+        </span>
+        <ChevronDown size={19} className={`accordion-chevron${open ? ' is-open' : ''}`} />
+      </button>
+      <div className="accordion-body" hidden={!open}>
+        <div className="accordion-inner">{children}</div>
+      </div>
+    </div>
+  )
+}
+
 function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   const [text, setText] = useState(preset.defaultText)
+  const [secondaryText, setSecondaryText] = useState(preset.secondary?.defaultText ?? '')
+  const [openSection, setOpenSection] = useState<string | null>(null)
   const [content, setContent] = useState<'text' | 'logo'>('text')
   const [logoFile, setLogoFile] = useState<File | null>(null)
   const [logoSvg, setLogoSvg] = useState('')
@@ -578,18 +602,49 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   }
 
   const buildDoc = useCallback(async (): Promise<Record<string, unknown>> => {
+    const fixed = Boolean(preset.fixedFit)
+    const slotStyle: SlotStyle = {
+      ...style,
+      gradient: fixed ? false : style.gradient,
+      outline: fixed ? false : style.outline,
+      dx: fixed ? 0 : style.dx,
+      dy: fixed ? 0 : style.dy,
+      rotation: (fixed ? 0 : style.rotation) + (preset.slotRotation ?? 0),
+    }
+    // Notebook notes wrap onto two lines at the middle space, like
+    // handwriting filling the page.
+    const wrapNote = (value: string) => {
+      const clean = value.trim().replace(/\s+/g, ' ').slice(0, 15)
+      if (!clean.includes(' ')) return clean
+      const mid = Math.floor(clean.length / 2)
+      let best = -1, bestDist = 99
+      for (let i = 1; i < clean.length - 1; i++) {
+        if (clean[i] === ' ' && Math.abs(i - mid) < bestDist) { bestDist = Math.abs(i - mid); best = i }
+      }
+      return best > 0 ? `${clean.slice(0, best).trim()}\n${clean.slice(best + 1).trim()}` : clean
+    }
     let slot: SlotGroup[]
+    let secondaryGlyphs: SlotGroup[] | undefined
     if (content === 'logo' && !logoSvg) {
       slot = []
     } else if (content === 'logo') {
-      slot = svgToSlotGroups(logoSvg, preset.slot, style)
+      slot = svgToSlotGroups(logoSvg, preset.slot, slotStyle)
     } else {
       const font = customFont?.font ?? await loadSlotFont(fontId)
-      slot = textToSlotGroups(text || preset.defaultText, font, preset.slot, style, preset.multiline)
+      const shown = preset.secondary ? wrapNote(text || preset.defaultText) : (text || preset.defaultText)
+      slot = textToSlotGroups(shown, font, preset.slot, slotStyle, preset.multiline || Boolean(preset.secondary))
+      if (preset.secondary && secondaryText.trim()) {
+        secondaryGlyphs = textToGlyphSlotGroups(wrapNote(secondaryText).replace('\n', ' '), font,
+          preset.secondary.slot, slotStyle)
+      }
     }
-    return buildPreset(preset, slot, { accent, mode })
+    return buildPreset(preset, slot, {
+      accent, mode, secondaryGlyphs,
+      gradient: preset.id === 'cube-text' ? gradient : undefined,
+      gradientTo,
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset, content, logoSvg, text, fontId, customFont, colour, accent, gradient, gradientTo,
+  }, [preset, content, logoSvg, text, secondaryText, fontId, customFont, colour, accent, gradient, gradientTo,
     outline, outlineWidth, outlineColour, size, dx, dy, rotation, mode])
 
   const previewVersion = useRef(0)
@@ -644,13 +699,13 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   const stillFrame = async (built: Record<string, unknown>, px: number, type: 'image/png' | 'image/webp'): Promise<Blob | null> => {
     try {
       const host = document.createElement('div')
-      host.style.cssText = `position:fixed;left:-9999px;top:0;width:${px}px;height:${px}px`
+      host.style.cssText = `position:fixed;left:-9999px;top:0;width:${px}px;height:${px}px;background:transparent`
       document.body.appendChild(host)
       const lottie = (await import('lottie-web')).default
       const item = lottie.loadAnimation({
         container: host, renderer: 'canvas', loop: false, autoplay: false,
         animationData: JSON.parse(JSON.stringify(built)) as Record<string, unknown>,
-        rendererSettings: { clearCanvas: true },
+        rendererSettings: { clearCanvas: true, preserveAspectRatio: 'xMidYMid meet' },
       })
       await new Promise<void>(resolve => {
         item.addEventListener('DOMLoaded', () => resolve())
@@ -701,7 +756,8 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     else if (picker === 'outlineColour') setOutlineColour(value)
   }
 
-  const isDuck = preset.category === 'telegram-duck'
+  const fixed = Boolean(preset.fixedFit)
+  const rowCount = preset.lineSelector ? lines : (preset.maxLines ?? 4)
   const maxPerLine = preset.maxCharsPerLine ?? 30
   const cleanText = (value: string, lineCount: number) => {
     if (!preset.maxCharsPerLine) return value.slice(0, 60)
@@ -730,12 +786,14 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     </div>
   ) : null
   const previewBusy = previewState !== 'ready' || logoBusy
+  const fontName = customFont?.name ?? SLOT_FONTS.find(f => f.id === fontId)?.name ?? 'Font'
+  const toggleSection = (id: string) => setOpenSection(prev => (prev === id ? null : id))
 
   return (
     <SubPage title={preset.name} sub={preset.sub} ctx={ctx}
       cta={{ label: busy ? 'Making…' : 'Make TGS sticker', onClick: () => void make(), busy }}>
       <div className="card pad editor-card">
-        <p className="field-label editor-section">Preview & content</p>
+        <p className="field-label editor-section">Preview</p>
         <div className={`preset-stage checker${previewBusy ? ' is-updating' : ''}`} aria-busy={previewBusy}>
           {doc
             ? <PresetPreview document={doc} label={preset.name} />
@@ -749,40 +807,64 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
         </div>
         {!preset.textOnly && (
           <Segmented columns={2} value={content} onChange={setContent}
-            options={[{ value: 'text', label: 'Text' }, { value: 'logo', label: 'Logo / image' }]} />
+            options={[{ value: 'text', label: 'Words' }, { value: 'logo', label: 'Logo / image' }]} />
         )}
         {content === 'text' || preset.textOnly ? (
-          <>
+          <div className="words-block">
+            <div className="words-head">
+              <p className="field-label">{preset.secondary ? 'Note on the page' : 'Your words'}</p>
+              {preset.maxCharsPerLine && (
+                <span className="char-count">{text.replace(/\n/g, '').length}/{maxPerLine * rowCount}</span>
+              )}
+            </div>
             {preset.multiline
-              ? <textarea className="text-input editor-text" value={text} rows={isDuck ? lines : 2}
-                  placeholder="Your text" aria-label="Preset text"
-                  onChange={e => setText(cleanText(e.target.value, isDuck ? lines : 4))} />
-              : <input className="text-input" value={text} maxLength={maxPerLine} placeholder="Your text"
-                  aria-label="Preset text" onChange={e => setText(cleanText(e.target.value, 1))} />}
-            {isDuck && (
-              <p className="hint text-limit">
-                {preset.maxLines && preset.maxLines > 1
-                  ? `${lines} line${lines > 1 ? 's' : ''} · up to ${maxPerLine} characters each`
-                  : `One line · up to ${maxPerLine} characters`}
-                <span>{text.replace(/\n/g, '').length}/{maxPerLine * (isDuck ? lines : 1)}</span>
+              ? <textarea className="text-input editor-text" value={text} rows={preset.lineSelector ? lines : 2}
+                  placeholder="Type something short and punchy" aria-label="Preset text"
+                  onChange={e => setText(cleanText(e.target.value, rowCount))} />
+              : <input className="text-input" value={text} maxLength={maxPerLine}
+                  placeholder="Type something short and punchy" aria-label="Preset text"
+                  onChange={e => setText(cleanText(e.target.value, 1))} />}
+            {preset.maxCharsPerLine && (
+              <p className="hint">
+                {preset.lineSelector
+                  ? `Fits ${rowCount} row${rowCount > 1 ? 's' : ''} on the artwork, ${maxPerLine} characters a row.`
+                  : rowCount > 1
+                    ? `Up to ${rowCount} rows, ${maxPerLine} characters a row.`
+                    : `One row, up to ${maxPerLine} characters.`}
               </p>
             )}
-            {preset.maxLines && preset.maxLines > 1 && (
+            {preset.secondary && (
               <>
-                <p className="field-label">Lines</p>
-                <Segmented columns={3} value={String(lines)}
-                  onChange={v => { const n = Number(v); setLines(n); setText(cleanText(text, n)) }}
-                  options={[1, 2, 3].map(n => ({ value: String(n), label: String(n) }))} />
+                <div className="words-head">
+                  <p className="field-label">{preset.secondary.label}</p>
+                  <span className="char-count">{secondaryText.length}/{preset.secondary.maxChars}</span>
+                </div>
+                <input className="text-input" value={secondaryText} maxLength={preset.secondary.maxChars}
+                  placeholder="Signed by…" aria-label={preset.secondary.label}
+                  onChange={e => setSecondaryText(e.target.value.replace(/\n/g, ' ').slice(0, preset.secondary!.maxChars))} />
+                <p className="hint">{preset.secondary.hint}. Leave empty to skip it.</p>
               </>
+            )}
+            {preset.lineSelector && (
+              <div className="rows-picker">
+                <span className="rows-label">Rows on artwork</span>
+                <div className="chip-row" role="radiogroup" aria-label="Rows on artwork">
+                  {[1, 2, 3].map(n => (
+                    <button key={n} role="radio" aria-checked={lines === n}
+                      className={`chip row-chip${lines === n ? ' is-active' : ''}`}
+                      onClick={() => { setLines(n); setText(cleanText(text, n)) }}>{n}</button>
+                  ))}
+                </div>
+              </div>
             )}
             {preset.pushOption && (
-              <>
-                <p className="field-label">Animation</p>
+              <div className="rows-picker">
+                <span className="rows-label">Duck mood</span>
                 <Segmented columns={2} value={mode} onChange={setMode}
-                  options={[{ value: 'normal', label: 'Default' }, { value: 'push', label: 'Crazy push' }]} />
-              </>
+                  options={[{ value: 'normal', label: 'Steady' }, { value: 'push', label: 'Shake it' }]} />
+              </div>
             )}
-          </>
+          </div>
         ) : (
           <div className="logo-upload-box">
             <UploadZone accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg,.xml"
@@ -795,8 +877,8 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
         )}
       </div>
 
-      <div className="card pad">
-        <p className="field-label editor-section">{isDuck ? 'Font' : 'Font & layout'}</p>
+      <EditorSection title="Typeface" summary={[fontName]}
+        open={openSection === 'typeface'} onToggle={() => toggleSection('typeface')}>
         <div className="font-grid">
           {SLOT_FONTS.map(f => (
             <button key={f.id} className={`chip${!customFont && fontId === f.id ? ' is-active' : ''}`}
@@ -808,28 +890,32 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
           <input ref={fontInput} type="file" accept=".ttf,.otf,.woff,.woff2,font/*" hidden
             onChange={e => { const f = e.target.files?.[0]; if (f) void pickFont(f); e.target.value = '' }} />
         </div>
-        <p className="hint">Upload your own .ttf / .otf / .woff font and it applies instantly.</p>
-        {!isDuck && (<>
-        <SliderRow icon={<Type size={17} />} tint="blue" label="Size" value={size} display={`${size}%`} min={50} max={160} onChange={setSize} />
-        <SliderRow icon={<MoveHorizontal size={17} />} tint="violet" label="Move left / right" value={dx} display={`${dx}px`} min={-90} max={90} onChange={setDx} />
-        <SliderRow icon={<MoveVertical size={17} />} tint="pink" label="Move up / down" value={dy} display={`${dy}px`} min={-90} max={90} onChange={setDy} />
-        <SliderRow icon={<RotateCw size={17} />} tint="amber" label="Rotation" value={rotation} display={`${rotation}°`} min={-45} max={45} onChange={setRotation} />
-        </>)}
-      </div>
+        <p className="hint">Clean defaults up top, display faces below. Upload your own .ttf / .otf / .woff and it applies instantly.</p>
+      </EditorSection>
 
-      <div className="card pad">
-        <p className="field-label editor-section">Colours</p>
-        {isDuck ? (<>
-          {swatchRow('Text colour', preset.textSwatches, colour, setColour, 'colour')}
-          {!preset.hideAccent && swatchRow(preset.accentLabel ?? 'Preset accent', preset.accentSwatches, accent, setAccent, 'accent')}
+      <EditorSection title="Colours" summary={[colour, ...(preset.hideAccent ? [] : [accent])]}
+        open={openSection === 'colours'} onToggle={() => toggleSection('colours')}>
+        {fixed ? (<>
+          {content === 'text' || preset.textOnly
+            ? swatchRow('Word colour', preset.textSwatches, colour, setColour, 'colour')
+            : <p className="hint">Your logo keeps its own colours here.</p>}
+          {!preset.hideAccent && swatchRow(preset.accentLabel ?? 'Artwork colour', preset.accentSwatches, accent, setAccent, 'accent')}
+          {preset.id === 'cube-text' && (<>
+            <div className="switch-row"><span>Gradient cube face</span>
+              <button role="switch" aria-checked={gradient} className={`switch${gradient ? ' is-on' : ''}`} onClick={() => setGradient(!gradient)}><span /></button>
+            </div>
+            {gradient && (
+              <div className="custom-colour">{colourRow('Gradient to', gradientTo, 'gradientTo')}</div>
+            )}
+          </>)}
         </>) : (<>
         <div className="custom-colour">
-          {content === 'text' && colourRow('Text colour', colour, 'colour')}
-          {colourRow('Preset accent', accent, 'accent')}
+          {content === 'text' && colourRow('Word colour', colour, 'colour')}
+          {colourRow('Artwork colour', accent, 'accent')}
           {gradient && colourRow('Gradient to', gradientTo, 'gradientTo')}
           {outline && colourRow('Outline colour', outlineColour, 'outlineColour')}
         </div>
-        <div className="switch-row"><span>Gradient text</span>
+        <div className="switch-row"><span>Gradient words</span>
           <button role="switch" aria-checked={gradient} className={`switch${gradient ? ' is-on' : ''}`} onClick={() => setGradient(!gradient)}><span /></button>
         </div>
         <div className="switch-row"><span>Outline</span>
@@ -839,7 +925,7 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
           display={`${outlineWidth}px`} min={1} max={20} disabled={!outline} onChange={setOutlineWidth} />
         </>)}
         {picker && (
-          <ColourPicker label={picker === 'colour' ? 'Text' : picker === 'accent' ? 'Accent' : picker === 'gradientTo' ? 'Gradient' : 'Outline'}
+          <ColourPicker label={picker === 'colour' ? 'Words' : picker === 'accent' ? 'Artwork' : picker === 'gradientTo' ? 'Gradient' : 'Outline'}
             value={pickerValue} recent={recent} onChange={pickerSet}
             onClose={finalHex => {
               setPicker(null)
@@ -849,14 +935,26 @@ function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
               } catch { /* quota */ }
             }} />
         )}
-      </div>
+      </EditorSection>
 
-      <div className="card pad">
-        <p className="field-label editor-section">Output</p>
+      <EditorSection title="Fit & placement" summary={[`${size}%`]}
+        open={openSection === 'fit'} onToggle={() => toggleSection('fit')}>
+        <SliderRow icon={<Type size={17} />} tint="blue" label="Size" value={size} display={`${size}%`} min={50} max={160} onChange={setSize} />
+        {!fixed && (<>
+        <SliderRow icon={<MoveHorizontal size={17} />} tint="violet" label="Move left / right" value={dx} display={`${dx}px`} min={-90} max={90} onChange={setDx} />
+        <SliderRow icon={<MoveVertical size={17} />} tint="pink" label="Move up / down" value={dy} display={`${dy}px`} min={-90} max={90} onChange={setDy} />
+        <SliderRow icon={<RotateCw size={17} />} tint="amber" label="Tilt" value={rotation} display={`${rotation}°`} min={-45} max={45} onChange={setRotation} />
+        </>)}
+        {fixed && <p className="hint">Placement is locked to the artwork so words never drift off it — size is yours to play with.</p>}
+      </EditorSection>
+
+      <EditorSection title="Output" summary={[target === 'sticker' ? 'Sticker 512' : 'Emoji 100']}
+        open={openSection === 'output'} onToggle={() => toggleSection('output')}>
         <Segmented columns={2} value={target} onChange={setTarget}
           options={[{ value: 'sticker', label: 'Sticker 512' }, { value: 'emoji', label: 'Emoji 100' }]} />
-        <p className="hint">TGS is always a 512×512 canvas at 60 FPS (Telegram scales emoji down), looped, max 64 KB.</p>
-      </div>
+        <p className="hint">TGS is always a 512×512 canvas at 60 FPS (Telegram scales emoji down), looped, max 64 KB. PNG and WebP stills keep a transparent background.</p>
+      </EditorSection>
+
 
       {result && (
         <div className="card result-card">
@@ -1071,7 +1169,7 @@ function ProfileScreen({ ctx }: { ctx: Ctx }) {
               <button className="icon-btn" aria-label="Close guide" onClick={() => setGuideOpen(false)}>✕</button>
             </div>
             {([
-              ['Preset stickers', 'Pick a preset on Create — Our Presets or Telegram Duck. Type your text or upload a logo, adjust size, position and colours, then Make TGS sticker. The animation stays, your content goes inside it.'],
+              ['Preset stickers', 'Pick a preset on Create — Our Presets, Telegram Duck or Telegram Gifts. Add your words or a logo, open Typeface / Colours / Fit & placement to tune it, then Make TGS sticker. The animation stays, your content goes inside it.'],
               ['Fonts & logo', 'Choose a built-in font or upload your own .ttf / .otf / .woff — it applies instantly. Transparent PNG logos trace cleanest; use PNG to SVG on Create first for a cleaner logo.'],
               ['Send & download', 'Send to chat delivers the sticker to your chat with @TgsForgeBot — tap it there to save or forward. The small download icon saves the .tgs file instead. Everything you make is kept in Inventory.'],
               ['Add to a pack', 'Open @Stickers → /newanimated for TGS stickers or /newemojipack for custom emoji → upload the downloaded .tgs → choose an emoji → /publish. Static WebP/PNG packs use /newpack.'],

@@ -8,6 +8,9 @@
 
 import duckTagTemplate from '../assets/duck-tag.json' with { type: 'json' }
 import angryDuckTemplate from '../assets/angry-duck.json' with { type: 'json' }
+import cubeTemplate from '../assets/cube-text.json' with { type: 'json' }
+import notebookTemplate from '../assets/notebook.json' with { type: 'json' }
+import flexButtonTemplate from '../assets/flexible-button.json' with { type: 'json' }
 
 export type Pt = [number, number]
 export type ShapePath = { v: Pt[]; i: Pt[]; o: Pt[]; c: boolean }
@@ -24,13 +27,19 @@ export type SlotGroup = {
 export type AnimMode = 'normal' | 'push'
 export type PresetOptions = {
   accent: string
-  /** Only Angry Duck has a real animation option ('push' = Crazy push). */
+  /** Only Angry Duck has a real animation option ('push' = shake). */
   mode?: AnimMode
+  /** Notebook: per-glyph groups for the pen-drawn second text. */
+  secondaryGlyphs?: SlotGroup[]
+  /** Cube: gradient face fill (accent -> gradientTo). */
+  gradient?: boolean
+  gradientTo?: string
 }
-export type PresetCategory = 'ours' | 'telegram-duck'
+export type PresetCategory = 'ours' | 'telegram-duck' | 'telegram-gifts'
 export const PRESET_CATEGORIES: Array<{ id: PresetCategory; name: string; sub: string }> = [
   { id: 'ours', name: 'Our Presets', sub: 'Our own animated set — text or logo inside' },
-  { id: 'telegram-duck', name: 'Telegram Duck', sub: 'Our duck holding your words' },
+  { id: 'telegram-duck', name: 'Telegram Duck', sub: 'The duck, holding your words' },
+  { id: 'telegram-gifts', name: 'Telegram Gifts', sub: 'Gift-style animations for your words' },
 ]
 export type PresetDef = {
   id: string
@@ -52,6 +61,14 @@ export type PresetDef = {
   /** Text-only slot, fixed fit/placement (no logo, layout sliders). */
   textOnly?: boolean
   pushOption?: boolean
+  /** Template preset: fixed fit, swatch colours, size slider only. */
+  fixedFit?: boolean
+  /** Show our row-count picker (duck tag / flex button). */
+  lineSelector?: boolean
+  /** Slot content is tilted by this many degrees (notebook page). */
+  slotRotation?: number
+  /** Second editable text (notebook pen line). */
+  secondary?: { label: string; hint: string; defaultText: string; maxChars: number; slot: { cx: number; cy: number; w: number; h: number } }
   slot: { cx: number; cy: number; w: number; h: number }
   build: (slot: SlotGroup[], opts: PresetOptions) => Record<string, unknown>
 }
@@ -470,12 +487,12 @@ function compLayer(doc: LottieDoc, ind: number): LottieDoc {
 }
 
 const duckTag: PresetDef = {
-  id: 'duck-tag', category: 'telegram-duck', name: 'Duck Tag', sub: 'Telegram duck holding a tag with your text',
+  id: 'duck-tag', category: 'telegram-duck', name: 'Duck Tag', sub: 'Duck holding a tag with your words',
   defaultText: 'HELLO!', defaultColour: '#000000', defaultAccent: '#ff0000', multiline: true,
-  defaultFontId: 'russo-one', maxCharsPerLine: 15, maxLines: 3, textOnly: true,
+  defaultFontId: 'russo-one', maxCharsPerLine: 15, maxLines: 3, textOnly: true, fixedFit: true, lineSelector: true,
   textSwatches: ['#000000', '#ffffff', '#ff4d4d', '#2aabee', '#8d52c1', '#34c759'],
   accentSwatches: ['#ff0000', '#2aabee', '#8e5cf7', '#34c759', '#ff9f1c', '#ff5c9d'],
-  accentLabel: 'Tag border colour',
+  accentLabel: 'Tag outline',
   // Tag text layer local space: fitted into an 80x30 box around origin,
   // then the layer transform below animates it onto the tag.
   slot: { cx: 0, cy: 0, w: 80, h: 30 },
@@ -520,9 +537,9 @@ const duckTag: PresetDef = {
 }
 
 const angryDuck: PresetDef = {
-  id: 'angry-duck', category: 'telegram-duck', name: 'Angry Duck', sub: 'Change the text on the angry duck',
+  id: 'angry-duck', category: 'telegram-duck', name: 'Angry Duck', sub: 'Your headline over the angry duck',
   defaultText: "I'm angry!", defaultColour: '#8d52c1', defaultAccent: '#8d52c1', multiline: false,
-  defaultFontId: 'russo-one', maxCharsPerLine: 30, maxLines: 1, textOnly: true, hideAccent: true, pushOption: true,
+  defaultFontId: 'russo-one', maxCharsPerLine: 30, maxLines: 1, textOnly: true, fixedFit: true, hideAccent: true, pushOption: true,
   textSwatches: ['#8d52c1', '#ffffff', '#ffd60a', '#ff4d4d', '#34c759', '#2aabee'],
   // Original title area: centred (272.607, 42.178), 450x60 box at 0.9 fit.
   slot: { cx: 272.607, cy: 42.178, w: 405, h: 54 },
@@ -554,7 +571,158 @@ const angryDuck: PresetDef = {
   },
 }
 
-export const PRESETS: PresetDef[] = [jelly, neon, ribbon, button, tag, stamp, balloon, bubble, duckTag, angryDuck]
+
+/* ---------- Cube / Notebook / Flex Button templates ----------
+   Template documents from the user-provided TGS Creator (friend's mini
+   app, user-directed). Slot replacement follows each editor:
+   - Cube: asset "mylogo" layer shapes = slot; face fill on layer ind 3.
+   - Notebook: top layer ind 6 shapes = static text + pen-drawn glyphs;
+     pen null layer ind 1 position keys synced to glyph centres.
+   - Flex Button: layer ind 11 shapes = slot mapped through the
+     isometric face transform, group anchored at (275.91, 171.399). */
+
+const cubeText: PresetDef = {
+  id: 'cube-text', category: 'ours', name: 'Cube Words', sub: 'Your words or logo on a bouncing cube',
+  defaultText: 'FORGE', defaultColour: '#ffffff', defaultAccent: '#3b87ff', multiline: true,
+  defaultFontId: 'roboto', maxCharsPerLine: 30, maxLines: 5, fixedFit: true,
+  textSwatches: ['#ffffff', '#000000', '#ffd60a', '#ff4d4d', '#34c759', '#2aabee'],
+  accentSwatches: ['#3b87ff', '#8e5cf7', '#ff5c9d', '#34c759', '#ff9f1c', '#16202b'],
+  accentLabel: 'Cube colour',
+  slot: { cx: 256, cy: 256, w: 280, h: 280 },
+  build(slot, { accent, gradient, gradientTo }) {
+    const doc = cloneDoc(cubeTemplate)
+    const asset = (doc.assets as LottieDoc[])[0]
+    asset.layers[0].shapes = slot.map(g => grp(g.paths, { ...g }))
+    const face = (doc.layers as LottieDoc[]).find(l => l.ind === 3)
+    const group = face?.shapes?.[0] as LottieDoc | undefined
+    if (group) {
+      const idx = (group.it as LottieDoc[]).findIndex(x => x.ty === 'fl' || x.ty === 'gf')
+      const fill = gradient
+        ? { ty: 'gf', o: { a: 0, k: 100 }, r: 1, bm: 0, hd: false, t: 1,
+            g: { p: 2, k: { a: 0, k: [0, ...hexRgb(accent).slice(0, 3), 1, ...hexRgb(gradientTo || '#8e5cf7').slice(0, 3)] } },
+            s: { a: 0, k: [-181, -181] }, e: { a: 0, k: [181, 181] } }
+        : { ty: 'fl', c: { a: 0, k: hexRgb(accent) }, o: { a: 0, k: 100 }, r: 1, bm: 0, hd: false }
+      if (idx >= 0) group.it[idx] = fill
+    }
+    return doc
+  },
+}
+
+function penGlyphGroups(glyphs: SlotGroup[]): Record<string, unknown>[] {
+  const n = glyphs.length
+  if (!n) return []
+  const tStart = 48, span = 40
+  return glyphs.map((g, idx) => {
+    const gStart = Math.round((tStart + (idx / n) * span) * 100) / 100
+    const gEnd = Math.round((tStart + ((idx + 1) / n) * span) * 100) / 100
+    const fStart = Math.max(gStart, gEnd - 3)
+    const colour = hexRgb(g.fill || '#1467a3')
+    const items: Record<string, unknown>[] = g.paths.map((path, i) => ({
+      ind: i, ty: 'sh', ks: { a: 0, k: path }, hd: false,
+    }))
+    items.push({
+      ty: 'tm', s: { a: 0, k: 0 },
+      e: { a: 1, k: [
+        { i: { x: [0.833], y: [0.833] }, o: { x: [0.167], y: [0.167] }, t: gStart, s: [0] },
+        { t: gEnd, s: [100] }] },
+      o: { a: 0, k: 0 }, m: 1, bm: 0, hd: false,
+    })
+    items.push({
+      ty: 'st', c: { a: 0, k: colour },
+      o: { a: 1, k: [
+        { t: gStart, s: [0], h: 1 },
+        { t: gStart + 0.5, s: [100], h: 1 },
+        { i: { x: [0.833], y: [0.833] }, o: { x: [0.167], y: [0.167] }, t: fStart, s: [100] },
+        { t: gEnd, s: [0] }] },
+      w: { a: 0, k: 1.4 }, lc: 2, lj: 2, ml: 4, bm: 0, hd: false,
+    })
+    items.push({
+      ty: 'fl', c: { a: 0, k: colour },
+      o: { a: 1, k: [
+        { i: { x: [0.833], y: [0.833] }, o: { x: [0.167], y: [0.167] }, t: fStart, s: [0] },
+        { t: gEnd, s: [100] }] },
+      r: 1, bm: 0, hd: false,
+    })
+    items.push({ ty: 'tr', p: { a: 0, k: [0, 0] }, a: { a: 0, k: [0, 0] },
+      s: { a: 0, k: [100, 100] }, r: { a: 0, k: 0 }, o: { a: 0, k: 100 },
+      sk: { a: 0, k: 0 }, sa: { a: 0, k: 0 } })
+    return { ty: 'gr', it: items, bm: 0, hd: false }
+  })
+}
+
+function syncNotebookPen(doc: LottieDoc, glyphs: SlotGroup[]) {
+  if (!glyphs.length) return
+  const pen = (doc.layers as LottieDoc[]).find(l => l.ind === 1)
+  const keys = pen?.ks?.p?.k
+  if (!pen || !Array.isArray(keys) || keys.length < 3) return
+  const centres = glyphs.map(g => {
+    let sx = 0, sy = 0, n = 0
+    g.paths.forEach(path => path.v.forEach(([x, y]) => { sx += x; sy += y; n++ }))
+    return n ? [sx / n, sy / n] : [315, 218]
+  })
+  const pt = (gx: number, gy: number, dy = 0) =>
+    [Math.round((256 + gx - 315) * 10) / 10, Math.round((274 + gy - 218 + dy) * 10) / 10, 0]
+  const steps = Math.min(centres.length, 10)
+  const mid: LottieDoc[] = []
+  for (let sIdx = 0; sIdx < steps; sIdx++) {
+    const idx = steps === 1 ? 0 : Math.round((sIdx / (steps - 1)) * (centres.length - 1))
+    const t = Math.round((49 + (sIdx / Math.max(1, steps - 1)) * 39) * 10) / 10
+    mid.push({ i: { x: 0.5, y: 0.5 }, o: { x: 0.5, y: 0.5 }, t,
+      s: pt(centres[idx][0], centres[idx][1], sIdx % 2 ? -3 : 3), to: [0, 0, 0], ti: [0, 0, 0] })
+  }
+  if (steps === 1) {
+    mid.push({ i: { x: 0.5, y: 0.5 }, o: { x: 0.5, y: 0.5 }, t: 68, s: pt(centres[0][0], centres[0][1] - 12), to: [0, 0, 0], ti: [0, 0, 0] })
+    mid.push({ i: { x: 0.5, y: 0.5 }, o: { x: 0.5, y: 0.5 }, t: 88, s: pt(centres[0][0], centres[0][1] + 4), to: [0, 0, 0], ti: [0, 0, 0] })
+  }
+  pen.ks.p.k = [keys[0], keys[1], ...mid, ...keys.slice(3)]
+}
+
+const giftNotebook: PresetDef = {
+  id: 'gift-notebook', category: 'telegram-gifts', name: 'Gift Notebook', sub: 'A note written inside a gift notebook',
+  defaultText: 'Dear diary', defaultColour: '#1467a3', defaultAccent: '#1467a3', multiline: false,
+  defaultFontId: 'caveat', maxCharsPerLine: 15, maxLines: 1, textOnly: true, fixedFit: true,
+  hideAccent: true, slotRotation: -17,
+  textSwatches: ['#1467a3', '#000000', '#ff4d4d', '#8d52c1', '#34c759', '#ff9f1c'],
+  secondary: {
+    label: 'Pen line', hint: 'Drawn by the pen, letter by letter',
+    defaultText: 'with love', maxChars: 15,
+    slot: { cx: 250, cy: 295, w: 146, h: 73 },
+  },
+  slot: { cx: 240, cy: 190, w: 146, h: 80 },
+  build(slot, { secondaryGlyphs }) {
+    const doc = cloneDoc(notebookTemplate)
+    const textLayer = (doc.layers as LottieDoc[]).find(l => l.ind === 6)
+    if (!textLayer) throw new Error('Notebook text layer not found')
+    textLayer.shapes = [
+      ...slot.map(g => grp(g.paths, { ...g })),
+      ...penGlyphGroups(secondaryGlyphs ?? []),
+    ]
+    syncNotebookPen(doc, secondaryGlyphs ?? [])
+    return doc
+  },
+}
+
+const iso = ([x, y]: Pt): Pt => [Math.round((x * 0.83 - y * 0.80) * 100) / 100, Math.round((x * 0.55 + y * 0.60) * 100) / 100]
+const flexButton: PresetDef = {
+  id: 'flex-button', category: 'telegram-gifts', name: 'Flex Button', sub: 'Your logo or words on a springy button',
+  defaultText: 'PRESS ME', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
+  defaultFontId: 'inter', maxCharsPerLine: 15, maxLines: 3, fixedFit: true, lineSelector: true,
+  hideAccent: true,
+  textSwatches: ['#ffffff', '#000000', '#ff4d4d', '#2aabee', '#8d52c1', '#34c759'],
+  slot: { cx: 0, cy: 0, w: 165, h: 140 },
+  build(slot) {
+    const doc = cloneDoc(flexButtonTemplate)
+    const face = (doc.layers as LottieDoc[]).find(l => l.ind === 11)
+    if (!face) throw new Error('Button face layer not found')
+    face.shapes = slot.map(g => grp(
+      g.paths.map(path => ({ v: path.v.map(iso), i: path.i.map(iso), o: path.o.map(iso), c: path.c })),
+      { ...g, trSpec: { p: [275.91, 171.399] } },
+    ))
+    return doc
+  },
+}
+
+export const PRESETS: PresetDef[] = [jelly, neon, ribbon, button, tag, stamp, balloon, bubble, cubeText, duckTag, angryDuck, giftNotebook, flexButton]
 
 export function buildPreset(preset: PresetDef, slot: SlotGroup[], opts: PresetOptions): Record<string, unknown> {
   return preset.build(slot, opts)
