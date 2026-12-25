@@ -101,7 +101,19 @@ export default function App() {
     try { return JSON.parse(window.localStorage.getItem('sf-fav-templates') || '[]') as string[] } catch { return [] }
   })
   const [creations, setCreations] = useState<Creation[]>(loadCreations)
-  const [notice, setNotice] = useState('')
+  const [notice, setNoticeState] = useState('')
+  // Notice toast auto-dismisses (v8.2.1 — it used to stick forever).
+  // noticeSeq resets the timer even when the same text repeats.
+  const [noticeSeq, setNoticeSeq] = useState(0)
+  const setNotice = useCallback((message: string) => {
+    setNoticeState(message)
+    if (message) setNoticeSeq(seq => seq + 1)
+  }, [])
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNoticeState(''), 4000)
+    return () => window.clearTimeout(timer)
+  }, [notice, noticeSeq])
   const [downloading, setDownloading] = useState('')
   const [presetDef, setPresetDef] = useState<PresetDef>(PRESETS[0])
   const [cta, setCta] = useState<CtaState | null>(null)
@@ -155,7 +167,7 @@ export default function App() {
       haptic(tg, 'success')
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Send to chat failed.') }
     finally { setSending('') }
-  }, [sending, tg])
+  }, [sending, tg, setNotice])
 
   useEffect(() => {
     try { tg?.MainButton?.hide(); tg?.SecondaryButton?.hide() } catch { /* optional */ }
@@ -173,7 +185,7 @@ export default function App() {
     haptic(tg, 'selection'); setScreen(next)
     if (next === 'inventory' || next === 'create' || next === 'profile') setTab(next)
     setNotice('')
-  }, [tg])
+  }, [tg, setNotice])
 
   const authHeaders = useCallback((): Record<string, string> => {
     const headers: Record<string, string> = {}
@@ -188,24 +200,35 @@ export default function App() {
   const viewRef = useRef<HTMLDivElement>(null)
   const shellRef = useRef<HTMLElement>(null)
   const collapseRaf = useRef(0)
-  const applyCollapse = useCallback((scrollTop: number) => {
+  const collapseValue = useRef(0)
+  const collapseTarget = useRef(0)
+  const applyCollapse = useCallback((scrollTop: number, immediate = false) => {
     const shell = shellRef.current
     if (!shell) return
-    const collapse = Math.min(1, Math.max(0, scrollTop / 90))
-    shell.style.setProperty('--collapse', collapse.toFixed(3))
-    shell.dataset.collapsed = collapse > 0.5 ? '1' : '0'
+    collapseTarget.current = Math.min(1, Math.max(0, scrollTop / 110))
+    if (immediate) collapseValue.current = collapseTarget.current
+    if (collapseRaf.current) return
+    const step = () => {
+      collapseRaf.current = 0
+      const diff = collapseTarget.current - collapseValue.current
+      collapseValue.current = Math.abs(diff) < 0.002
+        ? collapseTarget.current
+        : collapseValue.current + diff * 0.22
+      shell.style.setProperty('--collapse', collapseValue.current.toFixed(3))
+      shell.dataset.collapsed = collapseValue.current > 0.5 ? '1' : '0'
+      if (collapseValue.current !== collapseTarget.current) {
+        collapseRaf.current = window.requestAnimationFrame(step)
+      }
+    }
+    collapseRaf.current = window.requestAnimationFrame(step)
   }, [])
   const onViewScroll = useCallback(() => {
-    if (collapseRaf.current) return
-    collapseRaf.current = window.requestAnimationFrame(() => {
-      collapseRaf.current = 0
-      applyCollapse(viewRef.current?.scrollTop ?? 0)
-    })
+    applyCollapse(viewRef.current?.scrollTop ?? 0)
   }, [applyCollapse])
   useEffect(() => () => { if (collapseRaf.current) window.cancelAnimationFrame(collapseRaf.current) }, [])
   useEffect(() => {
     viewRef.current?.scrollTo({ top: 0, left: 0 })
-    applyCollapse(0)
+    applyCollapse(0, true)
   }, [screen, presetDef.id, applyCollapse])
 
   const isSubPage = screen !== 'inventory' && screen !== 'create' && screen !== 'profile'
@@ -238,7 +261,7 @@ export default function App() {
       }
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Download failed.') }
     finally { if (!handed) setDownloading('') }
-  }, [downloading, insideTelegram, tg])
+  }, [downloading, insideTelegram, tg, setNotice])
 
   const saveCreation = useCallback(async (title: string, kind: string, blob: Blob | null, filename: string, thumbBlob?: Blob | null) => {
     const thumb = thumbBlob ? await thumbFromBlob(thumbBlob) : undefined
@@ -268,7 +291,17 @@ export default function App() {
     return { svg: String(data.svg || ''), tgsBlob, webpBlob, pngBlob, tgsBytes: Number(data.tgsBytes || tgsBlob?.size || 0), paths: Number(data.paths || 0), profile: String(data.profile || 'Auto'), note: String(data.tgsError || prepared.sourceNote || '') }
   }, [authHeaders])
 
-  const ctx: Ctx = { tg, go, download, downloading, setNotice, saveCreation, convert, creations, setCreations, theme, setTheme, inside: insideTelegram, canSend, sending, sendToChat, setCta, openPreset: p => { setPresetDef(p); go('editor') }, favourites, toggleFavourite, authHeaders, settings, settingsReady, updateSettings }
+  const openPreset = useCallback((preset: PresetDef) => { setPresetDef(preset); go('editor') }, [go])
+  // Memoized (v8.2.1): a fresh ctx object every render made the
+  // editor preview rebuild on unrelated state (notice, CTA). Notice
+  // and CTA themselves are deliberately not ctx fields.
+  const ctx = useMemo<Ctx>(() => ({
+    tg, go, download, downloading, setNotice, saveCreation, convert, creations, setCreations,
+    theme, setTheme, inside: insideTelegram, canSend, sending, sendToChat, setCta, openPreset,
+    favourites, toggleFavourite, authHeaders, settings, settingsReady, updateSettings,
+  }), [tg, go, download, downloading, setNotice, saveCreation, convert, creations, setCreations,
+    theme, setTheme, insideTelegram, canSend, sending, sendToChat, setCta, openPreset, favourites,
+    toggleFavourite, authHeaders, settings, settingsReady, updateSettings])
 
   if ((!insideTelegram || !tg?.initData) && !devBypass) {
     return (
@@ -306,13 +339,13 @@ export default function App() {
             {screen === 'svgtotgs' && <SvgToTgsScreen ctx={ctx} />}
             {screen === 'svgtools' && <SvgToolsScreen ctx={ctx} />}
           </Suspense>
-          {notice && <p className="notice" role="status">{notice}</p>}
+          {notice && <button type="button" className="notice" aria-live="polite" onClick={() => setNoticeState('')}>{notice}</button>}
         </div>
       </div>
       {cta && (
         <div className="action-bar">
           <button type="button" className="btn btn-primary cta-main" disabled={cta.disabled || cta.busy} onClick={cta.onClick}>
-            {cta.busy ? <Spinner size={19} /> : <Wand2 size={19} />} {cta.label}
+            {cta.busy ? <Spinner size={18} /> : <Wand2 size={18} />} {cta.label}
           </button>
         </div>
       )}

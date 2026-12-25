@@ -30,7 +30,9 @@ function GuideSheet({ onClose }: { onClose: () => void }) {
             <span>{title}</span>
             <ChevronDown size={17} className={`guide-chevron${open === i ? ' is-open' : ''}`} aria-hidden="true" />
           </button>
-          {open === i && <p>{body}</p>}
+          <div className={`guide-answer${open === i ? ' is-open' : ''}`} aria-hidden={open !== i}>
+            <div className="guide-answer-inner"><p>{body}</p></div>
+          </div>
         </div>
       ))}
       </div>
@@ -78,15 +80,17 @@ export function ProfileScreen({ ctx }: { ctx: Ctx }) {
           <div className="stat"><strong>{downloads}</strong><small>Downloads</small></div>
         </div>
       </div>
-      <div className="card grouped-card settings-card">
-        <h2 className="group-head">Settings</h2>
-        <div className="settings-row">
-          <span className="settings-icon-tile" aria-hidden="true"><Play size={17} fill="currentColor" /></span>
-          <span className="row-text"><strong>Autoplay previews</strong></span>
-          <Switch label="Autoplay previews" checked={ctx.settings.autoplay}
-            onChange={next => ctx.updateSettings({ autoplay: next })} />
+      <div className="settings-group">
+        <div className="card grouped-card settings-card">
+          <h2 className="group-head">Settings</h2>
+          <div className="settings-row">
+            <span className="settings-icon-tile" aria-hidden="true"><Play size={18} strokeWidth={2.2} fill="currentColor" /></span>
+            <span className="row-text"><strong>Autoplay previews</strong></span>
+            <Switch label="Autoplay previews" checked={ctx.settings.autoplay}
+              onChange={next => ctx.updateSettings({ autoplay: next })} />
+          </div>
         </div>
-        <p className="hint settings-note">Off keeps previews still until you tap one; on plays the visible ones. Saved to your Telegram account, so it follows you across devices.</p>
+        <p className="settings-footnote">Off keeps previews still until you tap one; on plays the visible ones.</p>
       </div>
       <div ref={appearanceRef} className="card grouped-card appearance-card" id="profile-appearance">
         <h2 className="group-head">Appearance</h2>

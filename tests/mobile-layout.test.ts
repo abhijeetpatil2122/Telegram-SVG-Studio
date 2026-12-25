@@ -62,3 +62,109 @@ describe('editor autoplay (v8.2 freeze)', () => {
     expect(preview).toContain('isPaused')
   })
 })
+
+/* v8.2.1 audit fixes: sheet drag-to-close fired on any downward
+   touch (colour square, guide scroll), editor preview rebuilt on
+   any App re-render (fresh ctx object), notice toast never
+   dismissed, Profile Theme pill scrolled Appearance under the
+   floating header. */
+import { sheetDragCanStart } from '../src/components/sheetDrag.js'
+
+const sheet = readFileSync(new URL('../src/components/Sheet.tsx', import.meta.url), 'utf8')
+const colourPicker = readFileSync(new URL('../src/components/ColourPicker.tsx', import.meta.url), 'utf8')
+const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8')
+const editor = readFileSync(new URL('../src/screens/Editor.tsx', import.meta.url), 'utf8')
+
+describe('sheet drag-to-close (v8.2.1)', () => {
+  it('only grabber/head or top-of-sheet non-interactive touches can start it', () => {
+    // Genuine swipe-down from grabber/head, even mid-scroll.
+    expect(sheetDragCanStart({ fromHead: true, interactive: false, scrollTop: 0 })).toBe(true)
+    expect(sheetDragCanStart({ fromHead: true, interactive: false, scrollTop: 300 })).toBe(true)
+    // Overscroll from plain content at the top.
+    expect(sheetDragCanStart({ fromHead: false, interactive: false, scrollTop: 0 })).toBe(true)
+    // Scrolling the guide sheet (started scrolled) never closes it.
+    expect(sheetDragCanStart({ fromHead: false, interactive: false, scrollTop: 120 })).toBe(false)
+    // Interactive controls never start it, wherever they are.
+    expect(sheetDragCanStart({ fromHead: false, interactive: true, scrollTop: 0 })).toBe(false)
+    expect(sheetDragCanStart({ fromHead: true, interactive: true, scrollTop: 0 })).toBe(false)
+  })
+
+  it('wiring excludes controls incl. the colour square/hue', () => {
+    expect(sheet).toContain('[data-no-drag]')
+    expect(sheet).toContain('.picker-square')
+    expect(sheet).toContain("closest?.('.sheet-grabber, .sheet-head')")
+    expect(sheet).toContain('onTouchCancel')
+    expect(colourPicker.match(/data-no-drag/g)).toHaveLength(2)
+  })
+})
+
+describe('editor preview rebuild scope (v8.2.1)', () => {
+  it('buildDoc depends on authHeaders, not the whole ctx object', () => {
+    expect(editor).toContain('const { authHeaders, setNotice } = ctx')
+    expect(editor).toContain('}, [presetParams, authHeaders])')
+    expect(editor).not.toContain('[presetParams, ctx]')
+    expect(editor).toContain('}, [buildDoc, setNotice])')
+  })
+
+  it('ctx is memoized and notice/CTA are not ctx fields', () => {
+    expect(app).toContain('const ctx = useMemo<Ctx>(() => ({')
+    expect(app).toContain('const openPreset = useCallback(')
+    const ctxBlock = app.slice(app.indexOf('const ctx = useMemo'), app.indexOf('if ((!insideTelegram'))
+    expect(ctxBlock).not.toMatch(/\bnotice\b/)
+    expect(ctxBlock).not.toMatch(/\bcta\b/)
+  })
+})
+
+describe('notice toast + profile scroll target (v8.2.1)', () => {
+  it('notice auto-dismisses after 4s, resets on repeat, tap dismisses', () => {
+    expect(app).toContain('window.setTimeout(() => setNoticeState(\'\'), 4000)')
+    expect(app).toContain('}, [notice, noticeSeq])')
+    expect(app).toMatch(/<button type="button" className="notice"[^>]*onClick=\{\(\) => setNoticeState\(''\)\}/)
+  })
+
+  it('Appearance clears the floating header when scrolled into view', () => {
+    expect(css).toMatch(/#profile-appearance\s*\{[^}]*scroll-margin-top:\s*calc\(var\(--tg-safe-area-inset-top, 0px\) \+ var\(--tg-content-safe-area-inset-top, 0px\) \+ 68px\)/)
+  })
+})
+
+/* v8.3: settings footnote outside card, fullscreen sheet insets,
+   progressive header, colour highlight (no check), single-glass CTA. */
+describe('v8.3 fixes', () => {
+  const profile = readFileSync(new URL('../src/screens/Profile.tsx', import.meta.url), 'utf8')
+  const picker = readFileSync(new URL('../src/components/ColourPicker.tsx', import.meta.url), 'utf8')
+  const editor = readFileSync(new URL('../src/screens/Editor.tsx', import.meta.url), 'utf8')
+  const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8')
+
+  it('settings footnote is outside the card, saved-account text gone', () => {
+    expect(profile).not.toContain('Saved to your Telegram account')
+    expect(profile).toContain('settings-footnote')
+    expect(profile.indexOf('settings-footnote')).toBeGreaterThan(profile.indexOf('settings-card'))
+    expect(css).toMatch(/\.settings-footnote\s*\{[^}]*padding-inline:\s*var\(--card-pad\)/)
+  })
+
+  it('sheet pads clear of device navigation + top controls', () => {
+    expect(css).toContain('var(--tg-safe-area-inset-bottom, 0px) + var(--tg-content-safe-area-inset-bottom, 0px) + 20px')
+    expect(css).toMatch(/\.guide-answer\s*\{[^}]*grid-template-rows:\s*0fr/)
+    expect(css).toMatch(/\.guide-answer\.is-open\s*\{[^}]*grid-template-rows:\s*1fr/)
+    expect(profile).toContain('guide-answer-inner')
+  })
+
+  it('header shrinks progressively with --collapse and regrows at top', () => {
+    expect(css).toContain('min-height: calc(56px - var(--collapse) * 14px)')
+    expect(css).toContain('14px - var(--collapse) * 8px')
+    expect(app).toContain('collapseTarget')
+    expect(app).toContain('diff * 0.22')
+  })
+
+  it('selected colour uses highlight ring, no check glyph', () => {
+    expect(picker).not.toContain('✓')
+    expect(editor).not.toContain('✓')
+    expect(css).toMatch(/\.swatch\.is-active\s*\{[^}]*0 0 0 5px var\(--accent\)/)
+  })
+
+  it('CTA is a single smaller glass pill, wrapper has no border layer', () => {
+    expect(css).toMatch(/\.action-bar\s*\{[^}]*background:\s*none; border:\s*0/)
+    expect(css).toMatch(/\.cta-main\s*\{[^}]*min-height:\s*52px/)
+    expect(css).toMatch(/\.cta-main\s*\{[^}]*backdrop-filter:\s*blur\(24px\)/)
+  })
+})

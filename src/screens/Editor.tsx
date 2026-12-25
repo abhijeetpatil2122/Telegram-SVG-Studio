@@ -68,16 +68,21 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   }), [preset, text, secondaryText, content, logoSvg, fontId, customFont, accent, mode, gentleMotion,
     colour, gradient, gradientTo, outline, outlineWidth, outlineColour, size, dx, dy, rotation]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Narrow deps (v8.2.1): buildDoc only needs authHeaders (stable in
+  // App), not the whole ctx object — depending on ctx rebuilt the
+  // preview (server fetch + player restart) on any App re-render,
+  // e.g. a notice toast or CTA busy/label change.
+  const { authHeaders, setNotice } = ctx
   const buildDoc = useCallback(async (): Promise<Record<string, unknown>> => {
     const response = await fetch('/api/preset', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...ctx.authHeaders() },
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify(presetParams('preview')),
     })
     const data = await response.json().catch(() => ({})) as { doc?: Record<string, unknown>; error?: string }
     if (!response.ok || !data.doc) throw new Error(data.error || 'Preview could not be built.')
     return data.doc
-  }, [presetParams, ctx])
+  }, [presetParams, authHeaders])
 
   useEffect(() => {
     // Display-font CSS is render-blocking weight on home; load it only
@@ -102,12 +107,11 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
         .catch(error => {
           if (previewVersion.current !== version) return
           setPreviewState('ready')
-          ctx.setNotice(error instanceof Error ? error.message : 'Preview could not be built.')
+          setNotice(error instanceof Error ? error.message : 'Preview could not be built.')
         })
     }, 240)
     return () => window.clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [buildDoc])
+  }, [buildDoc, setNotice])
 
   const pickLogo = async (file: File) => {
     setLogoFile(file); setResult(null); setLogoSvg(''); setLogoBusy(true)
@@ -239,7 +243,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
         {swatches.map(c => (
           <button key={c} className={`swatch${value.toLowerCase() === c ? ' is-active' : ''}`}
             style={{ background: c }} aria-label={`${label} ${c}`} aria-pressed={value.toLowerCase() === c}
-            onClick={() => apply(c)}>{value.toLowerCase() === c && <span className="swatch-check">✓</span>}</button>
+            onClick={() => apply(c)}></button>
         ))}
         <button className="swatch swatch-custom" aria-label={`Custom ${label.toLowerCase()}`}
           onClick={() => setPicker(pickerKey)}><Plus size={15} /></button>

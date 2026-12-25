@@ -1,4 +1,4 @@
-/* StickerForge v8.2.0 design system — Telegram Android grouped style.
+/* StickerForge v8.3.0 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
@@ -236,6 +236,7 @@ a { color: var(--link); }
 
 /* Notice = floating glass toast. */
 .notice {
+  display: block; width: 100%; text-align: left; cursor: pointer;
   position: sticky; bottom: 14px; z-index: 60;
   margin-top: var(--space-gap); padding: 16px 20px;
   border-radius: 24px;
@@ -1190,4 +1191,133 @@ textarea.editor-text { resize: none; line-height: 1.45; }
 .settings-card .settings-note {
   padding: 10px 2px 2px; font-size: 13.5px; line-height: 1.55;
   color: var(--footnote);
+}
+
+/* ---------- v8.2.1: profile Theme pill scroll target ---------- */
+/* scrollIntoView(block:start) aligned Appearance to the view top,
+   underneath the floating header (safe areas + 8px offset + 44px
+   header). 68px matches .view's own top padding, so the card lands
+   clear of the header with the same gap as page tops. */
+#profile-appearance {
+  scroll-margin-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 68px);
+}
+
+/* ---------- v8.3: settings footnote, fullscreen sheet, progressive
+   header, colour highlight, single-glass CTA ---------- */
+
+/* Settings: footnote OUTSIDE the grouped card (Telegram reference),
+   small grey, aligned with the card's text inset. */
+.settings-group { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.settings-footnote {
+  padding-inline: var(--card-pad);
+  color: var(--footnote); font-size: 13px; line-height: 1.5;
+}
+/* Autoplay badge tile: Telegram settings style — coloured rounded
+   square, white SVG glyph, inner top highlight. */
+.settings-icon-tile {
+  width: 36px; height: 36px; border-radius: 10px;
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--accent) 82%, #ffffff),
+    var(--accent));
+  color: var(--on-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35),
+              0 1px 3px rgba(0, 0, 0, .18);
+}
+.settings-icon-tile svg { transform: translateX(1px); }
+
+/* Bottom sheet in fullscreen: anchored to the very bottom edge
+   (device navigation), content padded clear of safe-area +
+   content-safe-area insets on every side; top never slides under
+   Telegram's floating controls. */
+.sheet-overlay { padding: 0; }
+.sheet {
+  margin: 0;
+  max-height: calc(var(--app-shell-height, 100dvh)
+    - var(--tg-safe-area-inset-top, 0px)
+    - var(--tg-content-safe-area-inset-top, 0px) - 14px);
+  padding: 10px
+    calc(20px + var(--tg-safe-area-inset-right, 0px) + var(--tg-content-safe-area-inset-right, 0px))
+    calc(var(--tg-safe-area-inset-bottom, 0px) + var(--tg-content-safe-area-inset-bottom, 0px) + 20px)
+    calc(20px + var(--tg-safe-area-inset-left, 0px) + var(--tg-content-safe-area-inset-left, 0px));
+  will-change: transform;
+}
+/* Guide Q&A: smooth height open/close (grid-rows), chevron already
+   rotates; answer text fades in as it expands. */
+.guide-answer {
+  display: grid; grid-template-rows: 0fr;
+  transition: grid-template-rows .45s var(--spring-soft);
+}
+.guide-answer.is-open { grid-template-rows: 1fr; }
+.guide-answer-inner { overflow: hidden; min-height: 0; }
+.guide-answer p {
+  opacity: 0; transform: translateY(-4px);
+  transition: opacity .3s var(--ease-out), transform .4s var(--spring-soft);
+}
+.guide-answer.is-open p { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .guide-answer, .guide-answer p { transition-duration: .01ms; }
+}
+
+/* Progressive header: big at the top of the page; as --collapse
+   rises (scroll-linked, JS-smoothed) it shrinks and attaches just
+   below the notch / Telegram controls (safe-area padding), and
+   grows back at the top. All geometry interpolates with calc(). */
+.app-header {
+  top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)
+    + 14px - var(--collapse) * 8px);
+  left: calc(16px - var(--collapse) * 6px
+    + var(--tg-safe-area-inset-left, 0px) + var(--tg-content-safe-area-inset-left, 0px));
+  right: calc(16px - var(--collapse) * 6px
+    + var(--tg-safe-area-inset-right, 0px) + var(--tg-content-safe-area-inset-right, 0px));
+  min-height: calc(56px - var(--collapse) * 14px);
+  padding: calc(11px - var(--collapse) * 5px) calc(16px - var(--collapse) * 2px);
+  border-radius: calc(24px - var(--collapse) * 6px);
+}
+.view {
+  padding-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 86px);
+}
+#profile-appearance {
+  scroll-margin-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 86px);
+}
+.wordmark { font-size: calc(18px - var(--collapse) * 2px); }
+.header-title { font-size: calc(16.5px - var(--collapse) * 1px); }
+.header-brand .brand-mark {
+  transform: scale(calc(1.12 - var(--collapse) * .2));
+}
+
+/* Selected colour: highlight ring + scale, no check glyph. */
+.swatch { transition: transform .35s var(--spring), box-shadow .25s var(--ease-out); }
+.swatch.is-active {
+  transform: scale(1.12);
+  box-shadow: 0 0 0 2.5px var(--surface),
+              0 0 0 5px var(--accent),
+              0 2px 8px rgba(0, 0, 0, .22);
+}
+.swatch-check { display: none; }
+
+/* Make TGS sticker CTA: one floating glass pill, a little smaller.
+   The wrapper is transparent (no second border layer); the button
+   itself carries the single glass surface. */
+.action-bar {
+  background: none; border: 0; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  margin: 8px calc(16px + var(--tg-safe-area-inset-right, 0px) + var(--tg-content-safe-area-inset-right, 0px)) 0
+          calc(16px + var(--tg-safe-area-inset-left, 0px) + var(--tg-content-safe-area-inset-left, 0px));
+  padding: 0;
+}
+.cta-main {
+  width: 100%; min-height: 52px; padding: 0 22px;
+  font-size: 16px; font-weight: 650;
+  background: color-mix(in srgb, var(--accent) 84%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  backdrop-filter: blur(24px) saturate(185%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+}
+:root[data-sf-perf="low"] .cta-main {
+  background: var(--accent);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cta-main { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--accent); }
 }

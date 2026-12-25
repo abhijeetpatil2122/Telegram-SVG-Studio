@@ -86,7 +86,7 @@ export function ColourPicker({ label, value, recent, onChange, onClose }: {
         {colours.map(c => (
           <button key={c} type="button" className={`swatch${hex === c ? ' is-active' : ''}`} style={{ background: c }}
             aria-label={`Use ${title.toLowerCase()} ${c}`} aria-pressed={hex === c} onClick={() => setFromHex(c)}>
-            {hex === c && <span className="swatch-check">✓</span>}
+            
           </button>
         ))}
       </div>
@@ -97,7 +97,7 @@ export function ColourPicker({ label, value, recent, onChange, onClose }: {
     <Sheet label={`${label} colour picker`} title={`${label} colour`} onClose={() => onClose(hex)}
       headExtra={<span className="picker-current" style={{ background: hex }} aria-hidden="true" />}>
       <div
-        ref={squareRef} className="picker-square" role="slider" aria-label="Saturation and brightness"
+        ref={squareRef} className="picker-square" data-no-drag role="slider" aria-label="Saturation and brightness"
         aria-valuetext={hex}
         style={{ background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${hsv.h} 100% 50%))` }}
         onPointerDown={e => { dragging.current = true; e.currentTarget.setPointerCapture(e.pointerId); pickSquare(e.clientX, e.clientY) }}
@@ -107,7 +107,7 @@ export function ColourPicker({ label, value, recent, onChange, onClose }: {
       >
         <span className="picker-thumb" style={{ left: `clamp(15px, ${hsv.s * 100}%, calc(100% - 15px))`, top: `clamp(15px, ${(1 - hsv.v) * 100}%, calc(100% - 15px))`, background: hex }} />
       </div>
-      <input className="picker-hue" type="range" min={0} max={360} value={Math.round(hsv.h)} aria-label="Hue"
+      <input className="picker-hue" data-no-drag type="range" min={0} max={360} value={Math.round(hsv.h)} aria-label="Hue"
         onChange={e => setHsv(prev => ({ ...prev, h: Number(e.target.value) }))} />
       <div className="picker-fields">
         <label className="hex-field"><span>HEX</span>
