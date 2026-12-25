@@ -438,6 +438,35 @@ describe('v5.4 template presets + transparent stills', () => {
     }) as any
     expect(logoed.layers.some((l: any) => l.nm === 'Flag content')).toBe(true)
     expect(gzipSync(Buffer.from(JSON.stringify(logoed))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    // Shine-streak flicker (v8.5.1): streak layers ind 23-28 have
+    // animated layer opacity AND shape-group opacity 15 — lottie-web
+    // canvas ignores the layer opacity in that combination, so each
+    // streak popped in/out full-strength at its ip/op (top-left
+    // flick at frames 21/101 in preview; Telegram fades them).
+    // Template bakes layer opacity into the group opacities
+    // (15 x layerO/100, same keyframe times/easing) and pins layer
+    // opacity to 100, restoring the intended fade everywhere.
+    for (const ind of [23, 24, 25, 26, 27, 28]) {
+      const streak = template.layers.find((l: any) => l.ind === ind)
+      expect(streak.ks.o).toEqual({ a: 0, k: 100 })
+      const groupOpacities: any[] = []
+      const walk = (shapes: any[]) => {
+        for (const s of shapes ?? []) {
+          if (s.ty === 'tr' && s.o?.a === 1) groupOpacities.push(s.o)
+          if (s.it) walk(s.it)
+        }
+      }
+      walk(streak.shapes)
+      expect(groupOpacities).toHaveLength(6)
+      for (const o of groupOpacities) {
+        // Fades from 0, peaks at 15 x peakLayerO/100, back to 0.
+        expect(o.k[0].s[0]).toBe(0)
+        expect(o.k[o.k.length - 1].s[0]).toBe(0)
+        expect(Math.max(...o.k.map((kf: any) => kf.s[0]))).toBeGreaterThan(0)
+        expect(Math.max(...o.k.map((kf: any) => kf.s[0]))).toBeLessThanOrEqual(15)
+        expect(o.k[0].t).toBeGreaterThanOrEqual(streak.ip)
+      }
+    }
   }, 30000)
 
   it('preset documents carry no background fill (transparent stills)', async () => {

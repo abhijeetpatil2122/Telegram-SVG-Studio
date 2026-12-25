@@ -972,7 +972,13 @@ const faceCard: PresetDef = {
    wave keyframes/ip/op/st) converted to a shape layer, original
    hidden, slot shapes authored in comp-local space centred
    (238,242) where the TG logo sat. Card/preview show the artwork
-   AS-IS (TG logo) like Face Card; empty slot exports the default. */
+   AS-IS (TG logo) like Face Card; empty slot exports the default.
+   Shine streaks ind 23-28: template bakes their animated layer
+   opacity into the shape-group opacities (15 x layerO/100, layer
+   opacity pinned 100) — lottie-web canvas ignores layer opacity
+   when group opacity <100, so streaks popped in/out full-strength
+   at ip/op in preview (top-left flick frames 21/101, v8.5.1);
+   Telegram rlottie fades them either way, product unchanged. */
 const flag: PresetDef = {
   id: 'flag', category: 'badges-gifts', slotType: 'both', name: 'Flag', sub: 'Your logo or name waving on a flag',
   defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
