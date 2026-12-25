@@ -26,9 +26,9 @@ describe('static preview frame', () => {
   })
 
   it('every preset card doc has a valid settled frame', () => {
-    expect(PRESETS).toHaveLength(16)
+    expect(PRESETS).toHaveLength(17)
     for (const preset of PRESETS) {
-      const doc = preset.id === 'face-card'
+      const doc = preset.id === 'face-card' || preset.id === 'flag'
         ? buildPreset(preset, [], { accent: preset.defaultAccent })
         : buildPreset(preset, placeholderSlot(preset, preset.defaultColour), { accent: preset.defaultAccent })
       const total = Math.floor(Number(doc.op) - Number(doc.ip))

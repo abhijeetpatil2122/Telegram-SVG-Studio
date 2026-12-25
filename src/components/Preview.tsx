@@ -48,6 +48,7 @@ const STATIC_FRACTIONS: Record<string, number> = {
   'gift-notebook': 0.65, // pen line done at 88/180
   'flex-button': 0.6,
   'face-card': 0,
+  flag: 0.5, // 180f wave loop, settled mid-wave
   jelly: 0.5,
 }
 const DEFAULT_STATIC_FRACTION = 0.7

@@ -7,8 +7,8 @@ import handler from '../api/preset.js'
 import { validateTelegramTgs } from '../api/lib/sticker.js'
 
 describe('v5.9 preset TGS templates (server-side)', () => {
-  it('ships 16 presets in 4 clear categories, no megaphone', () => {
-    expect(PRESETS.length).toBe(16)
+  it('ships 17 presets in 4 clear categories, no megaphone', () => {
+    expect(PRESETS.length).toBe(17)
     expect(CLIENT_PRESETS.map(p => p.id)).toEqual(PRESETS.map(p => p.id))
     expect(CLIENT_PRESETS.map(p => p.slotType)).toEqual(PRESETS.map(p => p.slotType))
     for (const p of PRESETS) expect(['logo', 'text', 'both']).toContain(p.slotType)
@@ -16,7 +16,7 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     expect(PRESETS.map(p => p.id)).toContain('cube-text')
     expect(PRESETS.map(p => p.id)).not.toContain('megaphone')
     expect(PRESETS.filter(p => p.category === 'characters').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'pepe-banner'])
-    expect(PRESETS.filter(p => p.category === 'badges-gifts').map(p => p.id)).toEqual(['verified-badge', 'gift-notebook', 'flex-button', 'face-card'])
+    expect(PRESETS.filter(p => p.category === 'badges-gifts').map(p => p.id)).toEqual(['verified-badge', 'gift-notebook', 'flex-button', 'face-card', 'flag'])
     expect(PRESETS.filter(p => p.category === 'text-lettering').map(p => p.id)).toEqual(['jelly', 'neon', 'ribbon', 'cube-text'])
     expect(PRESETS.filter(p => p.category === 'objects-chat').map(p => p.id)).toEqual(['button', 'tag', 'stamp', 'balloon', 'bubble'])
     for (const p of PRESETS) expect(['characters', 'badges-gifts', 'text-lettering', 'objects-chat']).toContain(p.category)
@@ -25,7 +25,7 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     for (const preset of PRESETS) {
       expect(preset.slot.w).toBeGreaterThanOrEqual(80)
       expect(preset.slot.h).toBeGreaterThanOrEqual(30)
-      if (!['verified-badge', 'pepe-banner', 'face-card'].includes(preset.id)) expect(preset.defaultText.length).toBeGreaterThan(0)
+      if (!['verified-badge', 'pepe-banner', 'face-card', 'flag'].includes(preset.id)) expect(preset.defaultText.length).toBeGreaterThan(0)
     }
   })
 
@@ -37,7 +37,7 @@ describe('v5.9 preset TGS templates (server-side)', () => {
         fill: '#123abc',
       }]
       const doc = buildPreset(preset, slot, { accent: preset.defaultAccent })
-      if (['duck-tag','angry-duck','cube-text','gift-notebook','flex-button','verified-badge','pepe-banner','face-card'].includes(preset.id)) {
+      if (['duck-tag','angry-duck','cube-text','gift-notebook','flex-button','verified-badge','pepe-banner','face-card','flag'].includes(preset.id)) {
         // Real duck templates use precomp assets, which our strict
         // validator rejects; check Telegram headline specs instead.
         expect(doc.tgs).toBe(1); expect(doc.fr).toBe(60)
@@ -63,7 +63,7 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     for (const preset of PRESETS) {
       const doc = buildPreset(preset, placeholderSlot(preset, preset.defaultColour),
         { accent: preset.defaultAccent })
-      if (!['duck-tag','angry-duck','cube-text','gift-notebook','flex-button','verified-badge','pepe-banner','face-card'].includes(preset.id)) expect(() => validateTelegramTgs(doc)).not.toThrow()
+      if (!['duck-tag','angry-duck','cube-text','gift-notebook','flex-button','verified-badge','pepe-banner','face-card','flag'].includes(preset.id)) expect(() => validateTelegramTgs(doc)).not.toThrow()
     }
   })
 
@@ -363,6 +363,83 @@ describe('v5.4 template presets + transparent stills', () => {
     expect(fills).toContainEqual([0, 0, 1, 1])
   }, 30000)
 
+  it('flag: bot credit baked in, slot clones TG logo wave transform', async () => {
+    const flag = PRESETS.find(p => p.id === 'flag')!
+    const template = JSON.parse(readFileSync(new URL('../api/_assets/flag.json', import.meta.url), 'utf8'))
+    expect(flag.slotType).toBe('both')
+    expect(flag.category).toBe('badges-gifts')
+    expect(template.op - template.ip).toBe(180)
+    // Old credit gone everywhere; bot credit small, as-is position:
+    // static white 20%-opacity layer ind 14 at p(251,95), glyph
+    // bounds ~164x21 centred (252,88) like the original 142x21.
+    expect(JSON.stringify(template)).not.toContain('kotletovv')
+    const credit = template.layers.find((l: any) => l.ind === 14)
+    expect(credit.nm).toBe('Credit @TgsForgeBot')
+    expect(credit.ks.o.k).toBe(20)
+    expect(credit.ks.p.k).toEqual([251, 95, 0])
+    const pts = credit.shapes[0].it.filter((i: any) => i.ty === 'sh').flatMap((i: any) => i.ks.k.v)
+    const xs = pts.map((p: any) => p[0]), ys = pts.map((p: any) => p[1])
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(150)
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(180)
+    expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(21.2, 0)
+    expect(251 + (Math.min(...xs) + Math.max(...xs)) / 2).toBeCloseTo(252, 0)
+    expect(95 + (Math.min(...ys) + Math.max(...ys)) / 2).toBeCloseTo(88, 0)
+    // Default export = template (original except credit); preview
+    // as-is with TG logo, no placeholder injected.
+    const dflt = buildPreset(flag, [], { accent: flag.defaultAccent }) as any
+    expect(dflt).toEqual(template)
+    const preview = await buildPresetFromParams({
+      presetId: 'flag', text: '', preview: true, fontId: 'inter',
+      accent: flag.defaultAccent, style: { colour: '#ffffff', size: 100 },
+    })
+    expect(preview).toEqual(template)
+    // Customised: content clones TG logo comp layer ind 32 exactly
+    // (wave rotation/position/squash keyframes), original hidden.
+    const slot = [{ paths: [roundedRect(flag.slot.cx, flag.slot.cy, 300, 240, 40)], fill: '#ffffff' }]
+    const doc = buildPreset(flag, slot, { accent: flag.defaultAccent }) as any
+    const content = doc.layers.find((l: any) => l.nm === 'Flag content')
+    const origLogo = template.layers.find((l: any) => l.ind === 32)
+    expect(doc.layers.find((l: any) => l.ind === 32).hd).toBe(true)
+    expect(content.ty).toBe(4)
+    expect(content.refId).toBeUndefined()
+    expect(content.ks).toEqual(origLogo.ks)
+    expect([content.ip, content.op, content.st]).toEqual([origLogo.ip, origLogo.op, origLogo.st])
+    // Sampled sync: content rotation/position/scale equal the
+    // original logo's at every sampled wave frame.
+    const sample = (prop: any, frame: number): number[] => {
+      if (!prop || prop.a === 0) return [].concat(prop?.k ?? 0)
+      const kfs = prop.k
+      if (frame <= kfs[0].t) return kfs[0].s
+      let idx = 0
+      kfs.forEach((kf: any, i: number) => { if (kf.t <= frame) idx = i })
+      const cur = kfs[idx], next = kfs[idx + 1]
+      if (!next) return cur.s
+      const t = (frame - cur.t) / (next.t - cur.t)
+      return cur.s.map((v: number, i: number) => v + ((next.s[i] ?? v) - v) * t)
+    }
+    for (const frame of [0, 29, 44, 66, 85, 102, 133, 179]) {
+      for (const key of ['r', 'p', 's']) {
+        sample(content.ks[key], frame).forEach((v: number, i: number) =>
+          expect(v).toBeCloseTo(sample(origLogo.ks[key], frame)[i], 9))
+      }
+    }
+    expect(gzipSync(Buffer.from(JSON.stringify(doc))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    // Text branding + logo params paths build under the cap.
+    const named = await buildPresetFromParams({
+      presetId: 'flag', text: 'Paradox', fontId: 'inter',
+      accent: flag.defaultAccent, style: { colour: '#ffffff', size: 100 },
+    }) as any
+    expect(named.layers.some((l: any) => l.nm === 'Flag content')).toBe(true)
+    expect(gzipSync(Buffer.from(JSON.stringify(named))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    const logoed = await buildPresetFromParams({
+      presetId: 'flag', content: 'logo',
+      logoSvg: '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#ff0000"/></svg>',
+      accent: flag.defaultAccent, style: { colour: '#ffffff', size: 100 },
+    }) as any
+    expect(logoed.layers.some((l: any) => l.nm === 'Flag content')).toBe(true)
+    expect(gzipSync(Buffer.from(JSON.stringify(logoed))).byteLength).toBeLessThanOrEqual(64 * 1024)
+  }, 30000)
+
   it('preset documents carry no background fill (transparent stills)', async () => {
     for (const preset of PRESETS) {
       const doc = buildPreset(preset, placeholderSlot(preset, preset.defaultColour),
@@ -428,5 +505,7 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(meta).not.toContain('pepe-banner.json')
     expect(existsSync(new URL('../api/_assets/face-card.json', import.meta.url))).toBe(true)
     expect(meta).not.toContain('face-card.json')
+    expect(existsSync(new URL('../api/_assets/flag.json', import.meta.url))).toBe(true)
+    expect(meta).not.toContain('flag.json')
   })
 })

@@ -208,4 +208,15 @@ const faceCard: PresetDef = {
   slot: { cx: 257, cy: 249, w: 483, h: 483 },
 }
 
-export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, verifiedBadge, giftNotebook, flexButton, faceCard, jelly, neon, ribbon, cubeText, button, tag, stamp, balloon, bubble]
+const flag: PresetDef = {
+  id: 'flag', category: 'badges-gifts', slotType: 'both', name: 'Flag', sub: 'Your logo or name waving on a flag',
+  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
+  defaultFontId: 'inter', maxCharsPerLine: 16, maxLines: 2, fixedFit: true, hideAccent: true,
+  textLabel: 'Name on the flag',
+  textSwatches: ['#ffffff', '#000000', '#ffd60a', '#ff4d4d', '#34c759', '#2aabee'],
+  // TG logo centre in comp-local space; layer wave scale ~65% lands
+  // it at ~(240,248) world, ~258x215.
+  slot: { cx: 238, cy: 242, w: 390, h: 320 },
+}
+
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, verifiedBadge, giftNotebook, flexButton, faceCard, flag, jelly, neon, ribbon, cubeText, button, tag, stamp, balloon, bubble]

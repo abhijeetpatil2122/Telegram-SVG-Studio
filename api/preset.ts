@@ -18,6 +18,7 @@ import flexButtonTemplate from './_assets/flexible-button.json' with { type: 'js
 import verifiedBadgeTemplate from './_assets/verified-badge.json' with { type: 'json' }
 import pepeBannerTemplate from './_assets/pepe-banner.json' with { type: 'json' }
 import faceCardTemplate from './_assets/face-card.json' with { type: 'json' }
+import flagTemplate from './_assets/flag.json' with { type: 'json' }
 
 export type Pt = [number, number]
 export type ShapePath = { v: Pt[]; i: Pt[]; o: Pt[]; c: boolean }
@@ -950,7 +951,61 @@ const faceCard: PresetDef = {
   },
 }
 
-export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, verifiedBadge, giftNotebook, flexButton, faceCard, jelly, neon, ribbon, cubeText, button, tag, stamp, balloon, bubble]
+/* ---------- Flag (user-provided TGS) ----------
+   Structure: 512x512, 60fps, 180f loop. Waving blue-gradient flag:
+   animated morph path (39 keyframes, bounds x-227..235 y-202..248
+   local) on matte layer ind 33 (td=1, p253,265 a0,10 s95% r0.5)
+   clipping the gradient fill comp ind 34 (tt=1); flag outline
+   ind 17 (parent 33, td=1) clipping gradient stroke comp ind 18
+   (tt=1); sparkles ind 23-28 (parent 33). The Telegram logo is
+   precomp comp_1 on layer ind 32, whose ks carries the wave:
+   rotation -3..1.6deg, position-y 23..50, scale-x/y ~59-68%
+   squash, anchor (264,-69) — logo centre lands ~(240,248) world
+   at ~258x215. Credit "@kotletovv" was a static white 20%-opacity
+   glyph layer ind 14 at p(251,95), bounds 142x21 centred (252,88);
+   the template asset bakes in "@TgsForgeBot" glyph outlines at the
+   same height/centre/opacity (164x21) and drops a dead scale-0
+   copy of the old credit nested in the matte, so the default doc
+   differs from the supplied original only in the credit text.
+   Customisation (slotType both): user logo OR name text replaces
+   the TG logo — content layer is a clone of ind 32 (identical ks
+   wave keyframes/ip/op/st) converted to a shape layer, original
+   hidden, slot shapes authored in comp-local space centred
+   (238,242) where the TG logo sat. Card/preview show the artwork
+   AS-IS (TG logo) like Face Card; empty slot exports the default. */
+const flag: PresetDef = {
+  id: 'flag', category: 'badges-gifts', slotType: 'both', name: 'Flag', sub: 'Your logo or name waving on a flag',
+  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
+  defaultFontId: 'inter', maxCharsPerLine: 16, maxLines: 2, fixedFit: true, hideAccent: true,
+  textLabel: 'Name on the flag',
+  textSwatches: ['#ffffff', '#000000', '#ffd60a', '#ff4d4d', '#34c759', '#2aabee'],
+  slot: { cx: 238, cy: 242, w: 390, h: 320 },
+  build(slot) {
+    const doc = cloneDoc(flagTemplate)
+    if (!slot.length) return doc
+    const layers = doc.layers as LottieDoc[]
+    const logoLayer = layers.find(l => l.ind === 32)
+    if (!logoLayer) throw new Error('Flag logo layer not found')
+    logoLayer.hd = true
+    // Clone the TG logo comp layer itself — identical animated ks
+    // (wave rotation/position/squash), same ip/op/st — converted to
+    // a shape layer with only the slot shapes swapped in, so the
+    // user logo/name waves in perfect sync with the flag.
+    const content = cloneDoc(logoLayer)
+    content.ind = 35
+    content.ty = 4
+    content.nm = 'Flag content'
+    delete content.refId
+    delete content.w
+    delete content.h
+    delete content.hd
+    content.shapes = slot.map(g => grp(g.paths, { ...g }))
+    layers.splice(layers.indexOf(logoLayer), 0, content)
+    return doc
+  },
+}
+
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, verifiedBadge, giftNotebook, flexButton, faceCard, flag, jelly, neon, ribbon, cubeText, button, tag, stamp, balloon, bubble]
 
 export function buildPreset(preset: PresetDef, slot: SlotGroup[], opts: PresetOptions): Record<string, unknown> {
   return preset.build(slot, opts)
@@ -1540,7 +1595,7 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
     }
   } else {
     const text = String(params.text ?? preset.defaultText).slice(0, 200)
-    if ((preset.id === 'verified-badge' || preset.id === 'pepe-banner') && !text.trim()) {
+    if ((preset.id === 'verified-badge' || preset.id === 'pepe-banner' || preset.id === 'flag') && !text.trim()) {
       slot = []
     } else {
       const font = await loadFont()
@@ -1559,7 +1614,7 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
   // the placeholder so the user sees where content goes. Export with
   // no customisation keeps the exact original (badge) / default text.
   // Face Card preview stays as-is (Durov face) so users recognise it.
-  if (params.preview && !slot.length && preset.id !== 'face-card') slot = placeholderSlot(preset, style.colour)
+  if (params.preview && !slot.length && preset.id !== 'face-card' && preset.id !== 'flag') slot = placeholderSlot(preset, style.colour)
   return buildPreset(preset, slot, {
     accent,
     mode: params.mode === 'push' ? 'push' : 'normal',
@@ -1620,7 +1675,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const preset = PRESETS.find(p => p.id === body.presetId)
     if (!preset) return res.status(404).json({ error: 'Unknown preset.' })
     if (body.action === 'card') {
-      const doc = preset.id === 'face-card'
+      const doc = preset.id === 'face-card' || preset.id === 'flag'
         ? buildPreset(preset, [], { accent: preset.defaultAccent })
         : buildPreset(preset, placeholderSlot(preset, preset.defaultColour), { accent: preset.defaultAccent })
       return res.status(200).json({ doc: stripCardDoc(doc) })
