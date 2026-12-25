@@ -21,7 +21,8 @@ const GUIDE: Array<[string, string]> = [
 function GuideSheet({ onClose }: { onClose: () => void }) {
   const [open, setOpen] = useState(0)
   return (
-    <Sheet label="Guide" title="Guide" onClose={onClose}>
+    <Sheet label="Guide" title="Guide" className="guide-sheet" onClose={onClose}>
+      <div className="guide-list">
       {GUIDE.map(([title, body], i) => (
         <div key={title} className="guide-item">
           <button type="button" className="guide-item-head" aria-expanded={open === i}
@@ -32,6 +33,7 @@ function GuideSheet({ onClose }: { onClose: () => void }) {
           {open === i && <p>{body}</p>}
         </div>
       ))}
+      </div>
     </Sheet>
   )
 }

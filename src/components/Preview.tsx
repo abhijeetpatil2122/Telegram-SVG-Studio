@@ -170,6 +170,8 @@ export function PresetPreview({ document: doc, label, presetId, mode = 'card', p
   const [ready, setReady] = useState(false)
   const visible = useVisibility(mount, '40px')
   const profile = perfProfile()
+  const pausedRef = useRef(paused)
+  pausedRef.current = paused
 
   useEffect(() => {
     const host = mount.current
@@ -177,9 +179,10 @@ export function PresetPreview({ document: doc, label, presetId, mode = 'card', p
     const id = `preview-${++previewSeq}`
     const state = { cancelled: false }
     const onVisibility = () => {
-      if (!document.hidden) return
-      if (mode === 'editor') { player.item?.pause(); player.setPlaying(false) }
-      else player.stopToStatic()
+      if (mode === 'editor') {
+        if (document.hidden) { player.item?.pause(); player.setPlaying(false) }
+        else if (!pausedRef.current && player.item) { player.item.loop = true; player.item.play(); player.setPlaying(true) }
+      } else if (document.hidden) player.stopToStatic()
     }
     document.addEventListener('visibilitychange', onVisibility)
     void (async () => {
@@ -206,15 +209,23 @@ export function PresetPreview({ document: doc, label, presetId, mode = 'card', p
         player.item = item
         // Skeleton stays until the settled frame is actually painted:
         // seek on DOMLoaded (canvas sized), then reveal next rAF.
+        // Card: seek to settled frame. Editor: loop from frame 0 —
+        // the old shared reveal() seeked to the static frame on
+        // DOMLoaded, stopping the editor animation before it played.
         const reveal = () => {
           if (state.cancelled) return
-          item.goToAndStop(staticFrame(item.totalFrames, presetId), true)
+          if (mode === 'editor') {
+            item.loop = true
+            if (!document.hidden && !pausedRef.current) { item.goToAndPlay(0, true); player.setPlaying(true) }
+            else item.goToAndStop(0, true)
+          } else {
+            item.goToAndStop(staticFrame(item.totalFrames, presetId), true)
+          }
           requestAnimationFrame(() => { if (!state.cancelled) setReady(true) })
         }
         if ((item as unknown as { isLoaded?: boolean }).isLoaded) reveal()
         else item.addEventListener('DOMLoaded', reveal)
         if (mode === 'card') item.addEventListener('complete', player.stopToStatic)
-        else if (!document.hidden && !paused) { item.play(); player.setPlaying(true) }
       } catch {
         if (!state.cancelled) { host.textContent = label; setReady(true) }
       } finally {
@@ -240,7 +251,7 @@ export function PresetPreview({ document: doc, label, presetId, mode = 'card', p
     const item = player.item
     if (!item) return
     if (paused || document.hidden) { item.pause(); player.setPlaying(false) }
-    else { item.play(); player.setPlaying(true) }
+    else { item.loop = true; item.play(); player.setPlaying(true) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paused, mode, ready])
 

@@ -73,12 +73,13 @@ describe('CloudStorage persistence', () => {
   })
 })
 
-describe('normal mode only', () => {
-  it('launch expands, never requests fullscreen', () => {
+describe('fullscreen launch (v8.1)', () => {
+  it('launch requests fullscreen on Bot API 8.0+, expand fallback', () => {
     const src = readFileSync(new URL('../src/lib/telegram.ts', import.meta.url), 'utf8')
     const init = src.slice(src.indexOf('export function initializeTelegram'))
-    expect(init).not.toContain('requestFullscreen')
-    expect(init).not.toContain('fullscreenChanged')
+    expect(init).toContain('requestFullscreen')
+    expect(init).toContain("isVersionAtLeast('8.0')")
+    expect(init).toContain('fullscreenChanged')
     expect(init).toContain('expand')
   })
 

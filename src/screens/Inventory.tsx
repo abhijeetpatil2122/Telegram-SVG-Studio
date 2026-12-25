@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ArrowDownToLine, Package, Sparkles, Trash2 } from 'lucide-react'
 import type { Creation, Ctx } from '../app/types'
 import { TgsPreview } from '../components/Preview'
-import { Spinner, TelegramPlane } from '../components/ui'
+import { GlideTabs, Spinner, TelegramPlane } from '../components/ui'
 
 /* Inventory: uniform cards, fixed-aspect thumbs at real quality,
    filenames truncated inside their box, actions pinned to the bottom.
@@ -38,12 +38,8 @@ export function InventoryScreen({ ctx }: { ctx: Ctx }) {
         <h1>Inventory</h1>
         <p>Your stickers, emoji and exports, kept on this device.</p>
       </div>
-      <div className="chip-row pill-tabs" role="tablist" aria-label="Inventory filters">
-        {FILTERS.map(k => (
-          <button key={k} type="button" role="tab" aria-selected={filter === k}
-            className={`chip${filter === k ? ' is-active' : ''}`} onClick={() => setFilter(k)}>{k}</button>
-        ))}
-      </div>
+      <GlideTabs label="Inventory filters" value={filter} onChange={setFilter}
+        options={FILTERS.map(k => ({ value: k, label: k }))} />
       {!items.length ? (
         <div className="card empty empty-state">
           <Package size={34} />

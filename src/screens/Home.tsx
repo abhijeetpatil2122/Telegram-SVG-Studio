@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ChevronRight, FileImage, Heart, Search, Shapes, Wand2 } from 'lucide-react'
 import type { Ctx } from '../app/types'
 import { PresetCard } from '../components/PresetCard'
+import { GlideTabs } from '../components/ui'
 import { PRESETS, PRESET_CATEGORIES, type PresetCategory } from '../lib/presets'
 
 /* Create home: large title, search pill, category pill tabs, 2-column
@@ -17,22 +18,15 @@ export function CategoryChips({ filter, setFilter, favourites }: {
   favourites: number
 }) {
   return (
-    <div className="chip-row pill-tabs" role="tablist" aria-label="Preset categories">
-      <button type="button" role="tab" aria-selected={filter === 'all'}
-        className={`chip${filter === 'all' ? ' is-active' : ''}`} onClick={() => setFilter('all')}>
-        All {PRESETS.length}
-      </button>
-      {PRESET_CATEGORIES.map(cat => (
-        <button key={cat.id} type="button" role="tab" aria-selected={filter === cat.id}
-          className={`chip${filter === cat.id ? ' is-active' : ''}`} onClick={() => setFilter(cat.id)}>
-          {cat.name}
-        </button>
-      ))}
-      <button type="button" role="tab" aria-selected={filter === 'favourites'}
-        className={`chip${filter === 'favourites' ? ' is-active' : ''}`} onClick={() => setFilter('favourites')}>
-        <Heart size={13} fill={filter === 'favourites' ? 'currentColor' : 'none'} /> Favourites{favourites ? ` ${favourites}` : ''}
-      </button>
-    </div>
+    <GlideTabs label="Preset categories" value={filter} onChange={setFilter}
+      options={[
+        { value: 'all' as Filter, label: `All ${PRESETS.length}` },
+        ...PRESET_CATEGORIES.map(cat => ({ value: cat.id as Filter, label: cat.name })),
+        {
+          value: 'favourites' as Filter,
+          label: <><Heart size={13} fill={filter === 'favourites' ? 'currentColor' : 'none'} /> Favourites{favourites ? ` ${favourites}` : ''}</>,
+        },
+      ]} />
   )
 }
 

@@ -49,10 +49,13 @@ export type TelegramWebApp = {
   viewportHeight?: number
   viewportStableHeight?: number
   isExpanded?: boolean
+  isFullscreen?: boolean
   isOrientationLocked?: boolean
   isVerticalSwipesEnabled?: boolean
   ready?: () => void
   expand?: () => void
+  requestFullscreen?: () => void
+  exitFullscreen?: () => void
   close?: () => void
   lockOrientation?: () => void
   unlockOrientation?: () => void
@@ -171,6 +174,7 @@ export function applyTelegramTheme(tg?: TelegramWebApp) {
     if (value) root.style.setProperty(cssName, value)
   }
   root.dataset.telegramTheme = tg.colorScheme || 'dark'
+  root.dataset.telegramFullscreen = tg.isFullscreen ? '1' : '0'
   root.style.colorScheme = tg.colorScheme || 'dark'
   setInsets('safe-area-inset', tg.safeAreaInset)
   setInsets('content-safe-area-inset', tg.contentSafeAreaInset)
@@ -214,8 +218,9 @@ export function haptic(
 
 
 /**
- * Initialise Telegram before first render: ready, expand (normal mode
- * only), inset/theme sync and event listeners all happen before React
+ * Initialise Telegram before first render: ready, fullscreen
+ * (Bot API 8.0+, expand() fallback on older clients), inset/theme
+ * sync and event listeners all happen before React
  * paints, so the first frame already has correct insets and shell
  * height instead of fallback values.
  */
@@ -225,7 +230,11 @@ export function initializeTelegram(): TelegramWebApp | undefined {
   if (!tg || !isInsideTelegram(tg)) return tg
   try {
     tg.ready?.()
-    tg.expand?.()
+    if (tg.requestFullscreen && (!tg.isVersionAtLeast || tg.isVersionAtLeast('8.0'))) {
+      tg.requestFullscreen()
+    } else {
+      tg.expand?.()
+    }
     tg.lockOrientation?.()
     tg.disableVerticalSwipes?.()
   } catch {
@@ -236,6 +245,7 @@ export function initializeTelegram(): TelegramWebApp | undefined {
   tg.onEvent?.('safeAreaChanged', update)
   tg.onEvent?.('contentSafeAreaChanged', update)
   tg.onEvent?.('viewportChanged', update)
+  tg.onEvent?.('fullscreenChanged', update)
   applyTelegramTheme(tg)
   return tg
 }

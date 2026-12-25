@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ChevronDown, ImagePlus, LoaderCircle } from 'lucide-react'
 import { formatBytes } from '../lib/format'
 
@@ -78,6 +78,53 @@ export function Segmented<T extends string>({ options, value, onChange, columns,
           className={value === option.value ? 'is-active' : ''} onClick={() => onChange(option.value)}>
           <strong>{option.label}</strong>
           {option.hint && <small>{option.hint}</small>}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Pill tab track with a spring-gliding indicator — the same glide as
+    the editor Sticker/Emoji segmented control, for category chips and
+    inventory filters. Indicator is measured from the active button and
+    transform-animated; the row scrolls horizontally inside its own
+    container (never widening the page) and the active tab is scrolled
+    into view. */
+export function GlideTabs<T extends string>({ options, value, onChange, label }: {
+  options: Array<{ value: T; label: ReactNode }>
+  value: T
+  onChange: (value: T) => void
+  label: string
+}) {
+  const trackRef = useRef<HTMLDivElement>(null)
+  const [indicator, setIndicator] = useState<{ x: number; w: number } | null>(null)
+  useLayoutEffect(() => {
+    const track = trackRef.current
+    if (!track) return
+    const measure = () => {
+      const active = track.querySelector<HTMLElement>('[data-active="1"]')
+      if (!active) return
+      setIndicator({ x: active.offsetLeft, w: active.offsetWidth })
+      active.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+    }
+    measure()
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
+    ro?.observe(track)
+    return () => ro?.disconnect()
+  }, [value, options.length])
+  return (
+    <div ref={trackRef} className="chip-row pill-tabs glide-tabs" role="tablist" aria-label={label}>
+      {indicator && (
+        <span className="glide-indicator" aria-hidden="true"
+          style={{ width: indicator.w, transform: `translateX(${indicator.x}px)` }} />
+      )}
+      {options.map(option => (
+        <button key={option.value} type="button" role="tab"
+          aria-selected={value === option.value}
+          data-active={value === option.value ? '1' : undefined}
+          className={`chip${value === option.value ? ' is-active' : ''}`}
+          onClick={() => onChange(option.value)}>
+          {option.label}
         </button>
       ))}
     </div>

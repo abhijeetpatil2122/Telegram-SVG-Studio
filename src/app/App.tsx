@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, Package, Sparkles, User, Wand2 } from 'lucide-react'
+import { Package, Sparkles, User, Wand2 } from 'lucide-react'
 import { themeFromStorage, type ThemeName } from './themes'
 import type { ConvertResult, Creation, CtaState, Ctx, Motion, Screen, Tab } from './types'
 import { BrandMark, Spinner } from '../components/ui'
@@ -13,7 +13,8 @@ import { applyTelegramTheme, getTelegramWebApp, haptic, isInsideTelegram } from 
    screens are small modules behind the Ctx seam, lazy-loaded except
    Create so the home screen parses as little as possible. Dock-only
    navigation: no Telegram MainButton/SecondaryButton anywhere (hidden
-   once on mount), every action in-app. Normal mode only; autoplay is
+   once on mount), every action in-app, no in-app Back button
+   (Telegram BackButton method only). Fullscreen; autoplay is
    the one CloudStorage setting. The liquid-glass header collapses via
    a --collapse CSS var (0..1 over 90px of view scroll) written straight
    to the shell node — scrolling never re-renders React. */
@@ -287,14 +288,8 @@ export default function App() {
   return (
     <main ref={shellRef} className="app-shell" data-collapsed="0">
       <header className={`app-header glass-bar${isSubPage ? ' is-subpage' : ''}`}>
-        {isSubPage && (
-          <button type="button" className="back-btn back-pill" aria-label="Back"
-            onClick={() => go(screen === 'editor' ? 'presets' : 'create')}>
-            <ChevronLeft size={20} aria-hidden="true" /><span>Back</span>
-          </button>
-        )}
         <span className="header-brand">
-          <BrandMark size={30} />
+          <BrandMark size={26} />
           <strong className="wordmark">StickerForge</strong>
         </span>
         <span className="header-title" aria-hidden="true">{headerTitle}</span>

@@ -10,8 +10,9 @@ import { X } from 'lucide-react'
  * pre-scrolled by however far the page had scrolled (v5.5 bug).
  * Overlay sits above dock + action bar, sheet scroll resets on open,
  * body scroll locks, drag-down / backdrop / close dismiss. */
-export function Sheet({ label, title, onClose, children, headExtra }: {
+export function Sheet({ label, title, onClose, children, headExtra, className }: {
   label: string
+  className?: string
   title: string
   onClose: () => void
   children: ReactNode
@@ -32,7 +33,7 @@ export function Sheet({ label, title, onClose, children, headExtra }: {
   }, [onClose])
   return createPortal(
     <div className="sheet-overlay" role="dialog" aria-modal="true" aria-label={label} onClick={onClose}>
-      <div ref={sheetRef} className="sheet" onClick={e => e.stopPropagation()}
+      <div ref={sheetRef} className={`sheet${className ? ` ${className}` : ''}`} onClick={e => e.stopPropagation()}
         onTouchStart={e => { dragStart.current = e.touches[0].clientY }}
         onTouchEnd={e => {
           if (dragStart.current !== null && e.changedTouches[0].clientY - dragStart.current > 80) onClose()
