@@ -595,10 +595,12 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(gzipSync(Buffer.from(JSON.stringify(doc))).byteLength).toBeLessThanOrEqual(64 * 1024)
   }, 30000)
 
-  it('after-dark (18+): logo slot clones Replace Logo layer, default exact', async () => {
+  it('club dancer (18+, id after-dark): logo slot clones Replace Logo layer, default exact', async () => {
     const preset = PRESETS.find(p => p.id === 'after-dark')!
     const template = JSON.parse(readFileSync(new URL('../api/_assets/after-dark.json', import.meta.url), 'utf8'))
     expect(preset.category).toBe('adult')
+    expect(preset.name).toBe('Club Dancer')
+    expect(preset.blurred).toBe(true)
     expect(preset.slotType).toBe('logo')
     expect(preset.placement).toBe(true)
     expect(template.op - template.ip).toBe(120)
@@ -611,7 +613,7 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(preview).toEqual(template)
     const slot = [{ paths: [roundedRect(preset.slot.cx, preset.slot.cy, 300, 240, 40)], fill: '#123abc' }]
     const doc = buildPreset(preset, slot, { accent: preset.defaultAccent }) as any
-    const content = doc.layers.find((l: any) => l.nm === 'After Dark content')
+    const content = doc.layers.find((l: any) => l.nm === 'Club Dancer content')
     const orig = template.layers.find((l: any) => l.ind === 10)
     expect(orig.nm).toBe('Replace Logo')
     expect(doc.layers.find((l: any) => l.ind === 10).hd).toBe(true)
@@ -624,7 +626,7 @@ describe('v5.5 server-side preset endpoint', () => {
       logoSvg: '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#ff0000"/></svg>',
       accent: preset.defaultAccent, style: { colour: '#000000', size: 100, dx: 20, rotation: 10 },
     }) as any
-    expect(logoed.layers.some((l: any) => l.nm === 'After Dark content')).toBe(true)
+    expect(logoed.layers.some((l: any) => l.nm === 'Club Dancer content')).toBe(true)
     expect(gzipSync(Buffer.from(JSON.stringify(logoed))).byteLength).toBeLessThanOrEqual(64 * 1024)
   }, 30000)
 

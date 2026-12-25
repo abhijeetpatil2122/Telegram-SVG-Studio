@@ -101,7 +101,7 @@ describe('duck tag card doc (v7.1.2 blank preview)', () => {
     // card meta opens the editor; stage tap never falls through.
     expect(preview).toContain('e.stopPropagation(); player.playOnce()')
     expect(preview).toContain('Play ${label} preview once')
-    expect(card).toContain('preset-card-stage" onClick={e => e.stopPropagation()}')
+    expect(card).toContain("preset-card-stage${concealed ? ' is-blurred' : ''}`} onClick={e => e.stopPropagation()}")
     expect(card).toContain('aria-label={`Open ${preset.name} editor`}')
     // Favourite inside the stage corner, not straddling the card edge.
     expect(css).toMatch(/\.fav-btn \{ top: 20px; right: 20px;/)

@@ -65,6 +65,10 @@ export type PresetDef = {
   fixedFit?: boolean
   /** Both-slot template: user size/offset/tilt placement applies (per mode). */
   placement?: boolean
+  /** 18+ card blur: preview starts blurred with an 18+ badge; first
+      tap lifts the blur and plays once, second tap opens the editor.
+      Set on every adult preset so future 18+ additions inherit it. */
+  blurred?: boolean
   /** Show our row-count picker (duck tag / flex button). */
   lineSelector?: boolean
   /** Slot content is tilted by this many degrees (notebook page). */
@@ -224,9 +228,11 @@ const flag: PresetDef = {
 }
 
 const afterDark: PresetDef = {
-  id: 'after-dark', category: 'adult', slotType: 'logo', name: 'After Dark', sub: 'Your logo on the animation',
+  // Display name Club Dancer; id stays 'after-dark' so favourites
+  // and inventory entries saved under it keep working.
+  id: 'after-dark', category: 'adult', slotType: 'logo', name: 'Club Dancer', sub: 'Your logo on the club animation',
   defaultText: '', defaultColour: '#000000', defaultAccent: '#000000', multiline: false,
-  fixedFit: true, placement: true, hideAccent: true,
+  fixedFit: true, placement: true, hideAccent: true, blurred: true,
   // Replace Logo comp space: original logo bounds centre/size.
   slot: { cx: 251.2, cy: 256.4, w: 486, h: 440 },
 }

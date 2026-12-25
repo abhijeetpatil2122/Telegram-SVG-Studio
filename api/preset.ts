@@ -83,6 +83,8 @@ export type PresetDef = {
   fixedFit?: boolean
   /** Both-slot template: user size/offset/tilt placement applies (per mode). */
   placement?: boolean
+  /** 18+ card blur (client card behaviour; mirrored metadata). */
+  blurred?: boolean
   /** Show our row-count picker (duck tag / flex button). */
   lineSelector?: boolean
   /** Slot content is tilted by this many degrees (notebook page). */
@@ -1016,7 +1018,7 @@ const flag: PresetDef = {
   },
 }
 
-/* ---------- After Dark (user-provided TGS, 18+ category) ----------
+/* ---------- Club Dancer (user-provided TGS, 18+ category) ----------
    Structure: 512x512, 60fps, 120f loop, 19 layers + 1 precomp.
    Layer ind 10 "Replace Logo" (parent ind 11, whose animated ks
    carries the motion) is the designated logo slot: precomp comp_0
@@ -1029,21 +1031,21 @@ const flag: PresetDef = {
    exports the exact supplied original. No animated layer-opacity
    + group-opacity combo (flag flicker pattern) present. */
 const afterDark: PresetDef = {
-  id: 'after-dark', category: 'adult', slotType: 'logo', name: 'After Dark', sub: 'Your logo on the animation',
+  id: 'after-dark', category: 'adult', slotType: 'logo', name: 'Club Dancer', sub: 'Your logo on the club animation',
   defaultText: '', defaultColour: '#000000', defaultAccent: '#000000', multiline: false,
-  fixedFit: true, placement: true, hideAccent: true,
+  fixedFit: true, placement: true, hideAccent: true, blurred: true,
   slot: { cx: 251.2, cy: 256.4, w: 486, h: 440 },
   build(slot) {
     const doc = cloneDoc(afterDarkTemplate)
     if (!slot.length) return doc
     const layers = doc.layers as LottieDoc[]
     const logoLayer = layers.find(l => l.ind === 10)
-    if (!logoLayer) throw new Error('After Dark logo layer not found')
+    if (!logoLayer) throw new Error('Club Dancer logo layer not found')
     logoLayer.hd = true
     const content = cloneDoc(logoLayer)
     content.ind = 20
     content.ty = 4
-    content.nm = 'After Dark content'
+    content.nm = 'Club Dancer content'
     delete content.refId
     delete content.w
     delete content.h

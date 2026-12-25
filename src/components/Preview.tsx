@@ -143,13 +143,20 @@ function useAutoplay(player: ReturnType<typeof usePlayer>, enabled: boolean, vis
   }, [enabled, visible, ready, active])
 }
 
-export function PresetPreview({ document: doc, label, presetId, mode = 'card', paused = false, autoplay = false }: {
+export function PresetPreview({ document: doc, label, presetId, mode = 'card', paused = false, autoplay = false, concealed = false, onReveal, onTapOpen }: {
   document: Record<string, unknown>
   label: string
   presetId?: string
   mode?: 'card' | 'editor'
   paused?: boolean
   autoplay?: boolean
+  /** 18+ blur still on: first tap reveals (onReveal) + plays once;
+      hover never reveals. */
+  concealed?: boolean
+  onReveal?: () => void
+  /** Revealed 18+ card: preview tap opens the editor instead of
+      replaying (second-tap rule). */
+  onTapOpen?: () => void
 }) {
   const mount = useRef<HTMLDivElement>(null)
   const player = usePlayer(presetId)
@@ -265,18 +272,27 @@ export function PresetPreview({ document: doc, label, presetId, mode = 'card', p
   // Card mode: tapping the preview plays it once (and never opens
   // the editor — the card's name/meta area does that). Editor mode:
   // the preview loops on its own, no tap action.
+  // 18+ blurred cards: first tap lifts the blur AND plays once;
+  // once revealed, the next preview tap opens the editor.
+  const handleTap = (e: React.MouseEvent | React.KeyboardEvent) => {
+    if (concealed) { onReveal?.(); e.stopPropagation(); player.playOnce() }
+    else if (onTapOpen) { e.stopPropagation(); onTapOpen() }
+    else { e.stopPropagation(); player.playOnce() }
+  }
   const tapProps = mode === 'card' ? {
     role: 'button' as const,
     tabIndex: 0,
-    'aria-label': `Play ${label} preview once`,
-    title: 'Tap to play',
-    onClick: (e: React.MouseEvent) => { e.stopPropagation(); player.playOnce() },
+    'aria-label': concealed
+      ? `Reveal 18+ preview of ${label} and play it once`
+      : onTapOpen ? `Open ${label} editor` : `Play ${label} preview once`,
+    title: concealed ? 'Tap to reveal' : onTapOpen ? 'Tap to open' : 'Tap to play',
+    onClick: handleTap,
     onKeyDown: (e: React.KeyboardEvent) => {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); player.playOnce() }
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleTap(e) }
     },
   } : {}
   return (
-    <div className="preset-preview-wrap" onMouseEnter={mode === 'card' ? player.playOnce : undefined} {...tapProps}>
+    <div className="preset-preview-wrap" onMouseEnter={mode === 'card' && !concealed && !onTapOpen ? player.playOnce : undefined} {...tapProps}>
       <div ref={mount} className="preset-preview" role="img" aria-label={`${label} preview`} />
       {!ready && <span className="preset-skeleton preview-skeleton-overlay" aria-hidden="true" />}
     </div>
