@@ -165,7 +165,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
         item.addEventListener('DOMLoaded', () => resolve())
         window.setTimeout(resolve, 1200)
       })
-      item.goToAndStop(Math.round(item.totalFrames * 0.45), true)
+      item.goToAndStop(Math.round(item.totalFrames * 0.88), true)
       const canvas = host.querySelector('canvas')
       const blob = canvas
         ? await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, type, 0.92))

@@ -28,7 +28,10 @@ export function loadLottie() {
 }
 
 let previewSeq = 0
-const STATIC_FRAME = 0.45
+/* Settled frame: 0.45 landed mid coin-flip on the verified badge
+   (scale-x pinched to a sliver) and before the duck-tag reveal.
+   0.88 is past every preset's entrance, content fully shown. */
+const STATIC_FRAME = 0.88
 
 function PlayChip({ label, onPlay }: { label: string; onPlay: () => void }) {
   return (
@@ -198,6 +201,7 @@ export function PresetPreview({ document: doc, label, mode = 'card', paused = fa
   return (
     <div className="preset-preview-wrap" onMouseEnter={mode === 'card' ? player.playOnce : undefined}>
       <div ref={mount} className="preset-preview" role="img" aria-label={`${label} preview`} />
+      {mode === 'card' && !ready && <span className="preset-skeleton" aria-hidden="true" />}
       {mode === 'card' && !player.playing && !autoplay && <PlayChip label={label} onPlay={player.playOnce} />}
     </div>
   )

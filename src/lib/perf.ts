@@ -24,9 +24,9 @@ export type PerfProfile = {
 }
 
 export function profileForTier(tier: DeviceTier): PerfProfile {
-  if (tier === 'low') return { tier, maxPlaying: 1, autoplayMax: 2, maxFetches: 2, maxBuilds: 1, cardDpr: 1 }
-  if (tier === 'high') return { tier, maxPlaying: 1, autoplayMax: 6, maxFetches: 4, maxBuilds: 2, cardDpr: 1.5 }
-  return { tier, maxPlaying: 1, autoplayMax: 4, maxFetches: 3, maxBuilds: 1, cardDpr: 1.25 }
+  if (tier === 'low') return { tier, maxPlaying: 1, autoplayMax: 2, maxFetches: 3, maxBuilds: 1, cardDpr: 1 }
+  if (tier === 'high') return { tier, maxPlaying: 1, autoplayMax: 6, maxFetches: 6, maxBuilds: 3, cardDpr: 1.5 }
+  return { tier, maxPlaying: 1, autoplayMax: 4, maxFetches: 4, maxBuilds: 2, cardDpr: 1.25 }
 }
 
 export type DeviceSignals = {
