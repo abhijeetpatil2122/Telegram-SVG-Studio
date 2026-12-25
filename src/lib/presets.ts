@@ -204,8 +204,8 @@ const faceCard: PresetDef = {
   defaultText: '', defaultColour: '#000000', defaultAccent: '#ffffff', multiline: false,
   fixedFit: true, hideAccent: true, motionOption: true,
   // White circle card centre ~(257,249), diameter ~483; logo fitted
-  // inside and clipped by the original circle track matte.
-  slot: { cx: 257, cy: 249, w: 400, h: 400 },
+  // to the full diameter and clipped by the original circle matte.
+  slot: { cx: 257, cy: 249, w: 483, h: 483 },
 }
 
 export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, verifiedBadge, giftNotebook, flexButton, faceCard, jelly, neon, ribbon, cubeText, button, tag, stamp, balloon, bubble]

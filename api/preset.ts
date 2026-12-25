@@ -884,14 +884,17 @@ const pepeBanner: PresetDef = {
    so it is clipped to the round card exactly like the face was.
    Preview/card show the artwork AS-IS (Durov face) so users see
    what it is; export untouched + motion off is the exact original.
-   Optional 'Gentle motion': every layer gets the same float/pulse
-   keyframes (position-y +-7, scale x1.00->1.02) over 120 frames,
-   loop-seamless, so matte/face/card move as one. */
+   Logo is fitted to the full 483px matte diameter (was 400, which
+   left it floating small inside the card); the matte clips the
+   corners like a profile photo, size slider can shrink it. Optional
+   'Gentle motion': a parent null at the circle centre carries a
+   float/pulse (position-y -7, scale x1.00->1.02) over 120 frames,
+   loop-seamless, so matte/logo/card move as one rigid unit. */
 const faceCard: PresetDef = {
   id: 'face-card', category: 'badges-gifts', slotType: 'logo', name: 'Face Card', sub: 'Your logo in the round face card',
   defaultText: '', defaultColour: '#000000', defaultAccent: '#ffffff', multiline: false,
   fixedFit: true, hideAccent: true, motionOption: true,
-  slot: { cx: 257, cy: 249, w: 400, h: 400 },
+  slot: { cx: 257, cy: 249, w: 483, h: 483 },
   build(slot, { gentleMotion }) {
     const doc = cloneDoc(faceCardTemplate)
     if (!slot.length && !gentleMotion) return doc
@@ -904,7 +907,11 @@ const faceCard: PresetDef = {
       const matteAt = layers.findIndex(l => l.ind === 1)
       const logo = {
         ddd: 0, ind: 5, ty: 4, nm: 'Logo content', tt: 1, sr: 1,
-        ks: { p: { a: 0, k: [0, 0, 0] }, s: { a: 0, k: [100, 100, 100] } },
+        // Complete ks anchored at the circle centre: slot shapes are
+        // authored in canvas coords, so a=p=centre is identity here,
+        // and Telegram/rlottie never has to default a missing
+        // anchor/rotation/opacity (the old ks had only p/s at 0,0).
+        ks: ks({ a: [257, 249], p: [257, 249] }),
         ao: 0, shapes: slot.map(g => grp(g.paths, { ...g })),
         ip: 0, op: 1, st: 0, bm: 0,
       }
@@ -912,22 +919,32 @@ const faceCard: PresetDef = {
     }
     if (gentleMotion) {
       doc.op = PRESET_BASE_FRAMES
+      // One parent null anchored at the circle centre carries the
+      // float/pulse, so matte, logo/face and card move as a single
+      // rigid unit. (Per-layer keyframes scaled each layer about its
+      // own anchor — the logo's was canvas origin, so it drifted
+      // against the matte while pulsing.)
       const ease = { o: { x: [0.45], y: [0] }, i: { x: [0.55], y: [1] } }
-      for (const l of layers) {
-        l.op = PRESET_BASE_FRAMES
-        const p = (l.ks.p?.k ?? [0, 0, 0]) as number[]
-        const sc = (l.ks.s?.k ?? [100, 100, 100]) as number[]
-        l.ks.p = { a: 1, k: [
-          { t: 0, s: [p[0], p[1], 0], ...ease },
-          { t: 60, s: [p[0], p[1] - 7, 0], ...ease },
-          { t: PRESET_BASE_FRAMES, s: [p[0], p[1], 0] },
-        ] }
-        l.ks.s = { a: 1, k: [
-          { t: 0, s: [sc[0], sc[1], 100], ...ease },
-          { t: 60, s: [sc[0] * 1.02, sc[1] * 1.02, 100], ...ease },
-          { t: PRESET_BASE_FRAMES, s: [sc[0], sc[1], 100] },
-        ] }
+      const parent = {
+        ddd: 0, ind: 6, ty: 3, nm: 'Gentle motion', sr: 1,
+        ks: {
+          o: stat(100), r: stat(0),
+          p: { a: 1, k: [
+            { t: 0, s: [257, 249, 0], ...ease },
+            { t: 60, s: [257, 242, 0], ...ease },
+            { t: PRESET_BASE_FRAMES, s: [257, 249, 0] },
+          ] },
+          a: stat([257, 249, 0]),
+          s: { a: 1, k: [
+            { t: 0, s: [100, 100, 100], ...ease },
+            { t: 60, s: [102, 102, 100], ...ease },
+            { t: PRESET_BASE_FRAMES, s: [100, 100, 100] },
+          ] },
+        },
+        ao: 0, ip: 0, op: PRESET_BASE_FRAMES, st: 0, bm: 0,
       }
+      for (const l of layers) { l.parent = 6; l.op = PRESET_BASE_FRAMES }
+      layers.unshift(parent)
     }
     return doc
   },
@@ -1079,16 +1096,18 @@ function boundsOf(shapes: ShapePath[]) {
 
 /** Fit raw shapes (any coordinate space) into the slot with user transform. */
 export function fitShapesToSlot(
-  groups: Array<{ shapes: ShapePath[]; fill?: string; fillOpacity?: number }>,
+  groups: Array<{ shapes: ShapePath[]; fill?: string; fillOpacity?: number; fillNone?: boolean;
+    fillRule?: 1 | 2; stroke?: string; strokeWidth?: number; strokeOpacity?: number }>,
   slot: SlotArea,
   style: SlotStyle,
   paintSlot: boolean,
+  cover = false,
 ): SlotGroup[] {
   const all = groups.flatMap(g => g.shapes)
   if (!all.length) return []
   const b = boundsOf(all)
   const bw = Math.max(1, b.maxX - b.minX), bh = Math.max(1, b.maxY - b.minY)
-  const scale = Math.min(slot.w / bw, slot.h / bh) * (style.size / 100)
+  const scale = (cover ? Math.max(slot.w / bw, slot.h / bh) : Math.min(slot.w / bw, slot.h / bh)) * (style.size / 100)
   const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2
   const rad = style.rotation * Math.PI / 180
   const cos = Math.cos(rad), sin = Math.sin(rad)
@@ -1104,7 +1123,7 @@ export function fitShapesToSlot(
     const paths = group.shapes.map(s => ({
       v: s.v.map(map), i: s.i.map(mapTangent), o: s.o.map(mapTangent), c: s.c,
     }))
-    const base: SlotGroup = { paths, fillRule: 2 }
+    const base: SlotGroup = { paths, fillRule: group.fillRule ?? 2 }
     if (paintSlot) {
       if (style.gradient) {
         base.gradient = {
@@ -1114,8 +1133,13 @@ export function fitShapesToSlot(
       } else base.fill = style.colour
       if (style.outline) { base.stroke = style.outlineColour; base.strokeWidth = style.outlineWidth }
     } else {
-      base.fill = group.fill || style.colour
+      if (!group.fillNone) base.fill = group.fill || style.colour
       base.fillOpacity = group.fillOpacity
+      if (group.stroke && group.strokeWidth) {
+        base.stroke = group.stroke
+        base.strokeWidth = Math.max(0.5, group.strokeWidth * scale)
+        base.strokeOpacity = group.strokeOpacity
+      }
       if (style.outline) { base.stroke = style.outlineColour; base.strokeWidth = style.outlineWidth }
     }
     return base
@@ -1224,30 +1248,200 @@ function parseSvgPathData(d: string): ShapePath[] {
   return commandsToShapes(commands)
 }
 
-export function svgToSlotGroups(svg: string, slot: SlotArea, style: SlotStyle): SlotGroup[] {
-  const groups: Array<{ shapes: ShapePath[]; fill?: string; fillOpacity?: number }> = []
-  const pathRe = /<path\b([^>]*)>/gi
-  let match: RegExpExecArray | null
-  while ((match = pathRe.exec(svg))) {
-    const attrs = match[1]
-    const d = attrs.match(/\bd=["']([^"']+)["']/)?.[1]
-    if (!d) continue
-    const fill = attrs.match(/\bfill=["']([^"']+)["']/)?.[1]
-    const opacity = Number(attrs.match(/\bfill-opacity=["']([\d.]+)["']/)?.[1] ?? 1)
-    const shapes = parseSvgPathData(d)
-    if (shapes.length) {
-      groups.push({
-        shapes,
-        fill: fill && fill !== 'none' && /^#/.test(fill) ? fill : undefined,
-        fillOpacity: Number.isFinite(opacity) ? opacity : 1,
-      })
+type SvgMatrix = [number, number, number, number, number, number]
+const SVG_IDENTITY: SvgMatrix = [1, 0, 0, 1, 0, 0]
+function svgMultiply(m: SvgMatrix, n: SvgMatrix): SvgMatrix {
+  return [
+    m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],
+    m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
+    m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5],
+  ]
+}
+function svgParseTransform(text: string): SvgMatrix {
+  let out = SVG_IDENTITY
+  const re = /(translate|scale|rotate|matrix|skewX|skewY)\s*\(([^)]*)\)/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text))) {
+    const v = m[2].trim().split(/[\s,]+/).map(Number)
+    let t: SvgMatrix = SVG_IDENTITY
+    if (m[1] === 'translate') t = [1, 0, 0, 1, v[0] || 0, v[1] || 0]
+    else if (m[1] === 'scale') t = [v[0] || 1, 0, 0, v[1] ?? v[0] ?? 1, 0, 0]
+    else if (m[1] === 'rotate') {
+      const r = (v[0] || 0) * Math.PI / 180, c = Math.cos(r), sn = Math.sin(r)
+      t = [c, sn, -sn, c, 0, 0]
+      if (v.length >= 3) t = svgMultiply(svgMultiply([1, 0, 0, 1, v[1], v[2]], t), [1, 0, 0, 1, -v[1], -v[2]])
+    } else if (m[1] === 'matrix' && v.length >= 6) t = [v[0], v[1], v[2], v[3], v[4], v[5]]
+    else if (m[1] === 'skewX') t = [1, 0, Math.tan((v[0] || 0) * Math.PI / 180), 1, 0, 0]
+    else if (m[1] === 'skewY') t = [1, Math.tan((v[0] || 0) * Math.PI / 180), 0, 1, 0, 0]
+    out = svgMultiply(out, t)
+  }
+  return out
+}
+const SVG_NAMED: Record<string, string> = {
+  black: '#000000', white: '#ffffff', red: '#ff0000', green: '#008000', blue: '#0000ff',
+  yellow: '#ffff00', orange: '#ffa500', purple: '#800080', pink: '#ffc0cb', gray: '#808080',
+  grey: '#808080', cyan: '#00ffff', magenta: '#ff00ff', lime: '#00ff00', navy: '#000080',
+  teal: '#008080', maroon: '#800000', olive: '#808000', silver: '#c0c0c0', gold: '#ffd700',
+  brown: '#a52a2a', coral: '#ff7f50', salmon: '#fa8072', khaki: '#f0e68c', indigo: '#4b0082',
+  violet: '#ee82ee', turquoise: '#40e0d0', crimson: '#dc143c', tomato: '#ff6347',
+  royalblue: '#4169e1', skyblue: '#87ceeb', forestgreen: '#228b22', darkblue: '#00008b',
+  darkgreen: '#006400', lightblue: '#add8e6', lightgreen: '#90ee90', hotpink: '#ff69b4',
+  deeppink: '#ff1493', mediumblue: '#0000cd', springgreen: '#00ff7f', dodgerblue: '#1e90ff',
+}
+function svgColour(value: string | undefined, fallback: string): string | undefined {
+  if (!value) return undefined
+  const v = value.trim().toLowerCase()
+  if (v === 'none' || v === 'transparent') return undefined
+  if (v === 'currentcolor') return fallback
+  if (/^#[0-9a-f]{3}$/.test(v) || /^#[0-9a-f]{6}$/.test(v)) return v
+  if (/^#[0-9a-f]{8}$/.test(v)) return v.slice(0, 7)
+  const rgb = v.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/)
+  if (rgb) return '#' + rgb.slice(1).map(n => Math.max(0, Math.min(255, Math.round(Number(n)))).toString(16).padStart(2, '0')).join('')
+  return SVG_NAMED[v]
+}
+function svgAttrs(text: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  const re = /([a-zA-Z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text))) out[m[1].toLowerCase()] = m[2] ?? m[3] ?? ''
+  return out
+}
+function svgStyleProps(attrs: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const part of (attrs.style || '').split(';')) {
+    const i = part.indexOf(':')
+    if (i > 0) out[part.slice(0, i).trim().toLowerCase()] = part.slice(i + 1).trim()
+  }
+  return out
+}
+function svgEllipseShape(cx: number, cy: number, rx: number, ry: number): ShapePath {
+  const k = 0.5523
+  const v: Pt[] = [[cx + rx, cy], [cx, cy + ry], [cx - rx, cy], [cx, cy - ry]]
+  const i: Pt[] = [[0, -k * ry], [k * rx, 0], [0, k * ry], [-k * rx, 0]]
+  const o: Pt[] = [[0, k * ry], [-k * rx, 0], [0, -k * ry], [k * rx, 0]]
+  return { v, i, o, c: true }
+}
+function svgBasicShape(name: string, a: Record<string, string>): ShapePath[] {
+  const n = (key: string, dflt = 0) => { const v = Number(a[key]); return Number.isFinite(v) ? v : dflt }
+  if (name === 'circle') return [svgEllipseShape(n('cx'), n('cy'), n('r'), n('r'))]
+  if (name === 'ellipse') return [svgEllipseShape(n('cx'), n('cy'), n('rx'), n('ry'))]
+  if (name === 'rect') {
+    const x = n('x'), y = n('y'), w = n('width'), h = n('height')
+    if (w <= 0 || h <= 0) return []
+    const rx = Math.min(n('rx', n('ry')), w / 2), ry = Math.min(n('ry', n('rx')), h / 2)
+    if (!rx || !ry) return [poly([[x, y], [x + w, y], [x + w, y + h], [x, y + h]])]
+    return [roundedRect(x + w / 2, y + h / 2, w, h, Math.min(rx, ry))]
+  }
+  if (name === 'polygon' || name === 'polyline') {
+    const nums = (a.points || '').trim().split(/[\s,]+/).map(Number).filter(Number.isFinite)
+    const pts: Pt[] = []
+    for (let i = 0; i + 1 < nums.length; i += 2) pts.push([nums[i], nums[i + 1]])
+    return pts.length > 1 ? [poly(pts, name === 'polygon')] : []
+  }
+  if (name === 'line') return [poly([[n('x1'), n('y1')], [n('x2'), n('y2')]], false)]
+  return []
+}
+
+/** Parse an uploaded SVG logo into slot groups. Handles what real
+    logo exports actually contain — <g>/element transforms, basic
+    shapes (circle/rect/polygon…), inherited + style= fills, named/
+    rgb()/currentColor colours, gradient first-stop colour, fill-rule
+    and opacity — instead of only bare <path fill="#…">, which left
+    transformed/shape-based logos offset, black or unreadable. */
+export function svgToSlotGroups(svg: string, slot: SlotArea, style: SlotStyle, cover = false): SlotGroup[] {
+  type Ctx = { m: SvgMatrix; fill?: string; fillNone?: boolean; fillOpacity: number; opacity: number;
+    fillRule: 1 | 2; stroke?: string; strokeWidth?: number; strokeOpacity: number; hidden: boolean }
+  const groups: Array<{ shapes: ShapePath[]; fill?: string; fillOpacity?: number; fillNone?: boolean;
+    fillRule?: 1 | 2; stroke?: string; strokeWidth?: number; strokeOpacity?: number }> = []
+  // Gradient fills -> first stop colour (flat approximation).
+  const gradientColour = new Map<string, string>()
+  for (const g of svg.matchAll(/<(?:linear|radial)Gradient\b[^>]*\bid=["']([^"']+)["'][^>]*>([\s\S]*?)<\/(?:linear|radial)Gradient>/gi)) {
+    const stop = g[2].match(/stop-color\s*[:=]\s*["']?\s*([^;"']+)/i)?.[1]
+    const colour = svgColour(stop, style.colour)
+    if (colour) gradientColour.set(g[1], colour)
+  }
+  // Simple .class { fill: … } rules from <style>.
+  const classFill = new Map<string, string>()
+  for (const block of svg.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)) {
+    for (const rule of block[1].matchAll(/\.([\w-]+)\s*\{([^}]*)\}/g)) {
+      const fill = rule[2].match(/fill\s*:\s*([^;]+)/)?.[1]
+      if (fill) classFill.set(rule[1], fill.trim())
     }
-    if (groups.length > 220) break
+  }
+  const root: Ctx = { m: SVG_IDENTITY, fillOpacity: 1, opacity: 1, fillRule: 1, strokeOpacity: 1, hidden: false }
+  const stack: Ctx[] = [root]
+  let skipDepth = 0
+  const tagRe = /<(\/?)([a-zA-Z][\w:.-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g
+  let match: RegExpExecArray | null
+  while ((match = tagRe.exec(svg))) {
+    const closing = match[1] === '/', name = match[2].toLowerCase(), selfClose = match[4] === '/'
+    if (skipDepth > 0) {
+      if (!closing && !selfClose) skipDepth++
+      else if (closing) skipDepth--
+      continue
+    }
+    if (closing) { if (stack.length > 1) stack.pop(); continue }
+    if (['defs', 'symbol', 'clippath', 'mask', 'pattern', 'marker', 'style', 'title', 'desc', 'metadata'].includes(name)) {
+      if (!selfClose) skipDepth = 1
+      continue
+    }
+    const attrs = svgAttrs(match[3])
+    const props = svgStyleProps(attrs)
+    const pick = (key: string) => props[key] ?? attrs[key]
+    const parent = stack[stack.length - 1]
+    const ctx: Ctx = { ...parent }
+    if (attrs.transform) ctx.m = svgMultiply(parent.m, svgParseTransform(attrs.transform))
+    const className = (attrs.class || '').split(/\s+/).find(c => classFill.has(c))
+    const fillRaw = pick('fill') ?? (className ? classFill.get(className) : undefined)
+    if (fillRaw !== undefined) {
+      const url = fillRaw.match(/url\(#([^)]+)\)/)?.[1]
+      ctx.fill = url ? gradientColour.get(url) : svgColour(fillRaw, style.colour)
+      ctx.fillNone = fillRaw.trim().toLowerCase() === 'none'
+    }
+    const strokeRaw = pick('stroke')
+    if (strokeRaw !== undefined) ctx.stroke = svgColour(strokeRaw, style.colour)
+    const sw = Number(pick('stroke-width'))
+    if (Number.isFinite(sw) && sw > 0) ctx.strokeWidth = sw
+    const fo = Number(pick('fill-opacity')); if (Number.isFinite(fo)) ctx.fillOpacity = Math.max(0, Math.min(1, fo))
+    const so = Number(pick('stroke-opacity')); if (Number.isFinite(so)) ctx.strokeOpacity = Math.max(0, Math.min(1, so))
+    const op = Number(pick('opacity')); if (Number.isFinite(op)) ctx.opacity = parent.opacity * Math.max(0, Math.min(1, op))
+    const rule = pick('fill-rule')
+    if (rule) ctx.fillRule = rule.trim().toLowerCase() === 'evenodd' ? 2 : 1
+    if (pick('display') === 'none' || pick('visibility') === 'hidden') ctx.hidden = true
+
+    if (!ctx.hidden && (name === 'path' || ['circle', 'ellipse', 'rect', 'polygon', 'polyline', 'line'].includes(name))) {
+      const raw = name === 'path' ? (attrs.d ? parseSvgPathData(attrs.d) : []) : svgBasicShape(name, attrs)
+      if (raw.length) {
+        const [a, b, c, d, e, f] = ctx.m
+        const shapes = raw.map(s => ({
+          v: s.v.map(([x, y]) => [a * x + c * y + e, b * x + d * y + f] as Pt),
+          i: s.i.map(([x, y]) => [a * x + c * y, b * x + d * y] as Pt),
+          o: s.o.map(([x, y]) => [a * x + c * y, b * x + d * y] as Pt),
+          c: s.c,
+        }))
+        const det = Math.sqrt(Math.abs(a * d - b * c)) || 1
+        groups.push({
+          shapes,
+          fill: ctx.fill,
+          fillNone: ctx.fillNone,
+          fillOpacity: ctx.fillOpacity * ctx.opacity,
+          fillRule: ctx.fillRule,
+          stroke: ctx.stroke,
+          strokeWidth: ctx.strokeWidth ? ctx.strokeWidth * det : undefined,
+          strokeOpacity: ctx.strokeOpacity * ctx.opacity,
+        })
+        if (groups.length > 220) break
+      }
+    }
+    if (!selfClose && !['path', 'circle', 'ellipse', 'rect', 'polygon', 'polyline', 'line', 'use', 'image'].includes(name)) {
+      stack.push(ctx)
+    }
   }
   if (!groups.length) throw new Error('No vector paths were found in that SVG/logo.')
   // Lottie groups render front-to-back; SVG paints back-to-front.
-  return fitShapesToSlot(groups.reverse(), slot, style, false)
+  return fitShapesToSlot(groups.reverse(), slot, style, false, cover)
 }
+
 
 /* ---------- /api/preset endpoint ----------
    POST { action: 'card'|'preview'|'export', presetId, text,

@@ -303,14 +303,23 @@ describe('v5.4 template presets + transparent stills', () => {
     expect(doc.layers.find((l: any) => l.ind === 2).hd).toBe(true)
     expect(doc.layers.find((l: any) => l.ind === 3).hd).toBe(true)
     expect(doc.op).toBe(1)
-    // Gentle motion: 120f seamless loop, all layers float together.
+    // Logo layer: complete ks anchored at the circle centre.
+    expect(logo.ks.a.k).toEqual([257, 249, 0])
+    expect(logo.ks.p.k).toEqual([257, 249, 0])
+    expect(logo.ks.o.k).toBe(100)
+    expect(logo.ks.r.k).toBe(0)
+    // Gentle motion: 120f seamless loop, one parent null at the
+    // circle centre carries float/pulse so matte/logo/card move as
+    // one rigid unit (per-layer anchors drifted against the matte).
     const moving = buildPreset(face, slot, { accent: face.defaultAccent, gentleMotion: true }) as any
     expect(moving.op).toBe(120)
+    const parent = moving.layers.find((l: any) => l.ty === 3)
+    expect(parent.ks.a.k).toEqual([257, 249, 0])
+    expect(parent.ks.p.k[0].s).toEqual(parent.ks.p.k[2].s) // loop seam
+    expect(parent.ks.s.k[0].s).toEqual(parent.ks.s.k[2].s)
     for (const l of moving.layers) {
       expect(l.op).toBe(120)
-      expect(l.ks.p.a).toBe(1)
-      expect(l.ks.p.k[0].s).toEqual(l.ks.p.k[2].s) // loop seam
-      expect(l.ks.s.k[0].s).toEqual(l.ks.s.k[2].s)
+      if (l !== parent) expect(l.parent).toBe(parent.ind)
     }
     expect(gzipSync(Buffer.from(JSON.stringify(moving))).byteLength).toBeLessThanOrEqual(64 * 1024)
     // Params path with logo svg + motion stays under cap; text is ignored (logo-only).
@@ -321,6 +330,37 @@ describe('v5.4 template presets + transparent stills', () => {
     }) as any
     expect(fromParams.layers.some((l: any) => l.nm === 'Logo content')).toBe(true)
     expect(gzipSync(Buffer.from(JSON.stringify(fromParams))).byteLength).toBeLessThanOrEqual(64 * 1024)
+  }, 30000)
+
+  it('face card logo: fitted to full matte diameter, real-world SVG parsed', async () => {
+    const bounds = (doc: any) => {
+      const logo = doc.layers.find((l: any) => l.nm === 'Logo content')
+      const pts = logo.shapes.flatMap((g: any) => g.it.filter((i: any) => i.ty === 'sh').flatMap((i: any) => i.ks.k.v))
+      return { logo, minX: Math.min(...pts.map((p: any) => p[0])), maxX: Math.max(...pts.map((p: any) => p[0])),
+        minY: Math.min(...pts.map((p: any) => p[1])), maxY: Math.max(...pts.map((p: any) => p[1])) }
+    }
+    const params = (logoSvg: string) => buildPresetFromParams({
+      presetId: 'face-card', content: 'logo', logoSvg,
+      accent: '#ffffff', style: { colour: '#000000', size: 100 },
+    })
+    // Square logo fills the 483px matte diameter, centred 257,249.
+    const square = bounds(await params('<svg viewBox="0 0 100 100"><path d="M5 5h90v90H5z" fill="#ff0000"/></svg>'))
+    expect(square.maxX - square.minX).toBeCloseTo(483, 0)
+    expect((square.minX + square.maxX) / 2).toBeCloseTo(257, 0)
+    expect((square.minY + square.maxY) / 2).toBeCloseTo(249, 0)
+    // Wide logo fills width, centred, not cover-cropped.
+    const wide = bounds(await params('<svg viewBox="0 0 200 50"><path d="M0 0h200v50H0z" fill="#00aa00"/></svg>'))
+    expect(wide.maxX - wide.minX).toBeCloseTo(483, 0)
+    expect(wide.maxY - wide.minY).toBeCloseTo(120.75, 0)
+    // Basic shapes + named colours (previously: unreadable error).
+    const shapes = bounds(await params('<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#0088ff"/><rect x="30" y="30" width="40" height="40" fill="yellow"/></svg>'))
+    expect(shapes.logo.shapes).toHaveLength(2)
+    // Group transforms + inherited/style fills apply, not ignored.
+    const moved = bounds(await params('<svg viewBox="0 0 100 100"><g transform="translate(80 10) scale(0.2)" fill="rgb(255,0,0)"><path d="M0 0h100v100H0z"/></g><path d="M0 80h20v20H0z" style="fill:#0000ff"/></svg>'))
+    expect(moved.maxX - moved.minX).toBeCloseTo(483, 0)
+    const fills = moved.logo.shapes.map((g: any) => g.it.find((i: any) => i.ty === 'fl')?.c.k)
+    expect(fills).toContainEqual([1, 0, 0, 1])
+    expect(fills).toContainEqual([0, 0, 1, 1])
   }, 30000)
 
   it('preset documents carry no background fill (transparent stills)', async () => {
