@@ -62,6 +62,8 @@ export type PresetDef = {
   textLabel?: string
   /** Template preset: fixed fit, swatch colours, size slider only. */
   fixedFit?: boolean
+  /** Both-slot template: user size/offset/tilt placement applies (per mode). */
+  placement?: boolean
   /** Show our row-count picker (duck tag / flex button). */
   lineSelector?: boolean
   /** Slot content is tilted by this many degrees (notebook page). */
@@ -144,7 +146,7 @@ const angryDuck: PresetDef = {
 const cubeText: PresetDef = {
   id: 'cube-text', category: 'text-lettering', slotType: 'both', name: 'Cube Words', sub: 'Your words or logo on a bouncing cube',
   defaultText: 'FORGE', defaultColour: '#ffffff', defaultAccent: '#3b87ff', multiline: true,
-  defaultFontId: 'roboto', maxCharsPerLine: 30, maxLines: 5, fixedFit: true,
+  defaultFontId: 'roboto', maxCharsPerLine: 30, maxLines: 5, fixedFit: true, placement: true,
   textSwatches: ['#ffffff', '#000000', '#ffd60a', '#ff4d4d', '#34c759', '#2aabee'],
   accentSwatches: ['#3b87ff', '#8e5cf7', '#ff5c9d', '#34c759', '#ff9f1c', '#16202b'],
   accentLabel: 'Cube colour',
@@ -168,7 +170,7 @@ const giftNotebook: PresetDef = {
 const flexButton: PresetDef = {
   id: 'flex-button', category: 'badges-gifts', slotType: 'both', name: 'Flex Button', sub: 'Your logo or words on a springy button',
   defaultText: 'PRESS ME', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
-  defaultFontId: 'inter', maxCharsPerLine: 15, maxLines: 3, fixedFit: true, lineSelector: true,
+  defaultFontId: 'inter', maxCharsPerLine: 15, maxLines: 3, fixedFit: true, placement: true, lineSelector: true,
   hideAccent: true,
   textSwatches: ['#ffffff', '#000000', '#ff4d4d', '#2aabee', '#8d52c1', '#34c759'],
   slot: { cx: 0, cy: 0, w: 165, h: 140 }
@@ -178,7 +180,7 @@ const flexButton: PresetDef = {
 const verifiedBadge: PresetDef = {
   id: 'verified-badge', category: 'badges-gifts', slotType: 'both', name: 'Verified Badge', sub: 'Your logo or initials inside the seal',
   defaultText: '', defaultColour: '#ffffff', defaultAccent: '#2499ff', multiline: true,
-  defaultFontId: 'inter', maxCharsPerLine: 12, maxLines: 2, fixedFit: true, textLabel: 'Initials / short name',
+  defaultFontId: 'inter', maxCharsPerLine: 12, maxLines: 2, fixedFit: true, placement: true, textLabel: 'Initials / short name',
   textSwatches: ['#ffffff', '#000000', '#ffd60a', '#ff4d4d', '#34c759', '#2aabee'],
   accentSwatches: ['#2499ff', '#8e5cf7', '#34c759', '#f5a623', '#ff5c9d', '#16202b'],
   accentLabel: 'Badge colour',
@@ -189,7 +191,7 @@ const verifiedBadge: PresetDef = {
 const pepeBanner: PresetDef = {
   id: 'pepe-banner', category: 'characters', slotType: 'both', name: 'Pepe Banner', sub: 'Pepe holding a banner with your name or logo',
   defaultText: '', defaultColour: '#000000', defaultAccent: '#eae2a7', multiline: true,
-  defaultFontId: 'luckiest-guy', maxCharsPerLine: 16, maxLines: 3, fixedFit: true, lineSelector: true,
+  defaultFontId: 'luckiest-guy', maxCharsPerLine: 16, maxLines: 3, fixedFit: true, placement: true, lineSelector: true,
   textLabel: 'Name on the banner',
   textSwatches: ['#000000', '#ffffff', '#ff4d4d', '#2aabee', '#8d52c1', '#1e7a46'],
   accentSwatches: ['#eae2a7', '#ffffff', '#ffd60a', '#ffb3c7', '#a7e8bd', '#a8d8ff'],
@@ -211,12 +213,13 @@ const faceCard: PresetDef = {
 const flag: PresetDef = {
   id: 'flag', category: 'badges-gifts', slotType: 'both', name: 'Flag', sub: 'Your logo or name waving on a flag',
   defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
-  defaultFontId: 'inter', maxCharsPerLine: 16, maxLines: 2, fixedFit: true, hideAccent: true,
+  defaultFontId: 'inter', maxCharsPerLine: 16, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
   textLabel: 'Name on the flag',
   textSwatches: ['#ffffff', '#000000', '#ffd60a', '#ff4d4d', '#34c759', '#2aabee'],
-  // TG logo centre in comp-local space; layer wave scale ~65% lands
-  // it at ~(240,248) world, ~258x215.
-  slot: { cx: 238, cy: 242, w: 390, h: 320 },
+  // TG logo measured vertex-bounds centre in comp-local space
+  // (bounds x43..437 y80..403); layer wave scale ~65% lands it at
+  // ~(241,248) world, ~255x210.
+  slot: { cx: 240, cy: 242, w: 393, h: 324 },
 }
 
 export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, verifiedBadge, giftNotebook, flexButton, faceCard, flag, jelly, neon, ribbon, cubeText, button, tag, stamp, balloon, bubble]

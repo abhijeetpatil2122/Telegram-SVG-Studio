@@ -37,10 +37,20 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   const [outline, setOutline] = useState(false)
   const [outlineWidth, setOutlineWidth] = useState(6)
   const [outlineColour, setOutlineColour] = useState('#16202b')
-  const [size, setSize] = useState(100)
-  const [dx, setDx] = useState(0)
-  const [dy, setDy] = useState(0)
-  const [rotation, setRotation] = useState(0)
+  // Placement is per content mode: a logo's size/offset/tilt never
+  // carries into the text placement (and vice versa) when switching.
+  type Placement = { size: number; dx: number; dy: number; rotation: number }
+  const defaultPlacement: Placement = { size: 100, dx: 0, dy: 0, rotation: 0 }
+  const [placements, setPlacements] = useState<Record<'text' | 'logo', Placement>>({
+    text: { ...defaultPlacement }, logo: { ...defaultPlacement },
+  })
+  const { size, dx, dy, rotation } = placements[content]
+  const setPlacement = (patch: Partial<Placement>) =>
+    setPlacements(prev => ({ ...prev, [content]: { ...prev[content], ...patch } }))
+  const setSize = (v: number) => setPlacement({ size: v })
+  const setDx = (v: number) => setPlacement({ dx: v })
+  const setDy = (v: number) => setPlacement({ dy: v })
+  const setRotation = (v: number) => setPlacement({ rotation: v })
   const [mode, setMode] = useState<AnimMode>('normal')
   const [gentleMotion, setGentleMotion] = useState(false)
   const [previewState, setPreviewState] = useState<'loading' | 'updating' | 'ready'>('loading')
@@ -222,6 +232,9 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   }
 
   const fixed = Boolean(preset.fixedFit)
+  // Offset range scales with the slot so small slots (flex button)
+  // can't be pushed clean off their artwork.
+  const offsetRange = Math.round(Math.min(90, Math.max(30, preset.slot.w * 0.35)))
   const rowCount = preset.lineSelector ? lines : (preset.maxLines ?? 4)
   const maxPerLine = preset.maxCharsPerLine ?? 30
   const cleanText = (value: string, lineCount: number) => {
@@ -272,7 +285,15 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
           )}
         </div>
         {preset.slotType === 'both' && (
-          <Segmented columns={2} value={content} onChange={setContent}
+          <Segmented columns={2} value={content}
+            onChange={next => {
+              setContent(next)
+              // Sections that don't exist in the new mode close cleanly
+              // instead of leaving an open gap behind.
+              if (next === 'logo' && (openSection === 'typeface' || (openSection === 'colours' && preset.hideAccent))) {
+                setOpenSection(null)
+              }
+            }}
             options={[{ value: 'text', label: 'Words' }, { value: 'logo', label: 'Logo / image' }]} />
         )}
         {content === 'text' && preset.slotType !== 'logo' ? (
@@ -349,8 +370,8 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
       </div>
 
       <div className="card accordion-group">
-      {preset.slotType !== 'logo' && (
-      <Accordion title="Typeface" summary={[fontName]}
+      {preset.slotType !== 'logo' && content === 'text' && (
+      <Accordion key={`typeface-${content}`} title="Typeface" summary={[fontName]}
         open={openSection === 'typeface'} onToggle={() => toggleSection('typeface')}>
         <div className="font-grid">
           {SLOT_FONTS.map(f => (
@@ -367,8 +388,8 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
       </Accordion>
       )}
 
-      {!(preset.slotType === 'logo' && preset.hideAccent) && (
-      <Accordion title="Colours" summarySwatches={[colour, ...(preset.hideAccent ? [] : [accent])]}
+      {!(preset.hideAccent && content === 'logo') && (
+      <Accordion key={`colours-${content}`} title="Colours" summarySwatches={[colour, ...(preset.hideAccent ? [] : [accent])]}
         open={openSection === 'colours'} onToggle={() => toggleSection('colours')}>
         {fixed ? (<>
           {content === 'text' && preset.slotType !== 'logo'
@@ -387,12 +408,14 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
         <div className="custom-colour">
           {content === 'text' && colourRow('Word colour', colour, 'colour')}
           {colourRow('Artwork colour', accent, 'accent')}
-          {gradient && colourRow('Gradient to', gradientTo, 'gradientTo')}
+          {content === 'text' && gradient && colourRow('Gradient to', gradientTo, 'gradientTo')}
           {outline && colourRow('Outline colour', outlineColour, 'outlineColour')}
         </div>
+        {content === 'text' && (
         <div className="switch-row"><span>Gradient words</span>
           <Switch checked={gradient} label="Gradient words" onChange={setGradient} />
         </div>
+        )}
         <div className="switch-row"><span>Outline</span>
           <Switch checked={outline} label="Outline" onChange={setOutline} />
         </div>
@@ -413,15 +436,25 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
       </Accordion>
       )}
 
-      <Accordion title="Fit & placement" summary={[`${size}%`]}
+      <Accordion title="Fit & placement"
+        summary={[`${size}%`, ...((dx || dy || rotation) ? [`${dx},${dy} · ${rotation}°`] : [])]}
         open={openSection === 'fit'} onToggle={() => toggleSection('fit')}>
         <SliderRow icon={<Type size={17} />} tint="blue" label="Size" value={size} display={`${size}%`} min={50} max={160} onChange={setSize} />
-        {!fixed && (<>
-        <SliderRow icon={<MoveHorizontal size={17} />} tint="violet" label="Move left / right" value={dx} display={`${dx}px`} min={-90} max={90} onChange={setDx} />
-        <SliderRow icon={<MoveVertical size={17} />} tint="pink" label="Move up / down" value={dy} display={`${dy}px`} min={-90} max={90} onChange={setDy} />
+        {(!fixed || preset.placement) ? (<>
+        <SliderRow icon={<MoveHorizontal size={17} />} tint="violet" label="Move left / right" value={dx} display={`${dx}px`} min={-offsetRange} max={offsetRange} onChange={setDx} />
+        <SliderRow icon={<MoveVertical size={17} />} tint="pink" label="Move up / down" value={dy} display={`${dy}px`} min={-offsetRange} max={offsetRange} onChange={setDy} />
         <SliderRow icon={<RotateCw size={17} />} tint="amber" label="Tilt" value={rotation} display={`${rotation}°`} min={-45} max={45} onChange={setRotation} />
-        </>)}
-        {fixed && <p className="hint">Placement is locked to the artwork so words never drift off it — size is yours to play with.</p>}
+        <div className="placement-reset">
+          <button type="button" className="chip"
+            disabled={size === 100 && !dx && !dy && !rotation}
+            onClick={() => setPlacement({ ...defaultPlacement })}>
+            Reset placement
+          </button>
+          <p className="hint">Centred by default — nudge {content === 'logo' ? 'the logo' : 'the words'} from centre, tilt to match its angle. Saved separately for words and logo.</p>
+        </div>
+        </>) : (
+        <p className="hint">Placement is locked to the artwork so words never drift off it — size is yours to play with.</p>
+        )}
       </Accordion>
 
       <Accordion title="Output" summary={[target === 'sticker' ? 'Sticker 512' : 'Emoji 100']}

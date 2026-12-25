@@ -469,6 +469,81 @@ describe('v5.4 template presets + transparent stills', () => {
     }
   }, 30000)
 
+  it('flag placement: centred slot, offset/tilt apply to logo and text', async () => {
+    const flag = PRESETS.find(p => p.id === 'flag')!
+    // Slot centre = TG logo measured vertex-bounds centre in comp
+    // space (x43..437, y80..403), so a centred logo/text lands
+    // exactly where the TG logo sat.
+    expect(flag.slot).toEqual({ cx: 240, cy: 242, w: 393, h: 324 })
+    expect(flag.placement).toBe(true)
+    // Both-slot templates share placement; text-only fixed stay locked.
+    expect(PRESETS.filter(p => p.placement).map(p => p.id))
+      .toEqual(['pepe-banner', 'verified-badge', 'flex-button', 'flag', 'cube-text'])
+    const bounds = (doc: any) => {
+      const content = doc.layers.find((l: any) => l.nm === 'Flag content')
+      const pts = content.shapes.flatMap((g: any) =>
+        g.it.filter((i: any) => i.ty === 'sh').flatMap((i: any) => i.ks.k.v))
+      const xs = pts.map((p: any) => p[0]), ys = pts.map((p: any) => p[1])
+      return {
+        cx: (Math.min(...xs) + Math.max(...xs)) / 2,
+        cy: (Math.min(...ys) + Math.max(...ys)) / 2,
+        w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys),
+      }
+    }
+    const logoSvg = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#ff0000"/></svg>'
+    const centred = bounds(await buildPresetFromParams({
+      presetId: 'flag', content: 'logo', logoSvg,
+      accent: flag.defaultAccent, style: { colour: '#ffffff', size: 100 },
+    }))
+    expect(centred.cx).toBeCloseTo(240, 0)
+    expect(centred.cy).toBeCloseTo(242, 0)
+    // Offset moves the logo centre by exactly dx/dy (slot-local px).
+    const moved = bounds(await buildPresetFromParams({
+      presetId: 'flag', content: 'logo', logoSvg,
+      accent: flag.defaultAccent,
+      style: { colour: '#ffffff', size: 100, dx: 40, dy: -25 },
+    }))
+    expect(moved.cx - centred.cx).toBeCloseTo(40, 0)
+    expect(moved.cy - centred.cy).toBeCloseTo(-25, 0)
+    // Tilt rotates a wide logo: bounds swap toward portrait, centre kept.
+    const wide = '<svg viewBox="0 0 200 50"><rect x="0" y="0" width="200" height="50" fill="#00f"/></svg>'
+    const flat = bounds(await buildPresetFromParams({
+      presetId: 'flag', content: 'logo', logoSvg: wide,
+      accent: flag.defaultAccent, style: { colour: '#ffffff', size: 100 },
+    }))
+    const tilted = bounds(await buildPresetFromParams({
+      presetId: 'flag', content: 'logo', logoSvg: wide,
+      accent: flag.defaultAccent, style: { colour: '#ffffff', size: 100, rotation: 45 },
+    }))
+    expect(flat.w).toBeGreaterThan(flat.h * 3)
+    expect(tilted.h).toBeGreaterThan(flat.h * 2.5)
+    expect(tilted.w).toBeLessThan(flat.w)
+    expect(tilted.cx).toBeCloseTo(240, 0)
+    expect(tilted.cy).toBeCloseTo(242, 0)
+    // Text placement: offset applies the same way.
+    const textFlat = bounds(await buildPresetFromParams({
+      presetId: 'flag', text: 'Paradox', fontId: 'inter',
+      accent: flag.defaultAccent, style: { colour: '#ffffff', size: 100 },
+    }))
+    expect(textFlat.cx).toBeCloseTo(240, 0)
+    const textMoved = bounds(await buildPresetFromParams({
+      presetId: 'flag', text: 'Paradox', fontId: 'inter',
+      accent: flag.defaultAccent,
+      style: { colour: '#ffffff', size: 100, dx: -30, dy: 20, rotation: 10 },
+    }))
+    // (Tilt shifts asymmetric glyph vertex bounds a couple of px.)
+    expect(textMoved.cx - textFlat.cx).toBeGreaterThan(-34)
+    expect(textMoved.cx - textFlat.cx).toBeLessThan(-27)
+    expect(textMoved.cy - textFlat.cy).toBeGreaterThan(16)
+    expect(textMoved.cy - textFlat.cy).toBeLessThan(24)
+    // Editor: logo mode hides text settings, placement per mode.
+    const editor = readFileSync(new URL('../src/screens/Editor.tsx', import.meta.url), 'utf8')
+    expect(editor).toContain("preset.slotType !== 'logo' && content === 'text'")
+    expect(editor).toContain("!(preset.hideAccent && content === 'logo')")
+    expect(editor).toContain('placements[content]')
+    expect(editor).toContain('Reset placement')
+  }, 30000)
+
   it('preset documents carry no background fill (transparent stills)', async () => {
     for (const preset of PRESETS) {
       const doc = buildPreset(preset, placeholderSlot(preset, preset.defaultColour),

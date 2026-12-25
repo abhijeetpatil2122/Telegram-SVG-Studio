@@ -1,4 +1,4 @@
-/* StickerForge v8.5.1 design system — Telegram Android grouped style.
+/* StickerForge v8.5.2 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
@@ -1692,4 +1692,21 @@ button.preset-card-meta:active { transform: scale(.97); opacity: .85; }
 }
 .app-header.is-subpage .header-labels .header-title {
   opacity: 1; transform: none; translate: none; animation: none;
+}
+
+/* ---------- v8.5.2: placement + mode-conditional editor sections ----------
+   Logo mode hides text settings (typeface, word colour, gradient
+   words; the whole Colours section when the preset has no accent),
+   text mode hides the logo upload. Sections that appear on a mode
+   switch mount with a soft rise (keyed by mode in Editor.tsx) so
+   the swap reads as one smooth motion, not a jump. Placement reset
+   sits under the offset/tilt sliders. */
+.accordion-group .accordion { animation: page-in .35s var(--spring-soft); }
+.placement-reset { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.placement-reset .chip { background: var(--surface-2); color: var(--text); box-shadow: none; }
+.placement-reset .chip:disabled { opacity: .45; }
+.placement-reset .hint { margin: 0; }
+:root[data-sf-perf="low"] .accordion-group .accordion { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .accordion-group .accordion { animation: none; }
 }
