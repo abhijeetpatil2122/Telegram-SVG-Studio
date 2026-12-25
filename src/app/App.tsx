@@ -334,24 +334,33 @@ export default function App() {
         const textW = ctx2d.measureText(headerTitle).width
         ctx2d.font = '800 18px Inter, -apple-system, system-ui, sans-serif'
         const brandW = ctx2d.measureText('StickerForge').width
-        shell.style.setProperty('--header-title-w', `${Math.ceil(textW)}px`)
-        shell.style.setProperty('--header-brand-w', `${Math.ceil(brandW)}px`)
-        // Pill = TGS mark (30px collapsed) + 8px gap + name + 36px
-        // horizontal padding, so mark+name sit centred inside it.
-        shell.style.setProperty('--header-pill-w', `${Math.ceil(textW + 74)}px`)
+        // v8.4.3: the collapsed pill carries the NAME ONLY (the TGS
+        // mark belongs to the expanded main-tab brand and shrinks
+        // away with collapse; subpages never show it). Main-tab label
+        // box is as wide as the wordmark (labels stack in one grid
+        // cell), so size the pill for the wider of name/wordmark;
+        // subpages size for the name alone. +44px = 22px each side.
+        const labelW = isSubPage ? textW : Math.max(textW, brandW)
+        shell.style.setProperty('--header-pill-w', `${Math.ceil(labelW + 44)}px`)
       } catch { /* CSS fallback width applies */ }
     }
     measure()
     document.fonts?.ready.then(measure).catch(() => {})
-  }, [headerTitle])
+  }, [headerTitle, isSubPage])
   return (
     <main ref={shellRef} className="app-shell" data-collapsed="0">
       <header className={`app-header glass-bar${isSubPage ? ' is-subpage' : ''}`}>
-        {/* One centred group: TGS animation beside the heading name,
-            vertically aligned inside the bar/pill through the whole
-            contraction (main tabs crossfade wordmark -> screen name). */}
+        {/* One centred group. Main tabs expanded: TGS animation +
+            StickerForge wordmark; the mark shrinks away as the bar
+            contracts and the label crossfades to the screen name, so
+            the collapsed pill is name-only and never clips it.
+            Subpages: name only, centred. Labels stack in one grid
+            cell at natural width — no measured label-box width to
+            interpolate (that clipped "Create" to "C" in v8.4.2). */}
         <span className="header-brand header-centre">
-          <HeaderTgsMark fallback={<BrandMark size={34} />} />
+          <span className="header-mark-slot" aria-hidden="true">
+            <HeaderTgsMark fallback={<BrandMark size={34} />} />
+          </span>
           <span className="header-labels">
             {!isSubPage && <strong className="wordmark">StickerForge</strong>}
             {isSubPage

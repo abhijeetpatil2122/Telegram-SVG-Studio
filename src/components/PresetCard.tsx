@@ -56,22 +56,27 @@ export function PresetCard({ preset, ctx, onClick }: {
     return () => { alive = false; observer.disconnect() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preset.id, ctx.settingsReady])
+  // Interaction (v8.4.3, no play button): tapping the preview plays
+  // the animation once; tapping the name/meta (or card padding)
+  // opens the editor; the heart toggles favourite. The preview
+  // stops its own click from reaching the card.
   return (
     <div ref={wrapRef} className="preset-card-wrap">
-      <button type="button" className="preset-card" onClick={onClick}>
-        <span className="preset-card-stage">
+      <div className="preset-card" onClick={onClick}>
+        <span className="preset-card-stage" onClick={e => e.stopPropagation()}>
           {doc
             ? <PresetPreview document={doc} label={preset.name} presetId={preset.id} autoplay={ctx.settings.autoplay} />
             : <span className="preset-preview preset-skeleton" role="img" aria-label={`${preset.name} preview loading`} />}
         </span>
-        <span className="preset-card-meta">
+        <button type="button" className="preset-card-meta" onClick={onClick}
+          aria-label={`Open ${preset.name} editor`}>
           <span className="preset-card-name">{preset.name}</span>
           <small className="preset-card-sub">{preset.sub}</small>
-        </span>
-      </button>
+        </button>
+      </div>
       <button type="button" className={`fav-btn glass-btn${fav ? ' is-fav' : ''}`}
         aria-label={fav ? `Remove ${preset.name} from favourites` : `Favourite ${preset.name}`}
-        aria-pressed={fav} onClick={() => ctx.toggleFavourite(preset.id)}>
+        aria-pressed={fav} onClick={e => { e.stopPropagation(); ctx.toggleFavourite(preset.id) }}>
         <Heart size={16} fill={fav ? 'currentColor' : 'none'} />
       </button>
     </div>

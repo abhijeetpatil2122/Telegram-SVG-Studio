@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { showPlayChip, staticFrame } from '../src/components/Preview.js'
+import { staticFrame } from '../src/components/Preview.js'
+import { readFileSync } from 'node:fs'
 import { PRESETS, buildPreset, placeholderSlot, stripCardDoc } from '../api/preset.js'
 
 /* v7.1 audit: Duck Tag + Face Card card previews were persistently
@@ -89,10 +90,20 @@ describe('duck tag card doc (v7.1.2 blank preview)', () => {
     expect(slot.shapes.length).toBeGreaterThan(0)
   })
 
-  it('play chip condition: settled card only', () => {
-    expect(showPlayChip('card', false, false)).toBe(true)
-    expect(showPlayChip('card', true, false)).toBe(false)
-    expect(showPlayChip('card', false, true)).toBe(false)
-    expect(showPlayChip('editor', false, false)).toBe(false)
+  it('no play button: tapping the preview plays once (v8.4.3)', () => {
+    const preview = readFileSync(new URL('../src/components/Preview.tsx', import.meta.url), 'utf8')
+    const card = readFileSync(new URL('../src/components/PresetCard.tsx', import.meta.url), 'utf8')
+    const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+    expect(preview).not.toContain('PlayChip')
+    expect(preview).not.toContain('showPlayChip')
+    expect(css).not.toContain('preview-play-chip')
+    // Preview tap plays + stops propagation (never opens the editor);
+    // card meta opens the editor; stage tap never falls through.
+    expect(preview).toContain('e.stopPropagation(); player.playOnce()')
+    expect(preview).toContain('Play ${label} preview once')
+    expect(card).toContain('preset-card-stage" onClick={e => e.stopPropagation()}')
+    expect(card).toContain('aria-label={`Open ${preset.name} editor`}')
+    // Favourite inside the stage corner, not straddling the card edge.
+    expect(css).toMatch(/\.fav-btn \{ top: 20px; right: 20px;/)
   })
 })

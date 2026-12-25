@@ -1,4 +1,4 @@
-/* StickerForge v8.4.2 design system — Telegram Android grouped style.
+/* StickerForge v8.4.3 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
@@ -123,7 +123,7 @@ a { color: var(--link); }
 
 /* ---------- Liquid glass surfaces ---------- */
 .app-header, .glass-bar, .tab-bar, .sheet, .action-bar, .notice,
-.back-btn, .glass-btn, .fav-btn, .preview-play-chip {
+.back-btn, .glass-btn, .fav-btn {
   background: var(--glass-bg);
   -webkit-backdrop-filter: blur(24px) saturate(185%);
   backdrop-filter: blur(24px) saturate(185%);
@@ -476,13 +476,6 @@ button.card.inset-row { min-height: 72px; padding: 16px var(--card-pad); }
 .preset-card-stage > .preset-skeleton { position: absolute; inset: 12px; width: auto; height: auto; border-radius: 18px; }
 .preview-skeleton-overlay { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .screen-skeleton { height: 280px; border-radius: var(--radius-card); }
-.preview-play-chip {
-  position: absolute; right: 10px; bottom: 10px; z-index: 3; width: 42px; height: 42px;
-  display: grid; place-items: center; border-radius: var(--radius-chip);
-  background: var(--glass-bg-strong); color: var(--text); cursor: pointer;
-  transition: transform .3s var(--spring);
-}
-.preview-play-chip:active { transform: scale(.85); }
 .preview-loading, .preview-warning {
   position: absolute; inset: auto 10px 10px 10px; text-align: center;
   font-size: 12.5px; color: var(--muted);
@@ -957,7 +950,6 @@ textarea.editor-text { resize: none; line-height: 1.45; }
 :root[data-sf-perf="low"] .notice,
 :root[data-sf-perf="low"] .back-btn,
 :root[data-sf-perf="low"] .fav-btn,
-:root[data-sf-perf="low"] .preview-play-chip,
 :root[data-sf-perf="low"] .preview-overlay {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -984,7 +976,7 @@ textarea.editor-text { resize: none; line-height: 1.45; }
 
 @media (prefers-reduced-motion: reduce) {
   .app-header, .glass-bar, .tab-bar, .sheet, .action-bar, .notice,
-  .back-btn, .glass-btn, .fav-btn, .preview-play-chip, .preview-overlay {
+  .back-btn, .glass-btn, .fav-btn, .preview-overlay {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     background: var(--surface);
@@ -1572,3 +1564,102 @@ textarea.editor-text { resize: none; line-height: 1.45; }
 @media (prefers-reduced-motion: reduce) {
   .app-header { transition: none; }
 }
+
+/* ---------- v8.4.3: heading organised, no clipped names ----------
+   v8.4.2 screenshots: collapsed pill showed only "C" (Create
+   clipped), editor name+TGS sat clipped at the bar's bottom edge,
+   Inventory/Profile names never showed. Root cause: the label box
+   had a measured width interpolated between brand/title vars
+   (transitioned registered properties) with overflow:hidden +
+   ellipsis on the labels, and older higher-specificity
+   .app-header(.is-subpage) .header-title rules (absolute, left:50%,
+   translate(-50%,-50%)) still beat the new label rules.
+   Decision: the TGS animation belongs to the expanded main-tab
+   brand only. Collapsed pill and subpages show the NAME ONLY,
+   centred, at natural width. Labels stack in one grid cell
+   (width = widest label, justify-items:center) — nothing is
+   measured, interpolated or clipped; the pill width var only
+   sizes the glass around the name. Header overflow is visible so
+   even a mis-measure can never cut a letter off. */
+.app-header {
+  overflow: visible;
+  transition: none;
+  --header-w-end: clamp(96px, var(--header-pill-w, 180px),
+    min(320px, calc(100% - 132px
+      - var(--tg-safe-area-inset-left, 0px)
+      - var(--tg-safe-area-inset-right, 0px))));
+}
+.header-brand.header-centre {
+  position: absolute; left: 50%; top: 50%;
+  display: inline-flex; align-items: center;
+  gap: calc(8px * (1 - var(--collapse)));
+  opacity: 1; visibility: visible;
+  transform: translate(-50%, -50%);
+  transform-origin: center;
+  max-width: none;
+}
+.app-header.is-subpage .header-brand.header-centre { gap: 0; }
+/* Mark slot shrinks away with collapse (main tabs); subpages have
+   no mark at all. Inner TGS scales with the slot, never clipped
+   mid-letter because there is no text in it. */
+.header-mark-slot {
+  flex: none; display: block; overflow: hidden;
+  width: calc(36px * (1 - var(--collapse)));
+  height: calc(36px * (1 - var(--collapse)));
+  border-radius: 11px;
+  opacity: max(0, calc(1 - var(--collapse) * 2));
+}
+.app-header.is-subpage .header-mark-slot { width: 0; height: 0; opacity: 0; }
+.header-mark-slot .header-tgs-mark { width: 100%; height: 100%; }
+.header-labels {
+  position: relative; flex: none;
+  display: grid; justify-items: center; align-items: center;
+  width: max-content; height: auto;
+}
+.app-header .header-labels .wordmark,
+.app-header .header-labels .header-title {
+  position: static; grid-area: 1 / 1;
+  left: auto; top: auto; transform: none;
+  margin: 0; line-height: 1.2; text-align: center;
+  white-space: nowrap; overflow: visible; text-overflow: clip;
+  max-width: none; pointer-events: none;
+}
+.app-header .header-labels .wordmark {
+  display: block;
+  font-size: calc(18px - var(--collapse) * 2px);
+  font-weight: 800; letter-spacing: -.02em;
+  opacity: max(0, calc(1 - var(--collapse) * 2));
+}
+.app-header:not(.is-subpage) .header-labels .header-title {
+  font-size: 15.5px; font-weight: 700; letter-spacing: -.01em;
+  opacity: max(0, calc(var(--collapse) * 2 - 1));
+  transform: translateY(calc((1 - var(--collapse)) * 6px));
+}
+.app-header.is-subpage .header-labels .header-title {
+  font-size: calc(19px - var(--collapse) * 3.5px);
+  font-weight: 750; letter-spacing: -.02em;
+  opacity: 1; transform: none;
+}
+
+/* ---------- v8.4.3: cards — tap preview to play, no play button --
+   Favourite sits inside the stage's top-right corner (card padding
+   12px + 8px inset), aligned, never straddling the card edge. The
+   meta area is the open-editor button; the stage is the play tap
+   target (cursor + press feedback instead of a play chip). */
+.fav-btn { top: 20px; right: 20px; width: 38px; height: 38px; z-index: 3; }
+.preset-card { cursor: pointer; }
+.preset-card:active { transform: none; }
+.preset-card-stage { cursor: pointer; transition: transform .2s var(--spring-soft); }
+.preset-card-stage:active { transform: scale(.98); }
+.preset-preview-wrap[role="button"], .tgs-preview-wrap[role="button"] { cursor: pointer; outline: none; }
+.preset-preview-wrap[role="button"]:focus-visible,
+.tgs-preview-wrap[role="button"]:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent); border-radius: 18px;
+}
+button.preset-card-meta {
+  appearance: none; border: 0; background: none; color: inherit;
+  font: inherit; text-align: left; cursor: pointer;
+  padding: 2px 3px; margin: 0; min-width: 0;
+  transition: transform .2s var(--spring-soft), opacity .18s var(--ease-out);
+}
+button.preset-card-meta:active { transform: scale(.97); opacity: .85; }

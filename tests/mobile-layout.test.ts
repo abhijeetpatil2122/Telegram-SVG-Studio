@@ -190,12 +190,15 @@ describe('v8.3.1 header pill contraction', () => {
 
 describe('v8.3.2 dynamic pill + device padding', () => {
   const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8')
-  it('pill width measured from heading text, clamped, transitioned', () => {
+  it('pill width measured from heading text and clamped (v8.4.3: name only)', () => {
     expect(app).toContain('measureText(headerTitle)')
     expect(app).toContain("setProperty('--header-pill-w'")
-    expect(app).toContain('textW + 74')
-    expect(css).toContain('clamp(104px, var(--header-pill-w, 180px)')
-    expect(css).toContain('transition: --header-pill-w .45s')
+    // Name-only pill: wider of name/wordmark on main tabs, name on
+    // subpages, +44px padding. No transitioned label-box vars — those
+    // clipped "Create" to "C".
+    expect(app).toContain('labelW + 44')
+    expect(app).not.toContain("setProperty('--header-title-w'")
+    expect(app).not.toContain("setProperty('--header-brand-w'")
     expect(css).toContain('@property --header-pill-w')
   })
   it('collapsed pill seats on device safe-area only, TG padding fades out', () => {
@@ -245,8 +248,8 @@ describe('v8.4.1 main-tab headings + header TGS brand', () => {
     // Resume in place, never restart on scroll/title change.
     expect(preview).toContain('item.play() // resumes in place')
     expect(preview).not.toContain('goToAndPlay(0, true)\n      else')
-    // v8.4.2: mark stays beside the name in the pill, so no
-    // collapsed-pause; only a hidden tab pauses it.
+    // v8.4.3: mark slot shrinks away collapsed/subpage; only a
+    // hidden tab pauses the TGS (no restart on scroll/title).
     expect(preview).not.toContain("dataset.collapsed === '1'")
     expect(preview).toContain('if (document.hidden) item.pause()')
     expect(preview).toContain("profile.tier === 'low'")
@@ -276,13 +279,11 @@ describe('v8.4.2 centred TGS+name, boot fullscreen, snappy shrink', () => {
   const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
   const telegram = readFileSync(new URL('../src/lib/telegram.ts', import.meta.url), 'utf8')
 
-  it('mark + name are one centred group, pill width includes the TGS', () => {
+  it('mark + name are one centred group (v8.4.3: mark slot + natural labels)', () => {
     expect(app).toContain('className="header-brand header-centre"')
     expect(app).toContain('className="header-labels"')
+    expect(app).toContain('className="header-mark-slot"')
     expect(css).toMatch(/\.header-brand\.header-centre \{[^}]*left: 50%; top: 50%;[^}]*align-items: center;[^}]*transform: translate\(-50%, -50%\);/)
-    expect(app).toContain("setProperty('--header-title-w'")
-    expect(app).toContain("setProperty('--header-brand-w'")
-    expect(css).toContain('--header-w-end: clamp(132px, var(--header-pill-w, 214px)')
   })
 
   it('fullscreen + theme initialise in <head> before first paint, no white placeholder', () => {
@@ -300,5 +301,27 @@ describe('v8.4.2 centred TGS+name, boot fullscreen, snappy shrink', () => {
   it('shrink is progressive but snappy: 64px range, fast lerp', () => {
     expect(app).toContain('scrollTop / 64')
     expect(app).toContain('diff * 0.38')
+  })
+})
+
+describe('v8.4.3 heading organised, names never clipped', () => {
+  const v843 = css.slice(css.indexOf('v8.4.3: heading organised'))
+  it('labels stack at natural width, no overflow/ellipsis clipping', () => {
+    expect(v843).toMatch(/\.header-labels \{[^}]*display: grid;[^}]*width: max-content;/)
+    expect(v843).toMatch(/\.header-labels \.header-title \{[^}]*position: static;[^}]*overflow: visible;[^}]*max-width: none;/)
+    expect(v843).toMatch(/\.app-header \{[^}]*overflow: visible;[^}]*transition: none;/)
+    expect(v843).not.toContain('text-overflow: ellipsis')
+  })
+  it('TGS only in expanded main-tab brand; pill/subpage name-only centred', () => {
+    expect(v843).toMatch(/\.header-mark-slot \{[^}]*width: calc\(36px \* \(1 - var\(--collapse\)\)\);/)
+    expect(v843).toContain('.app-header.is-subpage .header-mark-slot { width: 0; height: 0; opacity: 0; }')
+    expect(v843).toMatch(/\.app-header\.is-subpage \.header-labels \.header-title \{[^}]*opacity: 1; transform: none;/)
+    expect(v843).toMatch(/\.app-header:not\(\.is-subpage\) \.header-labels \.header-title \{[^}]*opacity: max\(0, calc\(var\(--collapse\) \* 2 - 1\)\);/)
+    // Pill sized for the name (+44), clamped between TG controls.
+    expect(v843).toContain('--header-w-end: clamp(96px, var(--header-pill-w, 180px)')
+    expect(app).toContain('isSubPage ? textW : Math.max(textW, brandW)')
+  })
+  it('group vertically centred inside bar/pill', () => {
+    expect(v843).toMatch(/\.header-brand\.header-centre \{[^}]*top: 50%;[^}]*align-items: center;[^}]*transform: translate\(-50%, -50%\);/)
   })
 })

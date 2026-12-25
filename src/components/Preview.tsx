@@ -13,8 +13,9 @@ import { autoplayBudget, buildQueue, claimTapPlay, perfProfile } from '../lib/pe
  * simply never autoplay outside the editor.
  *
  * Card mode (home/library/inventory/result): static representative
- * frame on every tier. Tap the play chip (or hover) to play ONCE, then
- * back to static. One global playback slot. Instantiation is queued so
+ * frame on every tier. Tap the preview itself (or hover) to play
+ * ONCE, then back to static — no play button (v8.4.3). One global
+ * playback slot. Instantiation is queued so
  * a grid never parses many animations in one frame; destroyed on
  * unmount. Autoplay is a settings opt-in (default off), budget-capped.
  *
@@ -57,26 +58,6 @@ export function staticFrame(totalFrames: number, presetId?: string): number {
   return Math.min(total - 1, Math.max(0, Math.floor(total * fraction)))
 }
 
-/** Play chip shows on a settled card preview only: card mode, not
-    already playing, autoplay off. (Duck Tag audit: chip missing was
-    a symptom of the blank-canvas render throw leaving `playing`
-    stuck — root cause fixed server-side in stripCardDoc.) */
-export function showPlayChip(mode: 'card' | 'editor', playing: boolean, autoplay: boolean): boolean {
-  return mode === 'card' && !playing && !autoplay
-}
-
-function PlayChip({ label, onPlay }: { label: string; onPlay: () => void }) {
-  return (
-    <span role="button" tabIndex={0} className="preview-play-chip" aria-label={`Play ${label} once`}
-      onClick={e => { e.stopPropagation(); e.preventDefault(); onPlay() }}
-      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); e.preventDefault(); onPlay() } }}>
-      <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M4 2.5v11l9-5.5z" fill="currentColor" />
-      </svg>
-    </span>
-  )
-}
-
 type PlayerState = {
   item: AnimationItem | null
   release: (() => void) | null
@@ -105,7 +86,7 @@ function usePlayer(presetId?: string): PlayerState & { stopToStatic: () => void;
     item.goToAndPlay(0, true)
     setPlaying(true)
     // Safety: if 'complete' never fires (render throw, hidden tab),
-    // still return to the static frame + play chip.
+    // still return to the static frame.
     const ms = Math.min(6000, Math.max(600, (item.totalFrames / (item.frameRate || 60)) * 1000 + 400))
     stopTimer.current = setTimeout(stopToStatic, ms)
   }
@@ -279,11 +260,23 @@ export function PresetPreview({ document: doc, label, presetId, mode = 'card', p
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, ready])
 
+  // Card mode: tapping the preview plays it once (and never opens
+  // the editor — the card's name/meta area does that). Editor mode:
+  // the preview loops on its own, no tap action.
+  const tapProps = mode === 'card' ? {
+    role: 'button' as const,
+    tabIndex: 0,
+    'aria-label': `Play ${label} preview once`,
+    title: 'Tap to play',
+    onClick: (e: React.MouseEvent) => { e.stopPropagation(); player.playOnce() },
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); player.playOnce() }
+    },
+  } : {}
   return (
-    <div className="preset-preview-wrap" onMouseEnter={mode === 'card' ? player.playOnce : undefined}>
+    <div className="preset-preview-wrap" onMouseEnter={mode === 'card' ? player.playOnce : undefined} {...tapProps}>
       <div ref={mount} className="preset-preview" role="img" aria-label={`${label} preview`} />
       {!ready && <span className="preset-skeleton preview-skeleton-overlay" aria-hidden="true" />}
-      {showPlayChip(mode, player.playing, autoplay) && <PlayChip label={label} onPlay={player.playOnce} />}
     </div>
   )
 }
@@ -353,9 +346,11 @@ export function TgsPreview({ src, autoplay = false }: { src: string; autoplay?: 
   }, [src, near])
 
   return (
-    <div className="tgs-preview-wrap" ref={wrap} onMouseEnter={player.playOnce}>
+    <div className="tgs-preview-wrap" ref={wrap} onMouseEnter={player.playOnce}
+      role="button" tabIndex={0} aria-label="Play animation once" title="Tap to play"
+      onClick={e => { e.stopPropagation(); player.playOnce() }}
+      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); player.playOnce() } }}>
       <div className="preset-preview" ref={mount} />
-      {ready && !player.playing && !autoplay && <PlayChip label="animation" onPlay={player.playOnce} />}
       {near && !ready && !error && <span className="preset-skeleton preview-skeleton-overlay" aria-hidden="true" />}
       {error && <div className="preview-warning">{error}</div>}
     </div>
@@ -401,9 +396,9 @@ export function HeaderTgsMark({ fallback }: { fallback: ReactNode }) {
     const still = profile.tier === 'low'
     const syncPlayback = () => {
       if (!item || still) return
-      // The TGS stays beside the heading name inside the collapsed
-      // pill, so it keeps playing through the contraction; only a
-      // hidden tab pauses it.
+      // The mark lives in the expanded main-tab brand; its slot
+      // shrinks away on collapse/subpages. Only a hidden tab pauses
+      // it — resumes in place, never restarts.
       if (document.hidden) item.pause()
       else item.play() // resumes in place — never goToAndPlay/restart
     }
