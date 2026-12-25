@@ -34,7 +34,8 @@ export function InventoryScreen({ ctx }: { ctx: Ctx }) {
   }
   return (
     <section className="page inventory-page">
-      <div className="page-head">
+      <div className="page-head page-head-main">
+        <h1>Inventory</h1>
         <p>Your stickers, emoji and exports, kept on this device.</p>
       </div>
       <GlideTabs label="Inventory filters" value={filter} onChange={setFilter}

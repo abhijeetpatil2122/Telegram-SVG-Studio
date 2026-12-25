@@ -208,22 +208,46 @@ describe('v8.3.2 dynamic pill + device padding', () => {
   })
 })
 
-describe('v8.4 single heading + glide outline flash', () => {
+describe('v8.4.1 main-tab headings + header TGS brand', () => {
   const screens = ['Home', 'Library', 'Inventory', 'Editor', 'Convert', 'Profile']
     .map(name => readFileSync(new URL(`../src/screens/${name}.tsx`, import.meta.url), 'utf8'))
   const ui = readFileSync(new URL('../src/components/ui.tsx', import.meta.url), 'utf8')
+  const preview = readFileSync(new URL('../src/components/Preview.tsx', import.meta.url), 'utf8')
 
-  it('no screen renders a duplicate large page heading', () => {
-    for (const screen of screens) expect(screen).not.toContain('<h1')
-    // Subtitles stay as page content.
+  it('large heading restored on main tabs only, no duplicate on subpages', () => {
+    // Home/Create, Inventory, Profile keep their large heading (the
+    // header shows the brand there, so nothing duplicates).
+    expect(screens[0]).toContain('<h1>Create</h1>')
+    expect(screens[2]).toContain('<h1>Inventory</h1>')
+    expect(screens[5]).toContain('<h1>Profile</h1>')
+    // Editor, Preset library, Convert: header carries the name.
+    for (const sub of [screens[1], screens[3], screens[4]]) expect(sub).not.toContain('<h1')
     expect(screens[0]).toContain('Preset animations with your text or logo inside.')
     expect(screens[3]).toContain('{preset.sub}')
   })
 
-  it('header title is the single h1, expanded big then pill-sized', () => {
+  it('header: brand expanded on main tabs, name pill collapsed/subpage', () => {
+    // Subpage header title is the h1; main-tab pill title is aria-hidden
+    // (the page h1 is the heading there).
     expect(app).toContain('<h1 key={headerTitle} className="header-title">{headerTitle}</h1>')
-    expect(css).toContain('font-size: calc(19px - var(--collapse) * 3.5px)')
-    expect(css).toMatch(/\.page-head p \{[^}]*margin-top: 0; opacity: 1;/)
+    expect(app).toContain('className="header-title" aria-hidden="true">{headerTitle}</span>')
+    expect(app).toContain('<strong className="wordmark">StickerForge</strong>')
+    expect(css).toContain('.wordmark { display: block; }')
+    expect(css).toMatch(/\.app-header:not\(\.is-subpage\) \.header-title \{[^}]*opacity: max\(0, calc\(var\(--collapse\) \* 2 - 1\)\);/)
+    expect(css).toMatch(/\.app-header\.is-subpage \.header-title \{[^}]*font-size: calc\(19px - var\(--collapse\) \* 3\.5px\);/)
+  })
+
+  it('header brand plays the hero TGS, paused collapsed/hidden/low-end', () => {
+    expect(app).toContain('<HeaderTgsMark fallback={<BrandMark size={34} />} />')
+    expect(preview).toContain("fetch('/assets/hero-animation.tgs')")
+    expect(preview).toContain("new DecompressionStream('gzip')")
+    expect(preview).toContain('heroDocPromise ??=')
+    // Resume in place, never restart on scroll/title change.
+    expect(preview).toContain('item.play() // resumes in place')
+    expect(preview).not.toContain('goToAndPlay(0, true)\n      else')
+    expect(preview).toContain("shell.dataset.collapsed === '1'")
+    expect(preview).toContain("profile.tier === 'low'")
+    expect(css).toContain('.header-tgs-mark {')
   })
 
   it('active glide chip never gains border/shadow/background', () => {

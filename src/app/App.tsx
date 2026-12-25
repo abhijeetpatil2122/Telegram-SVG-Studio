@@ -3,6 +3,7 @@ import { Package, Sparkles, User, Wand2 } from 'lucide-react'
 import { themeFromStorage, type ThemeName } from './themes'
 import type { ConvertResult, Creation, CtaState, Ctx, Motion, Screen, Tab } from './types'
 import { BrandMark, Spinner } from '../components/ui'
+import { HeaderTgsMark } from '../components/Preview'
 import { CreateScreen } from '../screens/Home'
 import type { ArtworkTarget } from '../lib/image'
 import { PRESETS, type PresetDef } from '../lib/presets'
@@ -342,10 +343,12 @@ export default function App() {
     <main ref={shellRef} className="app-shell" data-collapsed="0">
       <header className={`app-header glass-bar${isSubPage ? ' is-subpage' : ''}`}>
         <span className="header-brand">
-          <BrandMark size={26} />
+          <HeaderTgsMark fallback={<BrandMark size={34} />} />
           <strong className="wordmark">StickerForge</strong>
         </span>
-        <h1 key={headerTitle} className="header-title">{headerTitle}</h1>
+        {isSubPage
+          ? <h1 key={headerTitle} className="header-title">{headerTitle}</h1>
+          : <span key={headerTitle} className="header-title" aria-hidden="true">{headerTitle}</span>}
       </header>
       <div className="views">
         <div ref={viewRef} className="view" onScroll={onViewScroll}>

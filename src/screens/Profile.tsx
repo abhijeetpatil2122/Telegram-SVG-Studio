@@ -50,6 +50,7 @@ export function ProfileScreen({ ctx }: { ctx: Ctx }) {
   const packs = ctx.creations.filter(c => /strip|pack/i.test(c.kind)).length
   return (
     <section className="page profile-page">
+      <div className="page-head page-head-main"><h1>Profile</h1></div>
       <div className="profile-hero">
         {user?.photo_url && photoOk
           ? <img className="avatar avatar-xl" width={96} height={96} src={user.photo_url} alt="" referrerPolicy="no-referrer" onError={() => setPhotoOk(false)} />

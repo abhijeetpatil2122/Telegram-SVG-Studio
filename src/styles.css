@@ -1,4 +1,4 @@
-/* StickerForge v8.4.0 design system — Telegram Android grouped style.
+/* StickerForge v8.4.1 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
@@ -1450,4 +1450,55 @@ textarea.editor-text { resize: none; line-height: 1.45; }
   .glide-tabs .chip, .segmented button, .tab-bar button {
     transition-duration: .01ms;
   }
+}
+
+/* ---------- v8.4.1: main-tab headings back, header TGS brand ----------
+   v8.4 removed the large page heading everywhere — too far. Main tabs
+   (Create / Inventory / Profile) keep their large heading: the header
+   shows the brand (hero TGS + wordmark) expanded and collapses to the
+   dynamic pill with the screen name, so nothing duplicates. Only the
+   subpages (Editor / Preset library / Convert) have no large page
+   heading — the header itself carries their name. */
+.wordmark { display: block; }
+.app-header:not(.is-subpage) .header-title {
+  opacity: max(0, calc(var(--collapse) * 2 - 1));
+  transform: translate(-50%, calc(-50% + (1 - var(--collapse)) * 6px));
+  font-size: 15.5px; font-weight: 700; letter-spacing: -.01em;
+  max-width: calc(100% - 36px);
+}
+.app-header.is-subpage .header-title {
+  opacity: 1;
+  transform: translate(-50%, -50%);
+  font-size: calc(19px - var(--collapse) * 3.5px);
+}
+/* Main-tab subtitle shifts/fades with collapse like its heading;
+   subpage subtitles stay put as plain page content. */
+.page-head-main p {
+  margin-top: 7px;
+  opacity: calc(1 - var(--collapse) * .9);
+  transform: translateY(calc(var(--collapse) * -8px));
+}
+.page-head-main h1 { margin: 0; }
+
+/* Header hero TGS: small rounded canvas in the brand mark slot. The
+   wrapper is transformed by the existing .header-brand collapse
+   rules, so the animation scales/rides into the pill with the
+   transition and never restarts; the static mark sits underneath
+   until the first frame paints, then fades out (no flash). */
+.header-tgs-mark {
+  position: relative; flex: none; display: block;
+  width: calc(36px - var(--collapse) * 6px);
+  height: calc(36px - var(--collapse) * 6px);
+  border-radius: calc(11px - var(--collapse) * 2px);
+  overflow: hidden;
+}
+.header-tgs-fallback {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  transition: opacity .3s var(--ease-out);
+}
+.header-tgs-fallback .brand-mark { width: 100%; height: 100%; transform: none; }
+.header-tgs-mark.is-ready .header-tgs-fallback { opacity: 0; }
+.header-tgs-canvas { position: absolute; inset: 0; display: block; }
+.header-tgs-canvas canvas {
+  width: 100% !important; height: 100% !important; display: block;
 }
