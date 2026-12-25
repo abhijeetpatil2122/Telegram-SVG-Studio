@@ -345,6 +345,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
         )}
       </div>
 
+      <div className="card accordion-group">
       {preset.slotType !== 'logo' && (
       <Accordion title="Typeface" summary={[fontName]}
         open={openSection === 'typeface'} onToggle={() => toggleSection('typeface')}>
@@ -364,7 +365,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
       )}
 
       {!(preset.slotType === 'logo' && preset.hideAccent) && (
-      <Accordion title="Colours" summary={[colour, ...(preset.hideAccent ? [] : [accent])]}
+      <Accordion title="Colours" summarySwatches={[colour, ...(preset.hideAccent ? [] : [accent])]}
         open={openSection === 'colours'} onToggle={() => toggleSection('colours')}>
         {fixed ? (<>
           {content === 'text' && preset.slotType !== 'logo'
@@ -426,6 +427,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
           options={[{ value: 'sticker', label: 'Sticker 512' }, { value: 'emoji', label: 'Emoji 100' }]} />
         <p className="hint">TGS is always a 512×512 canvas at 60 FPS (Telegram scales emoji down), looped, max 64 KB. PNG and WebP stills keep a transparent background.</p>
       </Accordion>
+      </div>
 
 
       {result && (

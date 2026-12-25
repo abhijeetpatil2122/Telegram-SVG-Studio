@@ -1,11 +1,11 @@
-/* StickerForge v8.0.0 design system — Telegram Android grouped style.
+/* StickerForge v8.0.1 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
    dividers, blue toggle track with dark ringed thumb, grey footnotes
    outside cards. Light theme is the same structure through themeParams
    tokens. Liquid glass (dock / header / sheets / action bar / active
-   chips / toast) is translucent surface + blur(20px) saturate(160%) +
+   chips / toast) is translucent surface + blur(24px) saturate(185%) +
    1px specular border + inner top highlight; low-end devices
    (html[data-sf-perf="low"]) and reduced-motion get solid surfaces, no
    blur, no spring. Motion animates transform/opacity only.
@@ -41,7 +41,8 @@
   --header-bg: var(--tg-theme-header-bg-color, var(--bg));
   --dock-bg: var(--tg-theme-bottom-bar-bg-color, var(--surface));
   --text: var(--tg-theme-text-color, #000000);
-  --muted: var(--tg-theme-subtitle-text-color, var(--tg-theme-hint-color, #8e8e93));
+  --muted: var(--tg-theme-subtitle-text-color, var(--tg-theme-hint-color, #6e6e73));
+  --muted-strong: color-mix(in srgb, var(--text) 74%, var(--surface));
   --hint: var(--tg-theme-hint-color, var(--muted));
   --footnote: var(--tg-theme-section-footnote-text-color, var(--muted));
   --accent: var(--tg-theme-button-color, #007aff);
@@ -59,10 +60,10 @@
   --scrim: rgba(0, 0, 0, .4);
 
   /* Liquid glass */
-  --glass-bg: color-mix(in srgb, var(--surface) 64%, transparent);
-  --glass-bg-strong: color-mix(in srgb, var(--surface) 78%, transparent);
-  --glass-border: color-mix(in srgb, var(--text) 13%, transparent);
-  --glass-highlight: inset 0 1px 0 color-mix(in srgb, #ffffff 55%, transparent);
+  --glass-bg: color-mix(in srgb, var(--surface) 52%, transparent);
+  --glass-bg-strong: color-mix(in srgb, var(--surface) 68%, transparent);
+  --glass-border: color-mix(in srgb, var(--text) 20%, transparent);
+  --glass-highlight: inset 0 1px 0 color-mix(in srgb, #ffffff 75%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--text) 8%, transparent), inset 1px 0 0 color-mix(in srgb, #ffffff 28%, transparent);
   --glass-shadow: 0 14px 40px rgba(0, 0, 0, .16);
   --shadow-card: 0 1px 2px rgba(0, 0, 0, .05);
   --shadow-sheet: 0 22px 60px rgba(0, 0, 0, .3);
@@ -77,15 +78,15 @@
   --header-bg: var(--tg-theme-header-bg-color, #000000);
   --dock-bg: var(--tg-theme-bottom-bar-bg-color, #1c1c1e);
   --text: var(--tg-theme-text-color, #ffffff);
-  --muted: var(--tg-theme-subtitle-text-color, var(--tg-theme-hint-color, #98989f));
+  --muted: var(--tg-theme-subtitle-text-color, var(--tg-theme-hint-color, #aeaeb2));
   --separator: var(--tg-theme-section-separator-color, rgba(84, 84, 88, .5));
   --thumb: #636366;
   --thumb-on: #1c1c1e;
   --scrim: rgba(0, 0, 0, .6);
-  --glass-bg: color-mix(in srgb, var(--surface) 58%, transparent);
-  --glass-bg-strong: color-mix(in srgb, var(--surface) 72%, transparent);
-  --glass-border: color-mix(in srgb, #ffffff 16%, transparent);
-  --glass-highlight: inset 0 1px 0 color-mix(in srgb, #ffffff 22%, transparent);
+  --glass-bg: color-mix(in srgb, var(--surface) 46%, transparent);
+  --glass-bg-strong: color-mix(in srgb, var(--surface) 60%, transparent);
+  --glass-border: color-mix(in srgb, #ffffff 26%, transparent);
+  --glass-highlight: inset 0 1px 0 color-mix(in srgb, #ffffff 38%, transparent), inset 0 -1px 0 color-mix(in srgb, #000000 35%, transparent), inset 1px 0 0 color-mix(in srgb, #ffffff 14%, transparent);
   --glass-shadow: 0 14px 40px rgba(0, 0, 0, .55);
   --shadow-card: none;
   --shadow-sheet: 0 22px 60px rgba(0, 0, 0, .7);
@@ -124,8 +125,8 @@ a { color: var(--link); }
 .app-header, .glass-bar, .tab-bar, .sheet, .action-bar, .notice,
 .chip.is-active, .back-btn, .glass-btn, .fav-btn, .preview-play-chip {
   background: var(--glass-bg);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
-  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  backdrop-filter: blur(24px) saturate(185%);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-highlight), var(--glass-shadow);
 }
@@ -170,7 +171,7 @@ a { color: var(--link); }
 .back-btn:active { transform: scale(.92); }
 .views { flex: 1; min-height: 0; display: flex; }
 .view {
-  flex: 1; min-height: 0; overflow-y: auto; overflow-x: clip;
+  flex: 1; min-height: 0; overflow-y: auto; overflow-x: clip; scrollbar-width: none;
   touch-action: pan-y; overscroll-behavior: none; -webkit-overflow-scrolling: touch;
   padding: 18px calc(var(--space-page) + var(--tg-safe-area-inset-right, 0px)) 36px
            calc(var(--space-page) + var(--tg-safe-area-inset-left, 0px));
@@ -193,7 +194,7 @@ a { color: var(--link); }
   transform-origin: left top;
 }
 .page-head p, .home-head p {
-  color: var(--muted); font-size: 15.5px; line-height: 1.5; margin-top: 7px;
+  color: var(--muted-strong); font-size: 15.5px; line-height: 1.5; margin-top: 7px;
   opacity: calc(1 - var(--collapse) * .9);
 }
 .home-head { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding-top: 6px; }
@@ -214,7 +215,7 @@ a { color: var(--link); }
 }
 /* Grey footnote text outside cards. */
 .hint, .cat-sub {
-  color: var(--footnote); font-size: 13.5px; line-height: 1.5;
+  color: var(--muted-strong); font-size: 13.5px; line-height: 1.5;
 }
 .page > .hint, .cat-sub { padding-inline: var(--card-pad); }
 .settings-note { padding: 14px 0 6px; }
@@ -286,7 +287,7 @@ a { color: var(--link); }
 .tab-bar button {
   position: relative; z-index: 1; min-height: 48px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-  border-radius: var(--radius-chip); color: var(--muted);
+  border-radius: var(--radius-chip); color: var(--muted-strong);
   font-size: 11.5px; font-weight: 650;
   transition: color .3s var(--ease-out), transform .18s var(--spring-soft);
 }
@@ -359,16 +360,16 @@ a { color: var(--link); }
 button.card.inset-row { min-height: 72px; padding: 16px var(--card-pad); }
 .row-icon {
   width: 28px; height: 28px; flex: none; display: grid; place-items: center;
-  background: none; color: var(--muted);
+  background: none; color: var(--muted-strong);
 }
 .row-icon svg { width: 26px; height: 26px; }
 /* Legacy tint names all read as the muted Telegram row icon. */
 .tint-green, .tint-violet, .tint-blue, .tint-amber, .tint-pink {
-  background: none; color: var(--muted);
+  background: none; color: var(--muted-strong);
 }
 .row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .row-text strong { font-size: 17px; font-weight: 500; overflow-wrap: break-word; }
-.row-text small { color: var(--muted); font-size: 14px; line-height: 1.4; }
+.row-text small { color: var(--muted-strong); font-size: 14px; line-height: 1.4; }
 .row-chevron { color: var(--hint); flex: none; }
 
 /* ---------- Chips / search ---------- */
@@ -430,11 +431,11 @@ button.card.inset-row { min-height: 72px; padding: 16px var(--card-pad); }
   font-size: 16px; font-weight: 650; letter-spacing: -.01em;
   line-height: 1.3; overflow-wrap: break-word; padding: 0 3px;
 }
-.preset-card-sub { color: var(--muted); font-size: 13.5px; line-height: 1.4; padding: 0 3px; }
+.preset-card-sub { color: var(--muted-strong); font-size: 13.5px; line-height: 1.4; padding: 0 3px; }
 .fav-btn {
   position: absolute; top: 10px; right: 10px; width: 40px; height: 40px; z-index: 2;
   display: grid; place-items: center; border-radius: var(--radius-chip);
-  color: var(--hint);
+  color: var(--muted-strong);
   transition: transform .3s var(--spring), color .25s var(--ease-out);
 }
 .fav-btn:active { transform: scale(.85); }
@@ -444,23 +445,37 @@ button.card.inset-row { min-height: 72px; padding: 16px var(--card-pad); }
 .preset-preview-wrap, .tgs-preview-wrap { position: absolute; inset: 0; }
 .preset-stage .preset-preview-wrap, .result-stage .tgs-preview-wrap,
 .feed-thumb .tgs-preview-wrap { position: relative; inset: auto; width: 100%; height: 100%; }
-.preset-preview { position: absolute; inset: 8px; }
+.preset-preview { position: absolute; inset: 10px; }
+/* Cards: contain with safe padding so edge-to-edge artwork
+   (Verified seal, Pepe banner, Duck) is never cropped by the
+   stage radius or the fav/play chips. */
+.preset-card-stage .preset-preview { inset: 16px; }
+.feed-thumb .preset-preview, .result-stage .preset-preview { inset: 14px; }
+.preset-stage .preset-preview { inset: 12px; }
 .preset-preview canvas {
   position: absolute; inset: 0;
   width: 100% !important; height: 100% !important; display: block;
 }
 .preset-skeleton {
   display: block; width: 100%; height: 100%; border-radius: 24px;
-  background: var(--surface-2);
-  animation: skeleton-pulse 1.5s ease-in-out infinite;
+  background:
+    linear-gradient(105deg, transparent 35%,
+      color-mix(in srgb, var(--text) 9%, transparent) 50%, transparent 65%)
+      var(--surface-2);
+  background-size: 220% 100%;
+  animation: skeleton-shimmer 1.6s ease-in-out infinite;
 }
-@keyframes skeleton-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@keyframes skeleton-shimmer {
+  from { background-position: 130% 0; }
+  to { background-position: -90% 0; }
+}
+.preset-card-stage > .preset-skeleton { position: absolute; inset: 16px; width: auto; height: auto; border-radius: 18px; }
 .preview-skeleton-overlay { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .screen-skeleton { height: 280px; border-radius: var(--radius-card); }
 .preview-play-chip {
-  position: absolute; right: 10px; bottom: 10px; z-index: 2; width: 38px; height: 38px;
+  position: absolute; right: 10px; bottom: 10px; z-index: 3; width: 42px; height: 42px;
   display: grid; place-items: center; border-radius: var(--radius-chip);
-  color: var(--accent-text); cursor: pointer;
+  background: var(--glass-bg-strong); color: var(--text); cursor: pointer;
   transition: transform .3s var(--spring);
 }
 .preview-play-chip:active { transform: scale(.85); }
@@ -498,7 +513,7 @@ button.card.inset-row { min-height: 72px; padding: 16px var(--card-pad); }
   background: var(--surface-2); font-size: 17px; outline: none;
 }
 .text-input::placeholder { color: var(--hint); }
-textarea.editor-text { resize: vertical; line-height: 1.45; }
+textarea.editor-text { resize: none; line-height: 1.45; }
 .rows-picker { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .rows-label { font-size: 17px; font-weight: 500; }
 .row-chip { min-height: 42px; padding: 0 17px; }
@@ -536,7 +551,7 @@ textarea.editor-text { resize: vertical; line-height: 1.45; }
 .summary-chip {
   flex: none; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   padding: 6px 12px; border-radius: var(--radius-chip);
-  background: var(--surface-2); color: var(--muted); font-size: 13px; font-weight: 600;
+  background: var(--surface-2); color: var(--muted-strong); font-size: 13px; font-weight: 650;
 }
 .accordion-chevron { color: var(--hint); flex: none; transition: transform .45s var(--spring-soft); }
 .accordion-chevron.is-open { transform: rotate(180deg); }
@@ -562,7 +577,7 @@ textarea.editor-text { resize: vertical; line-height: 1.45; }
 .swatch {
   width: 48px; height: 48px; border-radius: var(--radius-chip); flex: none;
   display: grid; place-items: center; color: #fff;
-  box-shadow: inset 0 0 0 1px var(--separator);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 30%, transparent), 0 1px 3px rgba(0,0,0,.14);
   transition: transform .35s var(--spring);
 }
 .swatch:active { transform: scale(.88); }
@@ -584,7 +599,7 @@ textarea.editor-text { resize: vertical; line-height: 1.45; }
 .colour-trigger .row-text strong { font-size: 17px; }
 .colour-dot {
   width: 42px; height: 42px; flex: none; border-radius: var(--radius-chip);
-  box-shadow: inset 0 0 0 1px var(--separator);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 30%, transparent), 0 1px 3px rgba(0,0,0,.14);
 }
 
 /* Switch rows: 64px+, 17px label, Telegram toggle. */
@@ -595,20 +610,20 @@ textarea.editor-text { resize: vertical; line-height: 1.45; }
   font-size: 17px; font-weight: 500;
 }
 .switch-row small {
-  display: block; color: var(--muted); font-size: 14px; font-weight: 450;
+  display: block; color: var(--muted-strong); font-size: 14px; font-weight: 450;
   margin-top: 3px; line-height: 1.4;
 }
 .switch {
   width: 54px; height: 33px; flex: none; border-radius: var(--radius-chip);
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 1.5px var(--separator);
+  background: color-mix(in srgb, var(--text) 24%, var(--surface));
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 22%, transparent);
   position: relative;
   transition: background .35s var(--ease-out), box-shadow .35s var(--ease-out);
 }
 .switch span {
   position: absolute; top: 3px; left: 3px; width: 27px; height: 27px;
   border-radius: var(--radius-chip); background: var(--thumb);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, .28);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 26%, transparent), 0 2px 6px rgba(0, 0, 0, .32);
   transition: transform .45s var(--spring), background .35s var(--ease-out),
               box-shadow .35s var(--ease-out);
 }
@@ -710,7 +725,7 @@ textarea.editor-text { resize: vertical; line-height: 1.45; }
 }
 .feed-thumb img { width: 100%; height: 100%; object-fit: contain; }
 .feed-title { font-size: 15.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.feed-meta { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.feed-meta { color: var(--muted-strong); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Pill action row */
 .feed-actions {
   display: flex; gap: 4px; margin-top: auto; padding: 4px;
@@ -812,7 +827,7 @@ textarea.editor-text { resize: vertical; line-height: 1.45; }
 .sheet-grabber { width: 42px; height: 5px; border-radius: var(--radius-chip); background: var(--separator); margin: 2px auto 16px; }
 .sheet-head { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
 .sheet-head strong { flex: 1; font-size: 21px; font-weight: 750; letter-spacing: -.01em; }
-.picker-current { width: 40px; height: 40px; border-radius: var(--radius-chip); flex: none; box-shadow: inset 0 0 0 1px var(--separator); }
+.picker-current { width: 40px; height: 40px; border-radius: var(--radius-chip); flex: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 30%, transparent), 0 1px 3px rgba(0,0,0,.14); }
 .picker-square { position: relative; height: 224px; border-radius: 24px; overflow: clip; touch-action: none; cursor: crosshair; }
 .picker-thumb {
   position: absolute; width: 32px; height: 32px; border-radius: var(--radius-chip);
@@ -984,4 +999,25 @@ textarea.editor-text { resize: vertical; line-height: 1.45; }
   .preset-skeleton, .accordion.is-open .accordion-body { animation: none; }
   .dock-indicator, .segmented-indicator, .switch span,
   .accordion-chevron, .guide-chevron, .chip, .swatch { transition-duration: .01ms; }
+}
+
+/* Hide scrollbars: mobile app chrome, content still scrolls. */
+.view::-webkit-scrollbar, .sheet::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.sheet { scrollbar-width: none; }
+
+/* Editor accordions unified into one grouped container (v8.0.1):
+   sections are rows of a single card with inset hairlines, not
+   separate floating cards. */
+.accordion-group { padding: 6px 0; overflow: clip; }
+.accordion-group .accordion { position: relative; }
+.accordion-group .accordion + .accordion::before {
+  content: ""; position: absolute; top: 0; right: 0; left: var(--card-pad);
+  height: 1px; background: var(--separator);
+}
+.accordion-group .accordion-head { min-height: 66px; }
+.summary-swatches { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px;
+  border-radius: var(--radius-chip); background: var(--surface-2); }
+.summary-swatch {
+  width: 20px; height: 20px; border-radius: var(--radius-chip); flex: none;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 30%, transparent);
 }

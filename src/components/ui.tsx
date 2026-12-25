@@ -115,18 +115,27 @@ export function SliderRow({ icon, tint, label, value, display, min, max, disable
 
 /** Collapsible editor section: header with summary chips, spring expand.
     Primary content stays open above these; the rest is one tap away. */
-export function Accordion({ title, summary, open, onToggle, children }: {
+export function Accordion({ title, summary = [], summarySwatches, open, onToggle, children }: {
   title: string
-  summary: string[]
+  summary?: string[]
+  /** Colour dots shown in the collapsed header (Colours section). */
+  summarySwatches?: string[]
   open: boolean
   onToggle: () => void
   children: ReactNode
 }) {
   return (
-    <section className={`card accordion${open ? ' is-open' : ''}`}>
+    <section className={`accordion${open ? ' is-open' : ''}`}>
       <button type="button" className="accordion-head" aria-expanded={open} onClick={onToggle}>
         <span className="accordion-title">{title}</span>
         <span className="accordion-summary">
+          {summarySwatches && summarySwatches.length > 0 && (
+            <span className="summary-swatches" aria-label={`Colours ${summarySwatches.join(', ')}`}>
+              {summarySwatches.map((c, i) => (
+                <span key={`${c}-${i}`} className="summary-swatch" style={{ background: c }} aria-hidden="true" />
+              ))}
+            </span>
+          )}
           {summary.map(chip => <span key={chip} className="summary-chip">{chip}</span>)}
         </span>
         <ChevronDown size={19} className={`accordion-chevron${open ? ' is-open' : ''}`} aria-hidden="true" />

@@ -70,7 +70,7 @@ function PlayChip({ label, onPlay }: { label: string; onPlay: () => void }) {
     <span role="button" tabIndex={0} className="preview-play-chip" aria-label={`Play ${label} once`}
       onClick={e => { e.stopPropagation(); e.preventDefault(); onPlay() }}
       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); e.preventDefault(); onPlay() } }}>
-      <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
+      <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
         <path d="M4 2.5v11l9-5.5z" fill="currentColor" />
       </svg>
     </span>
@@ -321,7 +321,7 @@ export function TgsPreview({ src, autoplay = false }: { src: string; autoplay?: 
     <div className="tgs-preview-wrap" ref={wrap} onMouseEnter={player.playOnce}>
       <div className="preset-preview" ref={mount} />
       {ready && !player.playing && !autoplay && <PlayChip label="animation" onPlay={player.playOnce} />}
-      {near && !ready && !error && <div className="preview-loading">Loading preview…</div>}
+      {near && !ready && !error && <span className="preset-skeleton preview-skeleton-overlay" aria-hidden="true" />}
       {error && <div className="preview-warning">{error}</div>}
     </div>
   )
