@@ -330,7 +330,7 @@ describe('v5.4 template presets + transparent stills', () => {
       expect(doc.bg).toBeUndefined()
     }
     const { readFileSync } = await import('node:fs')
-    const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+    const app = readFileSync(new URL('../src/screens/Editor.tsx', import.meta.url), 'utf8')
     const still = app.slice(app.indexOf('const stillFrame'), app.indexOf('const make ='))
     expect(still).toContain('clearCanvas: true')
     expect(still).not.toContain('fillRect')
@@ -376,7 +376,7 @@ describe('v5.5 server-side preset endpoint', () => {
   it('client source carries no template assets or generators', async () => {
     const { readFileSync, existsSync } = await import('node:fs')
     const meta = readFileSync(new URL('../src/lib/presets.ts', import.meta.url), 'utf8')
-    const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+    const app = readFileSync(new URL('../src/screens/Editor.tsx', import.meta.url), 'utf8')
     for (const src of [meta, app]) {
       expect(src).not.toContain('duck-tag.json')
       expect(src).not.toContain('notebook.json')

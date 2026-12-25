@@ -1,0 +1,320 @@
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronLeft, Package, Sparkles, User, Wand2 } from 'lucide-react'
+import { themeFromStorage, type ThemeName } from './themes'
+import type { ConvertResult, Creation, CtaState, Ctx, Motion, Screen, Tab } from './types'
+import { BrandMark, Spinner } from '../components/ui'
+import { CreateScreen } from '../screens/Home'
+import type { ArtworkTarget } from '../lib/image'
+import { PRESETS, type PresetDef } from '../lib/presets'
+import { applyFullscreenSetting, loadSettings, readLocalSettings, saveSettings, type AppSettings } from '../lib/settings'
+import { applyTelegramTheme, getTelegramWebApp, haptic, isInsideTelegram } from '../lib/telegram'
+
+/* StickerForge v7 shell. State, Telegram wiring and network live here;
+   screens are small modules behind the Ctx seam, lazy-loaded except
+   Create so the home screen parses as little as possible. Dock-only
+   navigation: no Telegram MainButton/SecondaryButton anywhere (hidden
+   once on mount), every action in-app. Normal mode by default;
+   fullscreen and autoplay are CloudStorage settings. */
+
+const PresetsScreen = lazy(() => import('../screens/Library').then(m => ({ default: m.PresetsScreen })))
+const EditorScreen = lazy(() => import('../screens/Editor').then(m => ({ default: m.EditorScreen })))
+const InventoryScreen = lazy(() => import('../screens/Inventory').then(m => ({ default: m.InventoryScreen })))
+const ProfileScreen = lazy(() => import('../screens/Profile').then(m => ({ default: m.ProfileScreen })))
+const ToSvgScreen = lazy(() => import('../screens/Convert').then(m => ({ default: m.ToSvgScreen })))
+const SvgToTgsScreen = lazy(() => import('../screens/Convert').then(m => ({ default: m.SvgToTgsScreen })))
+const SvgToolsScreen = lazy(() => import('../screens/Convert').then(m => ({ default: m.SvgToolsScreen })))
+
+const TABS = [
+  { value: 'inventory', icon: Package, label: 'Inventory' },
+  { value: 'create', icon: Sparkles, label: 'Create' },
+  { value: 'profile', icon: User, label: 'Profile' },
+] as const
+
+function loadCreations(): Creation[] {
+  try { return JSON.parse(window.localStorage.getItem('sf-creations') || '[]') as Creation[] } catch { return [] }
+}
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(new Error('read failed')); r.readAsDataURL(blob)
+  })
+}
+async function thumbFromBlob(blob: Blob): Promise<string | undefined> {
+  try {
+    const url = URL.createObjectURL(blob); const img = new Image(); img.src = url; await img.decode()
+    // Real-quality 512px thumbnail (WebP keeps localStorage small); the
+    // inventory grid is ~170px wide, so this stays crisp on retina.
+    const SIZE = 512
+    const c = document.createElement('canvas'); c.width = SIZE; c.height = SIZE
+    const scale = Math.min(SIZE / img.naturalWidth, SIZE / img.naturalHeight)
+    const g = c.getContext('2d')!
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'
+    g.drawImage(img, (SIZE - img.naturalWidth * scale) / 2, (SIZE - img.naturalHeight * scale) / 2, img.naturalWidth * scale, img.naturalHeight * scale)
+    URL.revokeObjectURL(url)
+    const webp = c.toDataURL('image/webp', 0.92)
+    return webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/png')
+  } catch { return undefined }
+}
+
+/* Browser dev bypass: ?dev=<key> checked against a SHA-256 hash (the key
+   itself is not in the code). Sets a session flag so reloads keep access.
+   Everyone else outside Telegram stays on the gate screen. */
+const DEV_KEY_HASH = '0e2129614134a7c23f12f22d488445ed8dbcb1e1dfb21a315c3bb15b0a42fdee'
+function useDevBypass(): boolean {
+  const [dev, setDev] = useState(() => {
+    try { return window.sessionStorage.getItem('sf-dev') === '1' } catch { return false }
+  })
+  useEffect(() => {
+    if (dev) return
+    const key = new URLSearchParams(window.location.search).get('dev')
+    if (!key || !window.crypto?.subtle) return
+    let alive = true
+    window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)).then(buf => {
+      const hex = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('')
+      if (alive && hex === DEV_KEY_HASH) {
+        try { window.sessionStorage.setItem('sf-dev', '1'); window.sessionStorage.setItem('sf-dev-key', key) } catch { /* optional */ }
+        window.history.replaceState(null, '', window.location.pathname)
+        setDev(true)
+      }
+    }).catch(() => { /* stay gated */ })
+    return () => { alive = false }
+  }, [dev])
+  return dev
+}
+
+export default function App() {
+  const tg = useMemo(() => getTelegramWebApp(), [])
+  const insideTelegram = isInsideTelegram(tg)
+  const devBypass = useDevBypass()
+  const [tab, setTab] = useState<Tab>('create')
+  const [screen, setScreen] = useState<Screen>('create')
+  const [theme, setTheme] = useState<ThemeName>(() => themeFromStorage(window.localStorage.getItem('sf-theme')))
+  const [favourites, setFavourites] = useState<string[]>(() => {
+    try { return JSON.parse(window.localStorage.getItem('sf-fav-templates') || '[]') as string[] } catch { return [] }
+  })
+  const [creations, setCreations] = useState<Creation[]>(loadCreations)
+  const [notice, setNotice] = useState('')
+  const [downloading, setDownloading] = useState('')
+  const [presetDef, setPresetDef] = useState<PresetDef>(PRESETS[0])
+  const [cta, setCta] = useState<CtaState | null>(null)
+  const [sendConfigured, setSendConfigured] = useState(false)
+  const [sending, setSending] = useState('')
+  // Settings: local mirror paints instantly; CloudStorage (source of
+  // truth in Telegram) resolves before home previews fetch/play.
+  const [settings, setSettings] = useState<AppSettings>(() => readLocalSettings())
+  const [settingsReady, setSettingsReady] = useState(false)
+  useEffect(() => {
+    let alive = true
+    loadSettings(tg).then(loaded => {
+      if (!alive) return
+      setSettings(loaded)
+      setSettingsReady(true)
+      applyFullscreenSetting(tg, loaded.fullscreen)
+    }).catch(() => { if (alive) setSettingsReady(true) })
+    return () => { alive = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const updateSettings = useCallback((patch: Partial<AppSettings>) => {
+    setSettings(prev => {
+      const next = { ...prev, ...patch }
+      saveSettings(tg, next)
+      if (patch.fullscreen !== undefined) applyFullscreenSetting(tg, next.fullscreen)
+      return next
+    })
+    haptic(tg, 'selection')
+  }, [tg])
+  // Keep the toggle honest if the user exits fullscreen from Telegram UI.
+  useEffect(() => {
+    if (!insideTelegram || !tg?.onEvent) return
+    const onFullscreen = () => {
+      applyTelegramTheme(tg)
+      setSettings(prev => {
+        if (prev.fullscreen === Boolean(tg.isFullscreen)) return prev
+        const next = { ...prev, fullscreen: Boolean(tg.isFullscreen) }
+        saveSettings(tg, next)
+        return next
+      })
+    }
+    tg.onEvent('fullscreenChanged', onFullscreen)
+    return () => tg.offEvent?.('fullscreenChanged', onFullscreen)
+  }, [tg, insideTelegram])
+  useEffect(() => {
+    fetch('/api/config').then(r => r.json())
+      .then((d: { sendConfigured?: boolean }) => setSendConfigured(Boolean(d.sendConfigured)))
+      .catch(() => setSendConfigured(false))
+  }, [])
+  const canSend = insideTelegram && sendConfigured && Boolean(tg?.initData)
+  const sendToChat = useCallback(async (blob: Blob | null, filename: string) => {
+    if (!blob || sending) return
+    if (!tg?.initData) { setNotice('Open StickerForge inside Telegram to send to chat.'); return }
+    setSending(filename)
+    try {
+      const bytes = new Uint8Array(await blob.arrayBuffer())
+      let binary = ''
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+      const response = await fetch('/api/bot?action=send', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ initData: tg.initData, filename, mime: blob.type, dataBase64: btoa(binary) }),
+      })
+      const data = await response.json().catch(() => ({})) as { ok?: boolean; error?: string; deliveredAs?: string }
+      if (!response.ok || !data.ok) throw new Error(data.error || 'Send to chat failed.')
+      setNotice(data.deliveredAs === 'document'
+        ? 'Sent to your chat with @TgsForgeBot as a file.'
+        : 'Sent to your chat with @TgsForgeBot — tap it there to save or forward.')
+      haptic(tg, 'success')
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Send to chat failed.') }
+    finally { setSending('') }
+  }, [sending, tg])
+
+  useEffect(() => {
+    try { tg?.MainButton?.hide(); tg?.SecondaryButton?.hide() } catch { /* optional */ }
+    applyTelegramTheme(tg)
+  }, [tg])
+  useEffect(() => { document.documentElement.dataset.sfTheme = theme; window.localStorage.setItem('sf-theme', theme) }, [theme])
+  useEffect(() => { try { window.localStorage.setItem('sf-fav-templates', JSON.stringify(favourites)) } catch { /* quota */ } }, [favourites])
+  const toggleFavourite = useCallback((id: string) => {
+    haptic(tg, 'selection')
+    setFavourites(prev => prev.includes(id) ? prev.filter(x => x !== id) : [id, ...prev])
+  }, [tg])
+  useEffect(() => { try { window.localStorage.setItem('sf-creations', JSON.stringify(creations.slice(0, 60))) } catch { /* quota */ } }, [creations])
+
+  const go = useCallback((next: Screen) => {
+    haptic(tg, 'selection'); setScreen(next)
+    if (next === 'inventory' || next === 'create' || next === 'profile') setTab(next)
+    setNotice('')
+  }, [tg])
+
+  const authHeaders = useCallback((): Record<string, string> => {
+    const headers: Record<string, string> = {}
+    if (tg?.initData) headers['X-Telegram-Init-Data'] = tg.initData
+    try {
+      const devKey = window.sessionStorage.getItem('sf-dev-key')
+      if (devKey) headers['X-Dev-Key'] = devKey
+    } catch { /* optional */ }
+    return headers
+  }, [tg])
+  // Every screen opens at the top — never inherit the last page's scroll.
+  const viewRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { viewRef.current?.scrollTo({ top: 0, left: 0 }) }, [screen, presetDef.id])
+
+  const isSubPage = screen !== 'inventory' && screen !== 'create' && screen !== 'profile'
+  useEffect(() => {
+    const back = tg?.BackButton
+    if (!insideTelegram || !back) return
+    if (!isSubPage) { try { back.hide() } catch { /* optional */ } return }
+    const onBack = () => go(screen === 'editor' ? 'presets' : 'create')
+    try { back.onClick(onBack); back.show() } catch { /* optional */ }
+    return () => { try { back.offClick(onBack) } catch { /* optional */ } }
+  }, [tg, insideTelegram, isSubPage, screen, go])
+  const download = useCallback(async (blob: Blob | null, filename: string, contentType: string) => {
+    if (!blob || downloading) return
+    setDownloading(filename); let handed = false
+    try {
+      if (insideTelegram && tg?.downloadFile && (!tg.isVersionAtLeast || tg.isVersionAtLeast('8.0'))) {
+        const response = await fetch('/api/export', { method: 'POST', headers: { 'X-Export-Type': contentType, 'X-Export-Name': filename }, body: blob })
+        const data = await response.json().catch(() => ({})) as { url?: string; error?: string }
+        if (!response.ok || !data.url) throw new Error(data.error || 'Download could not be prepared.')
+        handed = true
+        tg.downloadFile({ url: data.url, file_name: filename }, accepted => {
+          setDownloading(''); setNotice(accepted ? `${filename} download accepted by Telegram.` : 'Download cancelled.')
+        })
+      } else {
+        const url = URL.createObjectURL(blob); const a = document.createElement('a')
+        a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove()
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+        setNotice(`${filename} download started.`)
+        try { window.localStorage.setItem('sf-downloads', String(Number(window.localStorage.getItem('sf-downloads') || 0) + 1)) } catch { /* optional */ }
+      }
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Download failed.') }
+    finally { if (!handed) setDownloading('') }
+  }, [downloading, insideTelegram, tg])
+
+  const saveCreation = useCallback(async (title: string, kind: string, blob: Blob | null, filename: string, thumbBlob?: Blob | null) => {
+    const thumb = thumbBlob ? await thumbFromBlob(thumbBlob) : undefined
+    let dataUrl: string | undefined
+    if (blob && blob.size < 300_000) { try { dataUrl = await blobToDataUrl(blob) } catch { /* optional */ } }
+    setCreations(prev => [{ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, title, kind, created: Date.now(), thumb, filename, dataUrl }, ...prev])
+  }, [])
+
+  const convert = useCallback(async (file: File, opts: { motion: Motion; target: ArtworkTarget; quality?: string; padding?: number; removeBackground?: boolean; tolerance?: number }): Promise<ConvertResult> => {
+    const { prepareArtwork, renderStaticExport } = await import('../lib/image')
+    const prepared = await prepareArtwork(file, { removeBackground: Boolean(opts.removeBackground), tolerance: opts.tolerance ?? 32 })
+    const padding = (opts.padding ?? 2) / 100
+    let webpBlob: Blob | null = null, pngBlob: Blob | null = null
+    try { webpBlob = (await renderStaticExport(prepared, opts.target, 'webp', padding)).blob } catch { /* optional */ }
+    try { pngBlob = (await renderStaticExport(prepared, opts.target, 'png', padding)).blob } catch { /* optional */ }
+    const response = await fetch('/api/vectorize', {
+      method: 'POST',
+      headers: { 'Content-Type': prepared.uploadType, ...authHeaders(), 'X-Trace-Options': JSON.stringify({ removeBackground: Boolean(opts.removeBackground), quality: opts.quality || 'auto', motion: opts.motion, padding }) },
+      body: prepared.upload,
+    })
+    const data = await response.json().catch(() => ({})) as Record<string, unknown>
+    if (!response.ok) throw new Error(String(data.error || 'Conversion failed.'))
+    let tgsBlob: Blob | null = null
+    if (typeof data.tgs === 'string' && data.tgs) {
+      tgsBlob = new Blob([Uint8Array.from(atob(data.tgs), c => c.charCodeAt(0))], { type: 'application/x-tgsticker' })
+    }
+    return { svg: String(data.svg || ''), tgsBlob, webpBlob, pngBlob, tgsBytes: Number(data.tgsBytes || tgsBlob?.size || 0), paths: Number(data.paths || 0), profile: String(data.profile || 'Auto'), note: String(data.tgsError || prepared.sourceNote || '') }
+  }, [authHeaders])
+
+  const ctx: Ctx = { tg, go, download, downloading, setNotice, saveCreation, convert, creations, setCreations, theme, setTheme, inside: insideTelegram, canSend, sending, sendToChat, setCta, openPreset: p => { setPresetDef(p); go('editor') }, favourites, toggleFavourite, authHeaders, settings, settingsReady, updateSettings }
+
+  if ((!insideTelegram || !tg?.initData) && !devBypass) {
+    return (
+      <main className="app-shell gate-shell">
+        <div className="gate-card">
+          <BrandMark size={72} />
+          <h1>StickerForge</h1>
+          <p>Open StickerForge in Telegram to create preset TGS stickers, convert PNG to SVG and SVG to TGS.</p>
+          <a className="btn btn-primary gate-button" href="https://t.me/TgsForgeBot">Open @TgsForgeBot</a>
+        </div>
+      </main>
+    )
+  }
+
+  const tabIndex = TABS.findIndex(t => t.value === tab)
+  return (
+    <main className="app-shell">
+      <header className="app-header">
+        <BrandMark size={30} />
+        <strong className="wordmark">StickerForge</strong>
+        {isSubPage && !insideTelegram && (
+          <button type="button" className="back-btn" aria-label="Back" onClick={() => go('create')}>
+            <ChevronLeft size={22} />
+          </button>
+        )}
+      </header>
+      <div className="views">
+        <div ref={viewRef} className="view">
+          <Suspense fallback={<div className="page"><div className="preset-skeleton screen-skeleton" aria-label="Loading" /></div>}>
+            {screen === 'create' && <CreateScreen ctx={ctx} />}
+            {screen === 'presets' && <PresetsScreen ctx={ctx} />}
+            {screen === 'editor' && <EditorScreen key={presetDef.id} ctx={ctx} preset={presetDef} />}
+            {screen === 'inventory' && <InventoryScreen ctx={ctx} />}
+            {screen === 'profile' && <ProfileScreen ctx={ctx} />}
+            {screen === 'tosvg' && <ToSvgScreen ctx={ctx} />}
+            {screen === 'svgtotgs' && <SvgToTgsScreen ctx={ctx} />}
+            {screen === 'svgtools' && <SvgToolsScreen ctx={ctx} />}
+          </Suspense>
+          {notice && <p className="notice" role="status">{notice}</p>}
+        </div>
+      </div>
+      {cta && (
+        <div className="action-bar">
+          <button type="button" className="btn btn-primary cta-main" disabled={cta.disabled || cta.busy} onClick={cta.onClick}>
+            {cta.busy ? <Spinner size={19} /> : <Wand2 size={19} />} {cta.label}
+          </button>
+        </div>
+      )}
+      <nav className="tab-bar" aria-label="Main">
+        <span className="dock-indicator" aria-hidden="true"
+          style={{ transform: `translateX(calc(${tabIndex} * (100% + 4px)))` }} />
+        {TABS.map(({ value, icon: Icon, label }) => (
+          <button key={value} type="button" className={tab === value ? 'is-active' : ''}
+            onClick={() => go(value)} aria-current={tab === value ? 'page' : undefined}>
+            <Icon size={21} /><span>{label}</span>
+          </button>
+        ))}
+      </nav>
+    </main>
+  )
+}

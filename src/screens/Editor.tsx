@@ -1,0 +1,444 @@
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { MoveHorizontal, MoveVertical, Plus, RotateCw, Shapes, Type } from 'lucide-react'
+import type { Ctx } from '../app/types'
+import { useCta } from '../app/useCta'
+import { PresetPreview } from '../components/Preview'
+import { DownloadButtons, SendRow } from '../components/ResultCard'
+import { Accordion, Segmented, SliderRow, Spinner, Switch, UploadZone } from '../components/ui'
+import { formatBytes } from '../lib/format'
+import type { AnimMode, PresetDef } from '../lib/presets'
+import { SLOT_FONTS, parseUploadedFont, type SlotStyle } from '../lib/slotshapes'
+import type { ArtworkTarget } from '../lib/image'
+import { haptic } from '../lib/telegram'
+
+const ColourPicker = lazy(() => import('../components/ColourPicker').then(m => ({ default: m.ColourPicker })))
+
+type EditorResult = { tgs: Blob; png: Blob | null; webp: Blob | null; bytes: number }
+
+/* Preset editor. Preview and export are built by the same server
+   document, so what the user sees is exactly what exports; original
+   animation timing is untouched. Controls follow the preset slot
+   type and fixed-fit rules — nothing generic that does nothing. */
+
+export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
+  const [text, setText] = useState(preset.defaultText)
+  const [secondaryText, setSecondaryText] = useState(preset.secondary?.defaultText ?? '')
+  const [openSection, setOpenSection] = useState<string | null>(null)
+  const [content, setContent] = useState<'text' | 'logo'>(preset.slotType === 'logo' ? 'logo' : 'text')
+  const [logoFile, setLogoFile] = useState<File | null>(null)
+  const [logoSvg, setLogoSvg] = useState('')
+  const [fontId, setFontId] = useState(preset.defaultFontId ?? 'baloo-2')
+  const [lines, setLines] = useState(1)
+  const [customFont, setCustomFont] = useState<{ name: string; base64: string } | null>(null)
+  const [colour, setColour] = useState(preset.defaultColour)
+  const [accent, setAccent] = useState(preset.defaultAccent)
+  const [gradient, setGradient] = useState(false)
+  const [gradientTo, setGradientTo] = useState('#38bdf8')
+  const [outline, setOutline] = useState(false)
+  const [outlineWidth, setOutlineWidth] = useState(6)
+  const [outlineColour, setOutlineColour] = useState('#16202b')
+  const [size, setSize] = useState(100)
+  const [dx, setDx] = useState(0)
+  const [dy, setDy] = useState(0)
+  const [rotation, setRotation] = useState(0)
+  const [mode, setMode] = useState<AnimMode>('normal')
+  const [gentleMotion, setGentleMotion] = useState(false)
+  const [previewState, setPreviewState] = useState<'loading' | 'updating' | 'ready'>('loading')
+  const [logoBusy, setLogoBusy] = useState(false)
+  const [target, setTarget] = useState<ArtworkTarget>('sticker')
+  const [picker, setPicker] = useState<'colour' | 'accent' | 'gradientTo' | 'outlineColour' | null>(null)
+  const [doc, setDoc] = useState<Record<string, unknown> | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<EditorResult | null>(null)
+  const fontInput = useRef<HTMLInputElement>(null)
+  const recent = useMemo<string[]>(() => {
+    try { return JSON.parse(window.localStorage.getItem('sf-recent-colours') || '[]') as string[] } catch { return [] }
+  }, [picker])
+
+  const style: SlotStyle = {
+    colour, gradient, gradientTo, outline, outlineWidth, outlineColour,
+    size, dx, dy, rotation,
+  }
+
+  const presetParams = useCallback((action: 'preview' | 'export') => ({
+    action, presetId: preset.id, text, secondaryText, content,
+    logoSvg: content === 'logo' ? logoSvg : undefined,
+    fontId, uploadedFontBase64: customFont?.base64,
+    accent, mode, gentleMotion, style,
+  }), [preset, text, secondaryText, content, logoSvg, fontId, customFont, accent, mode, gentleMotion,
+    colour, gradient, gradientTo, outline, outlineWidth, outlineColour, size, dx, dy, rotation]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const buildDoc = useCallback(async (): Promise<Record<string, unknown>> => {
+    const response = await fetch('/api/preset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...ctx.authHeaders() },
+      body: JSON.stringify(presetParams('preview')),
+    })
+    const data = await response.json().catch(() => ({})) as { doc?: Record<string, unknown>; error?: string }
+    if (!response.ok || !data.doc) throw new Error(data.error || 'Preview could not be built.')
+    return data.doc
+  }, [presetParams, ctx])
+
+  useEffect(() => {
+    // Display-font CSS is render-blocking weight on home; load it only
+    // when an editor (font chips) actually opens.
+    if (document.querySelector('link[data-sf-fonts]')) return
+    const link = document.createElement('link')
+    link.rel = 'stylesheet'
+    link.dataset.sfFonts = '1'
+    link.href = 'https://fonts.googleapis.com/css2?family=Anton&family=Roboto:wght@500;700;900&family=Open+Sans:wght@600;800&family=Montserrat:wght@600;800&family=Poppins:wght@600;800&family=Lobster&family=Luckiest+Guy&family=Baloo+2:wght@600;800&family=Big+Shoulders+Display:wght@700;900&family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Fredoka:wght@500;700&family=JetBrains+Mono:wght@700;800&family=Pacifico&family=Playfair+Display:wght@700;900&family=Rubik+Mono+One&family=Russo+One&family=Saira+Stencil+One&family=Space+Grotesk:wght@500;700&display=swap'
+    document.head.appendChild(link)
+  }, [])
+  const previewVersion = useRef(0)
+  useEffect(() => {
+    const version = ++previewVersion.current
+    setPreviewState(prev => (prev === 'ready' ? 'updating' : 'loading'))
+    const timer = window.setTimeout(() => {
+      buildDoc()
+        .then(next => {
+          if (previewVersion.current !== version) return
+          setDoc(next); setPreviewState('ready')
+        })
+        .catch(error => {
+          if (previewVersion.current !== version) return
+          setPreviewState('ready')
+          ctx.setNotice(error instanceof Error ? error.message : 'Preview could not be built.')
+        })
+    }, 240)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [buildDoc])
+
+  const pickLogo = async (file: File) => {
+    setLogoFile(file); setResult(null); setLogoSvg(''); setLogoBusy(true)
+    try {
+      if (/svg|xml/.test(file.type) || /\.(svg|xml)$/i.test(file.name)) {
+        const { shrinkSvgText } = await import('../lib/image')
+        const shrunk = shrinkSvgText(await file.text())
+        if (shrunk.length <= 2_500_000) {
+          setLogoSvg(shrunk)
+        } else {
+          // Very detailed SVG: rasterize + trace it down instead of
+          // rejecting the user's logo for its file size.
+          ctx.setNotice('Simplifying your logo…')
+          const made = await ctx.convert(file, { motion: 'still', target: 'sticker', quality: 'auto' })
+          if (!made.svg) throw new Error('That logo could not be read.')
+          setLogoSvg(made.svg)
+          ctx.setNotice('Logo simplified — it is now inside the preset.')
+        }
+      } else {
+        ctx.setNotice('Tracing your logo…')
+        const made = await ctx.convert(file, { motion: 'still', target: 'sticker', quality: 'auto' })
+        if (!made.svg) throw new Error('That logo could not be traced.')
+        setLogoSvg(made.svg)
+        ctx.setNotice('Logo traced — it is now inside the preset.')
+      }
+    } catch (error) {
+      ctx.setNotice(error instanceof Error ? error.message : 'That logo could not be used.')
+    } finally { setLogoBusy(false) }
+  }
+
+  const pickFont = async (file: File) => {
+    try {
+      const parsed = await parseUploadedFont(file)
+      setCustomFont(parsed)
+      try { window.localStorage.setItem('sf-custom-font-name', parsed.name) } catch { /* optional */ }
+      ctx.setNotice(`Font “${parsed.name}” loaded and applied.`)
+      haptic(ctx.tg, 'success')
+    } catch {
+      ctx.setNotice('That font file could not be read. Use a .ttf, .otf or .woff font.')
+    }
+  }
+
+  const stillFrame = async (built: Record<string, unknown>, px: number, type: 'image/png' | 'image/webp'): Promise<Blob | null> => {
+    try {
+      const host = document.createElement('div')
+      host.style.cssText = `position:fixed;left:-9999px;top:0;width:${px}px;height:${px}px;background:transparent`
+      document.body.appendChild(host)
+      const lottie = (await import('lottie-web')).default
+      const item = lottie.loadAnimation({
+        container: host, renderer: 'canvas', loop: false, autoplay: false,
+        animationData: JSON.parse(JSON.stringify(built)) as Record<string, unknown>,
+        rendererSettings: { clearCanvas: true, preserveAspectRatio: 'xMidYMid meet' },
+      })
+      await new Promise<void>(resolve => {
+        item.addEventListener('DOMLoaded', () => resolve())
+        window.setTimeout(resolve, 1200)
+      })
+      item.goToAndStop(Math.round(item.totalFrames * 0.45), true)
+      const canvas = host.querySelector('canvas')
+      const blob = canvas
+        ? await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, type, 0.92))
+        : null
+      item.destroy(); host.remove()
+      return blob
+    } catch { return null }
+  }
+
+  const make = async () => {
+    setBusy(true); setResult(null)
+    try {
+      const response = await fetch('/api/preset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...ctx.authHeaders() },
+        body: JSON.stringify(presetParams('export')),
+      })
+      const data = await response.json().catch(() => ({})) as { doc?: Record<string, unknown>; tgsBase64?: string; error?: string }
+      if (!response.ok || !data.doc || !data.tgsBase64) throw new Error(data.error || 'Could not make it.')
+      const built = data.doc
+      const tgs = new Blob([Uint8Array.from(atob(data.tgsBase64), c => c.charCodeAt(0))], { type: 'application/x-tgsticker' })
+      const px = target === 'emoji' ? 100 : 512
+      const [png, webp] = await Promise.all([
+        stillFrame(built, px, 'image/png'),
+        stillFrame(built, px, 'image/webp'),
+      ])
+      setResult({ tgs, png, webp, bytes: tgs.size })
+      await ctx.saveCreation(`${preset.name}: ${content === 'logo' ? (logoFile?.name || 'logo') : text}`,
+        target === 'emoji' ? 'Preset emoji' : 'Preset sticker', tgs, `${preset.id}.tgs`, png)
+      haptic(ctx.tg, 'success')
+    } catch (error) {
+      ctx.setNotice(error instanceof Error ? error.message : 'Could not make it.')
+    } finally { setBusy(false) }
+  }
+
+  const colourRow = (label: string, value: string, key: typeof picker) => (
+    <button className="colour-trigger" onClick={() => setPicker(key)} aria-haspopup="dialog">
+      <span className="colour-dot" style={{ background: value }} />
+      <span className="row-text"><strong>{label}</strong><small>{value}</small></span>
+    </button>
+  )
+  const pickerValue = picker === 'colour' ? colour
+    : picker === 'accent' ? accent
+    : picker === 'gradientTo' ? gradientTo : outlineColour
+  const pickerSet = (value: string) => {
+    if (picker === 'colour') setColour(value)
+    else if (picker === 'accent') setAccent(value)
+    else if (picker === 'gradientTo') setGradientTo(value)
+    else if (picker === 'outlineColour') setOutlineColour(value)
+  }
+
+  const fixed = Boolean(preset.fixedFit)
+  const rowCount = preset.lineSelector ? lines : (preset.maxLines ?? 4)
+  const maxPerLine = preset.maxCharsPerLine ?? 30
+  const cleanText = (value: string, lineCount: number) => {
+    if (!preset.maxCharsPerLine) return value.slice(0, 60)
+    const parts = value.replace(/\r\n?/g, '\n').split('\n')
+    if (lineCount <= 1) return parts.join(' ').slice(0, maxPerLine)
+    if (parts.length > lineCount) {
+      const head = parts.slice(0, lineCount - 1)
+      head.push(parts.slice(lineCount - 1).filter(Boolean).join(' '))
+      return head.map(l => l.slice(0, maxPerLine)).join('\n')
+    }
+    return parts.map(l => l.slice(0, maxPerLine)).join('\n')
+  }
+  const swatchRow = (label: string, swatches: string[] | undefined, value: string,
+    apply: (v: string) => void, pickerKey: typeof picker) => swatches ? (
+    <div className="swatch-block">
+      <p className="field-label">{label}</p>
+      <div className="swatch-row">
+        {swatches.map(c => (
+          <button key={c} className={`swatch${value.toLowerCase() === c ? ' is-active' : ''}`}
+            style={{ background: c }} aria-label={`${label} ${c}`} aria-pressed={value.toLowerCase() === c}
+            onClick={() => apply(c)}>{value.toLowerCase() === c && <span className="swatch-check">✓</span>}</button>
+        ))}
+        <button className="swatch swatch-custom" aria-label={`Custom ${label.toLowerCase()}`}
+          onClick={() => setPicker(pickerKey)}><Plus size={15} /></button>
+      </div>
+    </div>
+  ) : null
+  const previewBusy = previewState !== 'ready' || logoBusy
+  const fontName = customFont?.name ?? SLOT_FONTS.find(f => f.id === fontId)?.name ?? 'Font'
+  const toggleSection = (id: string) => setOpenSection(prev => (prev === id ? null : id))
+
+  useCta(ctx, { label: busy ? 'Making…' : 'Make TGS sticker', onClick: () => void make(), busy })
+  return (
+    <section className="page">
+      <div className="page-head"><h1>{preset.name}</h1><p>{preset.sub}</p></div>
+      <div className="card editor-card">
+        
+        <div className={`preset-stage checker${previewBusy ? ' is-updating' : ''}`} aria-busy={previewBusy}>
+          {doc
+            ? <PresetPreview document={doc} label={preset.name} mode="editor" paused={picker !== null} />
+            : <div className="preset-preview preset-preview-empty" aria-hidden="true" />}
+          {previewBusy && (
+            <div className="preview-overlay" role="status" aria-live="polite">
+              <Spinner size={22} />
+              <span>{logoBusy ? 'Tracing logo…' : previewState === 'loading' ? 'Loading animation…' : 'Updating animation…'}</span>
+            </div>
+          )}
+        </div>
+        {preset.slotType === 'both' && (
+          <Segmented columns={2} value={content} onChange={setContent}
+            options={[{ value: 'text', label: 'Words' }, { value: 'logo', label: 'Logo / image' }]} />
+        )}
+        {content === 'text' && preset.slotType !== 'logo' ? (
+          <div className="words-block">
+            <div className="words-head">
+              <p className="field-label">{preset.textLabel ?? (preset.id === 'gift-notebook' ? 'Note on the page' : 'Your words')}</p>
+              {preset.maxCharsPerLine && (
+                <span className="char-count">{text.replace(/\n/g, '').length}/{maxPerLine * rowCount}</span>
+              )}
+            </div>
+            {preset.multiline
+              ? <textarea className="text-input editor-text" value={text} rows={preset.lineSelector ? lines : 2}
+                  placeholder={preset.id === 'verified-badge' ? 'Your initials, e.g. AB' : 'Type something short and punchy'} aria-label="Preset text"
+                  onChange={e => setText(cleanText(e.target.value, rowCount))} />
+              : <input className="text-input" value={text} maxLength={maxPerLine}
+                  placeholder={preset.id === 'verified-badge' ? 'Your initials, e.g. AB' : 'Type something short and punchy'} aria-label="Preset text"
+                  onChange={e => setText(cleanText(e.target.value, 1))} />}
+            {preset.maxCharsPerLine && (
+              <p className="hint">
+                {preset.lineSelector
+                  ? `Fits ${rowCount} row${rowCount > 1 ? 's' : ''} on the artwork, ${maxPerLine} characters a row.`
+                  : rowCount > 1
+                    ? `Up to ${rowCount} rows, ${maxPerLine} characters a row.`
+                    : `One row, up to ${maxPerLine} characters.`}
+              </p>
+            )}
+            {preset.lineSelector && (
+              <div className="rows-picker">
+                <span className="rows-label">Rows on artwork</span>
+                <div className="chip-row" role="radiogroup" aria-label="Rows on artwork">
+                  {[1, 2, 3].map(n => (
+                    <button key={n} role="radio" aria-checked={lines === n}
+                      className={`chip row-chip${lines === n ? ' is-active' : ''}`}
+                      onClick={() => { setLines(n); setText(cleanText(text, n)) }}>{n}</button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {preset.pushOption && (
+              <div className="rows-picker">
+                <span className="rows-label">Duck mood</span>
+                <Segmented columns={2} value={mode} onChange={setMode}
+                  options={[{ value: 'normal', label: 'Steady' }, { value: 'push', label: 'Shake it' }]} />
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="logo-upload-box">
+            <UploadZone accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg,.xml"
+              label={logoBusy ? 'Tracing logo…' : 'Choose logo'} hint="PNG, JPG, WebP or SVG — traced into the preset"
+              file={logoFile} onFile={f => void pickLogo(f)} />
+            <p className="hint">{logoBusy
+              ? 'Tracing your logo into the preset — watch the preview update.'
+              : 'Transparent PNG logos work best. Need a cleaner trace first? Use PNG to SVG on Create.'}</p>
+          </div>
+        )}
+        {preset.motionOption && (
+          <div className="switch-row"><span>Gentle motion<small>Soft float and pulse — off keeps the exact still card</small></span>
+            <Switch checked={gentleMotion} label="Gentle motion" onChange={setGentleMotion} />
+          </div>
+        )}
+        {preset.secondary && (
+          <div className="words-block">
+            <div className="words-head">
+              <p className="field-label">{preset.secondary.label}</p>
+              <span className="char-count">{secondaryText.length}/{preset.secondary.maxChars}</span>
+            </div>
+            <input className="text-input" value={secondaryText} maxLength={preset.secondary.maxChars}
+              placeholder="Signed by…"
+              aria-label={preset.secondary.label}
+              onChange={e => setSecondaryText(e.target.value.replace(/\n/g, ' ').slice(0, preset.secondary!.maxChars))} />
+            <p className="hint">{preset.secondary.hint}. Leave empty to skip it.</p>
+          </div>
+        )}
+      </div>
+
+      {preset.slotType !== 'logo' && (
+      <Accordion title="Typeface" summary={[fontName]}
+        open={openSection === 'typeface'} onToggle={() => toggleSection('typeface')}>
+        <div className="font-grid">
+          {SLOT_FONTS.map(f => (
+            <button key={f.id} className={`chip${!customFont && fontId === f.id ? ' is-active' : ''}`}
+              style={{ fontFamily: f.stack }} onClick={() => { setCustomFont(null); setFontId(f.id) }}>{f.name}</button>
+          ))}
+          <button className={`chip upload-font${customFont ? ' is-active' : ''}`} onClick={() => fontInput.current?.click()}>
+            <Plus size={14} /> {customFont ? customFont.name : 'Upload font'}
+          </button>
+          <input ref={fontInput} type="file" accept=".ttf,.otf,.woff,.woff2,font/*" hidden
+            onChange={e => { const f = e.target.files?.[0]; if (f) void pickFont(f); e.target.value = '' }} />
+        </div>
+        <p className="hint">Clean defaults up top, display faces below. Upload your own .ttf / .otf / .woff and it applies instantly.</p>
+      </Accordion>
+      )}
+
+      {!(preset.slotType === 'logo' && preset.hideAccent) && (
+      <Accordion title="Colours" summary={[colour, ...(preset.hideAccent ? [] : [accent])]}
+        open={openSection === 'colours'} onToggle={() => toggleSection('colours')}>
+        {fixed ? (<>
+          {content === 'text' && preset.slotType !== 'logo'
+            ? swatchRow('Word colour', preset.textSwatches, colour, setColour, 'colour')
+            : <p className="hint">Your logo keeps its own colours here.</p>}
+          {!preset.hideAccent && swatchRow(preset.accentLabel ?? 'Artwork colour', preset.accentSwatches, accent, setAccent, 'accent')}
+          {preset.id === 'cube-text' && (<>
+            <div className="switch-row"><span>Gradient cube face</span>
+              <Switch checked={gradient} label="Gradient words" onChange={setGradient} />
+            </div>
+            {gradient && (
+              <div className="custom-colour">{colourRow('Gradient to', gradientTo, 'gradientTo')}</div>
+            )}
+          </>)}
+        </>) : (<>
+        <div className="custom-colour">
+          {content === 'text' && colourRow('Word colour', colour, 'colour')}
+          {colourRow('Artwork colour', accent, 'accent')}
+          {gradient && colourRow('Gradient to', gradientTo, 'gradientTo')}
+          {outline && colourRow('Outline colour', outlineColour, 'outlineColour')}
+        </div>
+        <div className="switch-row"><span>Gradient words</span>
+          <Switch checked={gradient} label="Gradient words" onChange={setGradient} />
+        </div>
+        <div className="switch-row"><span>Outline</span>
+          <Switch checked={outline} label="Outline" onChange={setOutline} />
+        </div>
+        <SliderRow icon={<Shapes size={17} />} tint="green" label="Outline width" value={outlineWidth}
+          display={`${outlineWidth}px`} min={1} max={20} disabled={!outline} onChange={setOutlineWidth} />
+        </>)}
+        {picker && (
+          <Suspense fallback={null}><ColourPicker label={picker === 'colour' ? 'Words' : picker === 'accent' ? 'Artwork' : picker === 'gradientTo' ? 'Gradient' : 'Outline'}
+            value={pickerValue} recent={recent} onChange={pickerSet}
+            onClose={finalHex => {
+              setPicker(null)
+              try {
+                const next = [finalHex, ...recent.filter(c => c !== finalHex)].slice(0, 12)
+                window.localStorage.setItem('sf-recent-colours', JSON.stringify(next))
+              } catch { /* quota */ }
+            }} /></Suspense>
+        )}
+      </Accordion>
+      )}
+
+      <Accordion title="Fit & placement" summary={[`${size}%`]}
+        open={openSection === 'fit'} onToggle={() => toggleSection('fit')}>
+        <SliderRow icon={<Type size={17} />} tint="blue" label="Size" value={size} display={`${size}%`} min={50} max={160} onChange={setSize} />
+        {!fixed && (<>
+        <SliderRow icon={<MoveHorizontal size={17} />} tint="violet" label="Move left / right" value={dx} display={`${dx}px`} min={-90} max={90} onChange={setDx} />
+        <SliderRow icon={<MoveVertical size={17} />} tint="pink" label="Move up / down" value={dy} display={`${dy}px`} min={-90} max={90} onChange={setDy} />
+        <SliderRow icon={<RotateCw size={17} />} tint="amber" label="Tilt" value={rotation} display={`${rotation}°`} min={-45} max={45} onChange={setRotation} />
+        </>)}
+        {fixed && <p className="hint">Placement is locked to the artwork so words never drift off it — size is yours to play with.</p>}
+      </Accordion>
+
+      <Accordion title="Output" summary={[target === 'sticker' ? 'Sticker 512' : 'Emoji 100']}
+        open={openSection === 'output'} onToggle={() => toggleSection('output')}>
+        <Segmented columns={2} value={target} onChange={setTarget}
+          options={[{ value: 'sticker', label: 'Sticker 512' }, { value: 'emoji', label: 'Emoji 100' }]} />
+        <p className="hint">TGS is always a 512×512 canvas at 60 FPS (Telegram scales emoji down), looped, max 64 KB. PNG and WebP stills keep a transparent background.</p>
+      </Accordion>
+
+
+      {result && (
+        <section className="card result-card">
+          <p className="result-meta">TGS ready · {formatBytes(result.bytes)} · {preset.name}</p>
+          <SendRow ctx={ctx} blob={result.tgs} filename={`${preset.id}.tgs`} type="application/x-tgsticker" label="TGS" />
+          <DownloadButtons ctx={ctx} files={[
+            { blob: result.png, filename: `${preset.id}.png`, type: 'image/png', label: 'PNG still' },
+            { blob: result.webp, filename: `${preset.id}.webp`, type: 'image/webp', label: 'WebP still' },
+          ]} />
+        </section>
+      )}
+    </section>
+  )
+}
+

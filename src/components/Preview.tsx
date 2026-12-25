@@ -1,0 +1,278 @@
+import { useEffect, useRef, useState } from 'react'
+import type { AnimationItem } from 'lottie-web'
+import { autoplayBudget, buildQueue, claimTapPlay, perfProfile } from '../lib/perf'
+
+/* Animation previews, load-scaled for low-end devices.
+ *
+ * Player choice (v6.1 research, kept): Telegram's rlottie/tlottie are
+ * native C++ renderers with no maintained official web build; the
+ * modern web option (@lottiefiles/dotlottie-web, ThorVG WASM) downloads
+ * ~500 KB compressed WASM before first frame vs lottie-web's ~77 KB
+ * gzip JS. On a low-end phone that download+compile is the heavier
+ * path, so we keep lottie-web's canvas renderer, lazy-loaded, and
+ * simply never autoplay outside the editor.
+ *
+ * Card mode (home/library/inventory/result): static representative
+ * frame on every tier. Tap the play chip (or hover) to play ONCE, then
+ * back to static. One global playback slot. Instantiation is queued so
+ * a grid never parses many animations in one frame; destroyed on
+ * unmount. Autoplay is a settings opt-in (default off), budget-capped.
+ *
+ * Editor mode: the single looping animation; pauses when the tab is
+ * hidden or `paused` (colour sheet open). */
+
+let lottiePromise: Promise<typeof import('lottie-web')> | null = null
+export function loadLottie() {
+  lottiePromise ??= import('lottie-web')
+  return lottiePromise
+}
+
+let previewSeq = 0
+const STATIC_FRAME = 0.45
+
+function PlayChip({ label, onPlay }: { label: string; onPlay: () => void }) {
+  return (
+    <span role="button" tabIndex={0} className="preview-play-chip" aria-label={`Play ${label} once`}
+      onClick={e => { e.stopPropagation(); e.preventDefault(); onPlay() }}
+      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); e.preventDefault(); onPlay() } }}>
+      <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M4 2.5v11l9-5.5z" fill="currentColor" />
+      </svg>
+    </span>
+  )
+}
+
+type PlayerState = {
+  item: AnimationItem | null
+  release: (() => void) | null
+  playing: boolean
+  setPlaying: (playing: boolean) => void
+}
+
+function usePlayer(): PlayerState & { stopToStatic: () => void; playOnce: () => void } {
+  const itemRef = useRef<AnimationItem | null>(null)
+  const releaseRef = useRef<(() => void) | null>(null)
+  const [playing, setPlaying] = useState(false)
+  const stopToStatic = () => {
+    const item = itemRef.current
+    if (item) item.goToAndStop(Math.round(item.totalFrames * STATIC_FRAME), true)
+    setPlaying(false)
+    releaseRef.current?.()
+    releaseRef.current = null
+  }
+  const playOnce = () => {
+    const item = itemRef.current
+    if (!item || playing) return
+    releaseRef.current = claimTapPlay(stopToStatic)
+    item.loop = false
+    item.goToAndPlay(0, true)
+    setPlaying(true)
+  }
+  return {
+    get item() { return itemRef.current },
+    set item(next) { itemRef.current = next },
+    get release() { return releaseRef.current },
+    set release(next) { releaseRef.current = next },
+    playing, setPlaying, stopToStatic, playOnce,
+  } as PlayerState & { stopToStatic: () => void; playOnce: () => void }
+}
+
+function useVisibility(ref: React.RefObject<HTMLElement | null>, rootMargin: string, once = false) {
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof IntersectionObserver === 'undefined') { setVisible(true); return }
+    const observer = new IntersectionObserver(entries => {
+      const hit = entries.some(e => e.isIntersecting)
+      if (once && hit) { setVisible(true); observer.disconnect() }
+      else if (!once) setVisible(hit)
+    }, { rootMargin })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [ref, rootMargin, once])
+  return visible
+}
+
+function useAutoplay(player: ReturnType<typeof usePlayer>, enabled: boolean, visible: boolean, ready: boolean) {
+  const id = useRef(`autoplay-${++previewSeq}`)
+  useEffect(() => {
+    if (!ready) return
+    const item = player.item
+    if (!item) return
+    if (!enabled || !visible || document.hidden) {
+      autoplayBudget.cancel(id.current)
+      if (player.playing) player.stopToStatic()
+      return
+    }
+    const state = { cancelled: false }
+    void autoplayBudget.acquire(id.current, state).then(granted => {
+      if (!granted || state.cancelled || !player.item) return
+      player.item.loop = true
+      player.item.play()
+      player.setPlaying(true)
+    })
+    return () => { state.cancelled = true; autoplayBudget.cancel(id.current) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, visible, ready])
+}
+
+export function PresetPreview({ document: doc, label, mode = 'card', paused = false, autoplay = false }: {
+  document: Record<string, unknown>
+  label: string
+  mode?: 'card' | 'editor'
+  paused?: boolean
+  autoplay?: boolean
+}) {
+  const mount = useRef<HTMLDivElement>(null)
+  const player = usePlayer()
+  const [ready, setReady] = useState(false)
+  const visible = useVisibility(mount, '40px')
+  const profile = perfProfile()
+
+  useEffect(() => {
+    const host = mount.current
+    if (!host) return
+    const id = `preview-${++previewSeq}`
+    const state = { cancelled: false }
+    const onVisibility = () => {
+      if (!document.hidden) return
+      if (mode === 'editor') { player.item?.pause(); player.setPlaying(false) }
+      else player.stopToStatic()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    void (async () => {
+      if (mode === 'card') {
+        const built = await buildQueue.acquire(id, state)
+        if (state.cancelled || !built) return
+      }
+      try {
+        const { default: lottie } = await loadLottie()
+        if (state.cancelled) return
+        const item = lottie.loadAnimation({
+          container: host,
+          renderer: 'canvas',
+          loop: mode === 'editor',
+          autoplay: false,
+          animationData: JSON.parse(JSON.stringify(doc)) as Record<string, unknown>,
+          rendererSettings: {
+            // @ts-expect-error lottie-web supports dpr at runtime; types omit it
+            dpr: mode === 'card' ? profile.cardDpr : Math.min(window.devicePixelRatio || 1, 1.5),
+            clearCanvas: true,
+            preserveAspectRatio: 'xMidYMid meet',
+          },
+        })
+        player.item = item
+        item.goToAndStop(Math.round(item.totalFrames * STATIC_FRAME), true)
+        setReady(true)
+        if (mode === 'card') item.addEventListener('complete', player.stopToStatic)
+        else if (!document.hidden && !paused) { item.play(); player.setPlaying(true) }
+      } catch {
+        if (!state.cancelled) host.textContent = label
+      } finally {
+        if (mode === 'card') buildQueue.release(id)
+      }
+    })()
+    return () => {
+      state.cancelled = true
+      document.removeEventListener('visibilitychange', onVisibility)
+      if (mode === 'card') buildQueue.cancel(id)
+      player.release?.()
+      try { player.item?.destroy() } catch { /* already gone */ }
+      player.item = null
+      host.replaceChildren()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc, label, mode])
+
+  useAutoplay(player, mode === 'card' && autoplay, visible, ready)
+
+  useEffect(() => {
+    if (mode !== 'editor') return
+    const item = player.item
+    if (!item) return
+    if (paused || document.hidden) { item.pause(); player.setPlaying(false) }
+    else { item.play(); player.setPlaying(true) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paused, mode, ready])
+
+  return (
+    <div className="preset-preview-wrap" onMouseEnter={mode === 'card' ? player.playOnce : undefined}>
+      <div ref={mount} className="preset-preview" role="img" aria-label={`${label} preview`} />
+      {mode === 'card' && !player.playing && !autoplay && <PlayChip label={label} onPlay={player.playOnce} />}
+    </div>
+  )
+}
+
+/** TGS preview (result card / inventory) on the same lazy canvas
+    player. Static frame by default; tap to play once. The document is
+    only fetched/decoded when the preview nears the viewport. */
+export function TgsPreview({ src, autoplay = false }: { src: string; autoplay?: boolean }) {
+  const wrap = useRef<HTMLDivElement>(null)
+  const mount = useRef<HTMLDivElement>(null)
+  const player = usePlayer()
+  const [ready, setReady] = useState(false)
+  const [error, setError] = useState('')
+  const near = useVisibility(wrap, '160px', true)
+  const visible = useVisibility(wrap, '40px')
+
+  useAutoplay(player, autoplay, visible, ready)
+
+  useEffect(() => {
+    const host = mount.current
+    if (!host || !near || !src) return
+    let alive = true
+    const onVisibility = () => { if (document.hidden) player.stopToStatic() }
+    document.addEventListener('visibilitychange', onVisibility)
+    void (async () => {
+      try {
+        const [{ default: lottie }, response] = await Promise.all([loadLottie(), fetch(src)])
+        const bytes = await response.arrayBuffer()
+        let text: string
+        try {
+          const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+          text = await new Response(stream).text()
+        } catch {
+          text = new TextDecoder().decode(bytes) // already plain JSON
+        }
+        if (!alive) return
+        const item = lottie.loadAnimation({
+          container: host,
+          renderer: 'canvas',
+          loop: false,
+          autoplay: false,
+          animationData: JSON.parse(text) as Record<string, unknown>,
+          rendererSettings: {
+            // @ts-expect-error lottie-web supports dpr at runtime; types omit it
+            dpr: perfProfile().cardDpr,
+            clearCanvas: true,
+            preserveAspectRatio: 'xMidYMid meet',
+          },
+        })
+        player.item = item
+        item.addEventListener('complete', player.stopToStatic)
+        item.goToAndStop(Math.round(item.totalFrames * STATIC_FRAME), true)
+        if (alive) setReady(true)
+      } catch {
+        if (alive) setError('The TGS preview could not be rendered.')
+      }
+    })()
+    return () => {
+      alive = false
+      document.removeEventListener('visibilitychange', onVisibility)
+      player.release?.()
+      try { player.item?.destroy() } catch { /* gone */ }
+      player.item = null
+      host.replaceChildren()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [src, near])
+
+  return (
+    <div className="tgs-preview-wrap" ref={wrap} onMouseEnter={player.playOnce}>
+      <div className="preset-preview" ref={mount} />
+      {ready && !player.playing && !autoplay && <PlayChip label="animation" onPlay={player.playOnce} />}
+      {near && !ready && !error && <div className="preview-loading">Loading preview…</div>}
+      {error && <div className="preview-warning">{error}</div>}
+    </div>
+  )
+}

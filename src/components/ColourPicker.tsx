@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { Check, X } from 'lucide-react'
+import { Check } from 'lucide-react'
+import { Sheet } from './Sheet'
 
 /* In-app colour picker sheet — saturation/value square, hue bar, hex,
    RGB fields, preset + recent swatches. No native colour input anywhere. */
@@ -53,17 +53,6 @@ export function ColourPicker({ label, value, recent, onChange, onClose }: {
   const [hexText, setHexText] = useState(value)
   const squareRef = useRef<HTMLDivElement>(null)
   const dragging = useRef(false)
-  const sheetDrag = useRef<number | null>(null)
-  const sheetRef = useRef<HTMLDivElement>(null)
-  // Sheet portals to <body>: rendered inside the animated accordion card
-  // it inherited that card's transform, so position:fixed anchored to
-  // the scrolled card (below dock/CTA, pre-scrolled) instead of viewport.
-  useEffect(() => {
-    sheetRef.current?.scrollTo(0, 0)
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => { document.body.style.overflow = prev }
-  }, [])
   const rgb = hsvToRgb(hsv)
   const hex = rgbToHex(rgb.r, rgb.g, rgb.b)
 
@@ -90,65 +79,49 @@ export function ColourPicker({ label, value, recent, onChange, onClose }: {
         }} />
     </label>
   )
-
-  return createPortal(
-    <div className="picker-overlay" role="dialog" aria-label={`${label} colour picker`} onClick={() => onClose(hex)}>
-      <div ref={sheetRef} className="picker-sheet colour-sheet" onClick={e => e.stopPropagation()}
-        onTouchStart={e => { sheetDrag.current = e.touches[0].clientY }}
-        onTouchEnd={e => {
-          if (sheetDrag.current !== null && e.changedTouches[0].clientY - sheetDrag.current > 90) onClose(hex)
-          sheetDrag.current = null
-        }}>
-        <div className="sheet-grabber" />
-        <div className="picker-head">
-          <strong>{label} colour</strong>
-          <span className="picker-current" style={{ background: hex }} />
-          <button className="icon-btn" aria-label="Close picker" onClick={() => onClose(hex)}><X size={18} /></button>
-        </div>
-        <div
-          ref={squareRef} className="picker-square" role="slider" aria-label="Saturation and brightness"
-          aria-valuetext={hex}
-          style={{ background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${hsv.h} 100% 50%))` }}
-          onPointerDown={e => { dragging.current = true; e.currentTarget.setPointerCapture(e.pointerId); pickSquare(e.clientX, e.clientY) }}
-          onPointerMove={e => { if (dragging.current) pickSquare(e.clientX, e.clientY) }}
-          onPointerUp={() => { dragging.current = false }}
-          onPointerCancel={() => { dragging.current = false }}
-        >
-          <span className="picker-thumb" style={{ left: `clamp(15px, ${hsv.s * 100}%, calc(100% - 15px))`, top: `clamp(15px, ${(1 - hsv.v) * 100}%, calc(100% - 15px))`, background: hex }} />
-        </div>
-        <input className="picker-hue" type="range" min={0} max={360} value={Math.round(hsv.h)} aria-label="Hue"
-          onChange={e => setHsv(prev => ({ ...prev, h: Number(e.target.value) }))} />
-        <div className="picker-fields">
-          <label className="hex-field"><span>HEX</span>
-            <input value={hexText} aria-label="Hex colour" spellCheck={false}
-              onChange={e => { setHexText(e.target.value); setFromHex(e.target.value) }} />
-          </label>
-          {rgbField('r')}{rgbField('g')}{rgbField('b')}
-        </div>
-        <p className="picker-hsv">H {Math.round(hsv.h)}° · S {Math.round(hsv.s * 100)}% · V {Math.round(hsv.v * 100)}%</p>
-        {recent.length > 0 && (
-          <>
-            <p className="field-label">Recent</p>
-            <div className="swatch-row">
-              {recent.map(c => (
-                <button key={c} className={`swatch${hex === c ? ' is-active' : ''}`} style={{ background: c }}
-                  aria-label={`Use recent ${c}`} aria-pressed={hex === c} onClick={() => setFromHex(c)}>
-                  {hex === c && <span className="swatch-check">✓</span>}
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-        <p className="field-label">Presets</p>
-        <div className="swatch-row">
-          {PRESETS.map(c => (
-            <button key={c} className={`swatch${hex === c ? ' is-active' : ''}`} style={{ background: c }}
-              aria-label={`Use preset ${c}`} aria-pressed={hex === c} onClick={() => setFromHex(c)}>
-              {hex === c && <span className="swatch-check">✓</span>}
-            </button>
-          ))}
-        </div>
-        <button className="cta-inline picker-done" onClick={() => onClose(hex)}><Check size={17} /> Done</button>
+  const swatches = (title: string, colours: string[]) => colours.length > 0 && (
+    <>
+      <p className="field-label">{title}</p>
+      <div className="swatch-row">
+        {colours.map(c => (
+          <button key={c} type="button" className={`swatch${hex === c ? ' is-active' : ''}`} style={{ background: c }}
+            aria-label={`Use ${title.toLowerCase()} ${c}`} aria-pressed={hex === c} onClick={() => setFromHex(c)}>
+            {hex === c && <span className="swatch-check">✓</span>}
+          </button>
+        ))}
       </div>
-    </div>, document.body)
+    </>
+  )
+
+  return (
+    <Sheet label={`${label} colour picker`} title={`${label} colour`} onClose={() => onClose(hex)}
+      headExtra={<span className="picker-current" style={{ background: hex }} aria-hidden="true" />}>
+      <div
+        ref={squareRef} className="picker-square" role="slider" aria-label="Saturation and brightness"
+        aria-valuetext={hex}
+        style={{ background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${hsv.h} 100% 50%))` }}
+        onPointerDown={e => { dragging.current = true; e.currentTarget.setPointerCapture(e.pointerId); pickSquare(e.clientX, e.clientY) }}
+        onPointerMove={e => { if (dragging.current) pickSquare(e.clientX, e.clientY) }}
+        onPointerUp={() => { dragging.current = false }}
+        onPointerCancel={() => { dragging.current = false }}
+      >
+        <span className="picker-thumb" style={{ left: `clamp(15px, ${hsv.s * 100}%, calc(100% - 15px))`, top: `clamp(15px, ${(1 - hsv.v) * 100}%, calc(100% - 15px))`, background: hex }} />
+      </div>
+      <input className="picker-hue" type="range" min={0} max={360} value={Math.round(hsv.h)} aria-label="Hue"
+        onChange={e => setHsv(prev => ({ ...prev, h: Number(e.target.value) }))} />
+      <div className="picker-fields">
+        <label className="hex-field"><span>HEX</span>
+          <input value={hexText} aria-label="Hex colour" spellCheck={false}
+            onChange={e => { setHexText(e.target.value); setFromHex(e.target.value) }} />
+        </label>
+        {rgbField('r')}{rgbField('g')}{rgbField('b')}
+      </div>
+      <p className="picker-hsv">H {Math.round(hsv.h)}° · S {Math.round(hsv.s * 100)}% · V {Math.round(hsv.v * 100)}%</p>
+      {swatches('Recent', recent)}
+      {swatches('Presets', PRESETS)}
+      <button type="button" className="btn btn-primary btn-block" onClick={() => onClose(hex)}>
+        <Check size={17} /> Done
+      </button>
+    </Sheet>
+  )
 }
