@@ -134,10 +134,13 @@ function useVisibility(ref: React.RefObject<HTMLElement | null>, rootMargin: str
   return visible
 }
 
-function useAutoplay(player: ReturnType<typeof usePlayer>, enabled: boolean, visible: boolean, ready: boolean) {
+function useAutoplay(player: ReturnType<typeof usePlayer>, enabled: boolean, visible: boolean, ready: boolean, active = true) {
   const id = useRef(`autoplay-${++previewSeq}`)
   useEffect(() => {
-    if (!ready) return
+    // Editor mode must never enter here: enabled=false + playing=true
+    // used to stopToStatic() the editor loop the moment it was ready
+    // (the "TGS not playing in editor" bug).
+    if (!active || !ready) return
     const item = player.item
     if (!item) return
     if (!enabled || !visible || document.hidden) {
@@ -154,7 +157,7 @@ function useAutoplay(player: ReturnType<typeof usePlayer>, enabled: boolean, vis
     })
     return () => { state.cancelled = true; autoplayBudget.cancel(id.current) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, visible, ready])
+  }, [enabled, visible, ready, active])
 }
 
 export function PresetPreview({ document: doc, label, presetId, mode = 'card', paused = false, autoplay = false }: {
@@ -197,7 +200,7 @@ export function PresetPreview({ document: doc, label, presetId, mode = 'card', p
           container: host,
           renderer: 'canvas',
           loop: mode === 'editor',
-          autoplay: false,
+          autoplay: mode === 'editor',
           animationData: JSON.parse(JSON.stringify(doc)) as Record<string, unknown>,
           rendererSettings: {
             // @ts-expect-error lottie-web supports dpr at runtime; types omit it
@@ -212,8 +215,10 @@ export function PresetPreview({ document: doc, label, presetId, mode = 'card', p
         // Card: seek to settled frame. Editor: loop from frame 0 —
         // the old shared reveal() seeked to the static frame on
         // DOMLoaded, stopping the editor animation before it played.
+        let revealed = false
         const reveal = () => {
-          if (state.cancelled) return
+          if (state.cancelled || revealed) return
+          revealed = true
           if (mode === 'editor') {
             item.loop = true
             if (!document.hidden && !pausedRef.current) { item.goToAndPlay(0, true); player.setPlaying(true) }
@@ -224,7 +229,11 @@ export function PresetPreview({ document: doc, label, presetId, mode = 'card', p
           requestAnimationFrame(() => { if (!state.cancelled) setReady(true) })
         }
         if ((item as unknown as { isLoaded?: boolean }).isLoaded) reveal()
-        else item.addEventListener('DOMLoaded', reveal)
+        else {
+          item.addEventListener('DOMLoaded', reveal)
+          // Fallback: never leave the editor frozen if DOMLoaded is missed.
+          window.setTimeout(reveal, 700)
+        }
         if (mode === 'card') item.addEventListener('complete', player.stopToStatic)
       } catch {
         if (!state.cancelled) { host.textContent = label; setReady(true) }
@@ -244,7 +253,7 @@ export function PresetPreview({ document: doc, label, presetId, mode = 'card', p
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc, label, mode])
 
-  useAutoplay(player, mode === 'card' && autoplay, visible, ready)
+  useAutoplay(player, autoplay, visible, ready, mode === 'card')
 
   useEffect(() => {
     if (mode !== 'editor') return
@@ -254,6 +263,21 @@ export function PresetPreview({ document: doc, label, presetId, mode = 'card', p
     else { item.loop = true; item.play(); player.setPlaying(true) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paused, mode, ready])
+
+  // Watchdog: if anything paused the editor loop (sheet ref stuck,
+  // visibility race, rebuild), resume it while the editor is open.
+  useEffect(() => {
+    if (mode !== 'editor' || !ready) return
+    const timer = window.setInterval(() => {
+      const item = player.item
+      if (!item || pausedRef.current || document.hidden) return
+      if ((item as unknown as { isPaused?: boolean }).isPaused) {
+        item.loop = true; item.play(); player.setPlaying(true)
+      }
+    }, 900)
+    return () => window.clearInterval(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, ready])
 
   return (
     <div className="preset-preview-wrap" onMouseEnter={mode === 'card' ? player.playOnce : undefined}>

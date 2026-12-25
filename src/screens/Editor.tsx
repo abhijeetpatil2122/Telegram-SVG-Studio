@@ -298,12 +298,11 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
             {preset.lineSelector && (
               <div className="rows-picker">
                 <span className="rows-label">Rows on artwork</span>
-                <div className="chip-row" role="radiogroup" aria-label="Rows on artwork">
-                  {[1, 2, 3].map(n => (
-                    <button key={n} role="radio" aria-checked={lines === n}
-                      className={`chip row-chip${lines === n ? ' is-active' : ''}`}
-                      onClick={() => { setLines(n); setText(cleanText(text, n)) }}>{n}</button>
-                  ))}
+                <div className="rows-segmented">
+                  <Segmented columns={3} label="Rows on artwork"
+                    value={String(lines)}
+                    onChange={v => { const n = Number(v); setLines(n); setText(cleanText(text, n)) }}
+                    options={[1, 2, 3].map(n => ({ value: String(n), label: String(n) }))} />
                 </div>
               </div>
             )}

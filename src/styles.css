@@ -1,4 +1,4 @@
-/* StickerForge v8.1.0 design system — Telegram Android grouped style.
+/* StickerForge v8.2.0 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
@@ -1005,7 +1005,7 @@ textarea.editor-text { resize: none; line-height: 1.45; }
 .view::-webkit-scrollbar, .sheet::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .sheet { scrollbar-width: none; }
 
-/* Editor accordions unified into one grouped container (v8.1.0):
+/* Editor accordions unified into one grouped container (v8.2.0):
    sections are rows of a single card with inset hairlines, not
    separate floating cards. */
 .accordion-group { padding: 4px 0; overflow: clip; }
@@ -1082,3 +1082,112 @@ textarea.editor-text { resize: none; line-height: 1.45; }
 }
 .guide-sheet .guide-item-head { min-height: 58px; padding: 14px 0; font-size: 16px; }
 .guide-sheet .guide-item p { padding: 0 0 16px; }
+
+/* ---------- v8.2: width root-cause, floating header, profile/settings ---------- */
+/* ROOT CAUSE of one-huge-card home / cut-off inventory: .view is a flex
+   item with min-width:auto, so its min-content (the nowrap chip track
+   inside .page) widened the view past the viewport — home chips total
+   ~700px, inventory filters ~450px, profile (no chip track) fit fine.
+   The grid was 2-column all along, just on a too-wide page. Cap every
+   shell level to the viewport and kill the chip track's min-content. */
+.views { width: 100%; min-width: 0; }
+.view { flex: 1 1 auto; width: 100%; min-width: 0; }
+.page { width: 100%; min-width: 0; }
+.chip-row { contain: inline-size; }
+.preset-grid, .feed-grid, .theme-grid, .profile-actions, .stats-row {
+  width: 100%; min-width: 0;
+}
+.preset-card-wrap, .feed-card, .theme-card, .profile-action, .stat { min-width: 0; }
+.preset-card { min-width: 0; }
+.feed-title, .feed-meta, .preset-card-name, .preset-card-sub { min-width: 0; }
+
+/* Floating glass header: overlays the scrolling view (content passes
+   under the blur), smaller, clean non-overlapping title crossfade —
+   brand is fully out before the title starts coming in. */
+.app-header {
+  position: absolute; z-index: 40; min-height: 44px;
+  top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 8px);
+  left: calc(12px + var(--tg-safe-area-inset-left, 0px) + var(--tg-content-safe-area-inset-left, 0px));
+  right: calc(12px + var(--tg-safe-area-inset-right, 0px) + var(--tg-content-safe-area-inset-right, 0px));
+  margin: 0; padding: 7px 14px; border-radius: 20px;
+  background: color-mix(in srgb, var(--surface) 34%, transparent);
+}
+:root[data-telegram-theme="dark"] .app-header {
+  background: color-mix(in srgb, var(--surface) 38%, transparent);
+}
+.view {
+  padding-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 68px);
+}
+.wordmark { font-size: 16px; }
+.header-brand {
+  opacity: max(0, calc(1 - var(--collapse) * 2));
+  transform: translateY(calc(var(--collapse) * -6px)) scale(calc(1 - var(--collapse) * .05));
+}
+.header-title {
+  font-size: 15px;
+  opacity: max(0, calc(var(--collapse) * 2 - 1));
+  transform: translate(-50%, calc(-50% + (1 - var(--collapse)) * 6px));
+  animation: header-title-in .35s var(--ease-out);
+}
+@keyframes header-title-in {
+  from { translate: 0 5px; }
+  to { translate: 0 0; }
+}
+/* Subpages: title only, centred — no brand/title mixing. */
+.app-header.is-subpage .header-brand { opacity: 0; visibility: hidden; }
+.app-header.is-subpage .header-title {
+  opacity: 1; transform: translate(-50%, -50%);
+}
+:root[data-sf-perf="low"] .app-header { background: var(--surface); }
+@media (prefers-reduced-motion: reduce) {
+  .app-header { background: var(--surface); }
+  .header-title { animation: none; }
+}
+
+/* Segment/glide indicators: correct on first paint, animate only on
+   change (no flash-then-move). */
+.segmented:not(.is-settled) .segmented-indicator,
+.glide-tabs:not(.is-settled) .glide-indicator { transition: none; }
+
+/* Rows on artwork: compact glide segmented, not loose circles. */
+.rows-segmented { flex: none; width: 168px; }
+.rows-segmented .segmented button { min-height: 42px; font-size: 15px; }
+.rows-picker { gap: 16px; }
+.rows-picker .segmented { flex: 1; min-width: 0; }
+.rows-picker .rows-segmented { flex: none; }
+
+/* Profile action pills: equal thirds, breathing room inside. */
+.profile-actions { gap: 10px; }
+.profile-action {
+  min-height: 54px; padding: 0 6px; gap: 6px;
+  font-size: 14.5px; white-space: nowrap; overflow: hidden;
+}
+.profile-action svg { flex: none; }
+.profile-action span { overflow: hidden; text-overflow: ellipsis; }
+
+/* Appearance: active name pill sits inside the card, never mixing
+   with its edge; text alignment identical active/inactive. */
+.theme-card { padding: 14px; }
+.theme-card .row-text { padding-left: 4px; min-width: 0; }
+.theme-card .row-text strong {
+  display: inline-flex; align-items: center;
+  padding: 4px 12px; margin-left: -12px;
+}
+.theme-card.is-active .row-text strong { margin-left: -12px; padding: 4px 12px; }
+
+/* Autoplay setting: Telegram reference row — coloured icon tile,
+   title, toggle right; description is a footnote below the row. */
+.settings-row {
+  display: flex; align-items: center; gap: 14px;
+  min-height: 56px; padding: 4px 0;
+}
+.settings-icon-tile {
+  width: 34px; height: 34px; flex: none; display: grid; place-items: center;
+  border-radius: 10px; background: var(--accent); color: var(--on-accent);
+}
+.settings-row .row-text { flex: 1; min-width: 0; }
+.settings-row .row-text strong { font-size: 17px; font-weight: 500; }
+.settings-card .settings-note {
+  padding: 10px 2px 2px; font-size: 13.5px; line-height: 1.55;
+  color: var(--footnote);
+}

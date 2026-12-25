@@ -61,12 +61,17 @@ export function Segmented<T extends string>({ options, value, onChange, columns,
   columns: number
   label?: string
 }) {
+  const [settled, setSettled] = useState(false)
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setSettled(true))
+    return () => cancelAnimationFrame(raf)
+  }, [])
   const index = Math.max(0, options.findIndex(o => o.value === value))
   const rows = Math.ceil(options.length / columns)
   const column = index % columns
   const row = Math.floor(index / columns)
   return (
-    <div className="segmented" role="radiogroup" aria-label={label}
+    <div className={`segmented${settled ? ' is-settled' : ''}`} role="radiogroup" aria-label={label}
       style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
       <span className="segmented-indicator" aria-hidden="true" style={{
         width: `calc((100% - 10px) / ${columns})`,
@@ -98,22 +103,34 @@ export function GlideTabs<T extends string>({ options, value, onChange, label }:
 }) {
   const trackRef = useRef<HTMLDivElement>(null)
   const [indicator, setIndicator] = useState<{ x: number; w: number } | null>(null)
+  const [settled, setSettled] = useState(false)
+  const firstMeasure = useRef(true)
   useLayoutEffect(() => {
     const track = trackRef.current
     if (!track) return
-    const measure = () => {
+    const measure = (scroll: boolean) => {
       const active = track.querySelector<HTMLElement>('[data-active="1"]')
       if (!active) return
       setIndicator({ x: active.offsetLeft, w: active.offsetWidth })
-      active.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+      // Only scroll on an actual selection change, and only when the
+      // active tab is out of view. Scrolling on first measure made the
+      // indicator visibly drift after it appeared.
+      if (scroll) {
+        const left = active.offsetLeft - track.scrollLeft
+        if (left < 0 || left + active.offsetWidth > track.clientWidth) {
+          active.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+        }
+      }
     }
-    measure()
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
+    measure(!firstMeasure.current)
+    firstMeasure.current = false
+    const raf = requestAnimationFrame(() => setSettled(true))
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => measure(false)) : null
     ro?.observe(track)
-    return () => ro?.disconnect()
+    return () => { cancelAnimationFrame(raf); ro?.disconnect() }
   }, [value, options.length])
   return (
-    <div ref={trackRef} className="chip-row pill-tabs glide-tabs" role="tablist" aria-label={label}>
+    <div ref={trackRef} className={`chip-row pill-tabs glide-tabs${settled ? ' is-settled' : ''}`} role="tablist" aria-label={label}>
       {indicator && (
         <span className="glide-indicator" aria-hidden="true"
           style={{ width: indicator.w, transform: `translateX(${indicator.x}px)` }} />

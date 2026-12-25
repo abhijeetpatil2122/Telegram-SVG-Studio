@@ -3,7 +3,7 @@ import { BadgeCheck, BookOpen, ChevronDown, ChevronRight, Package, Palette, Play
 import { THEMES } from '../app/themes'
 import type { Ctx } from '../app/types'
 import { Sheet } from '../components/Sheet'
-import { SwitchRow } from '../components/ui'
+import { Switch } from '../components/ui'
 
 /* Profile: Telegram-profile layout — centred avatar/name/username,
    pill actions, then grouped cards (stats, settings, appearance,
@@ -80,11 +80,13 @@ export function ProfileScreen({ ctx }: { ctx: Ctx }) {
       </div>
       <div className="card grouped-card settings-card">
         <h2 className="group-head">Settings</h2>
-        <SwitchRow icon={<Play size={18} />} tint="green" title="Autoplay previews"
-          hint="Off keeps previews still until you tap; on plays visible ones"
-          checked={ctx.settings.autoplay}
-          onChange={next => ctx.updateSettings({ autoplay: next })} />
-        <p className="hint settings-note">Saved to your Telegram account (CloudStorage), so it follows you across devices.</p>
+        <div className="settings-row">
+          <span className="settings-icon-tile" aria-hidden="true"><Play size={17} fill="currentColor" /></span>
+          <span className="row-text"><strong>Autoplay previews</strong></span>
+          <Switch label="Autoplay previews" checked={ctx.settings.autoplay}
+            onChange={next => ctx.updateSettings({ autoplay: next })} />
+        </div>
+        <p className="hint settings-note">Off keeps previews still until you tap one; on plays the visible ones. Saved to your Telegram account, so it follows you across devices.</p>
       </div>
       <div ref={appearanceRef} className="card grouped-card appearance-card" id="profile-appearance">
         <h2 className="group-head">Appearance</h2>
