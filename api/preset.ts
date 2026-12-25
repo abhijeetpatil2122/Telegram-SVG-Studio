@@ -1391,13 +1391,24 @@ function isAuthed(req: VercelRequest): boolean {
 
 
 /** Card previews only need geometry/animation — strip names and editor
-    metadata to shrink the payload phones must download + parse. */
+    metadata to shrink the payload phones must download + parse.
+    EXCEPTION: stroke dash entries ({n:'d'|'g'|'o', nm:'dash'|'gap'|
+    'offset', v}) must keep `nm`. lottie-web's expression interface
+    does Object.defineProperty(dashOb, entry.nm, …); with nm stripped
+    that throws during load and the whole canvas stays blank — this
+    blanked the Duck Tag card (its "bl" layer has a dashed stroke)
+    while the other 15 presets rendered. Verified headless: original
+    doc 64,945 opaque px at the settled frame, nm-stripped 0,
+    dash-nm-preserved 64,945. */
 export function stripCardDoc(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(stripCardDoc)
   if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>
+    const isDashEntry = (record.n === 'd' || record.n === 'g' || record.n === 'o') && 'v' in record
     const out: Record<string, unknown> = {}
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (k === 'nm' || k === 'mn' || k === 'meta' || k === 'ddd') continue
+    for (const [k, v] of Object.entries(record)) {
+      if (k === 'mn' || k === 'meta' || k === 'ddd') continue
+      if (k === 'nm' && !isDashEntry) continue
       out[k] = stripCardDoc(v)
     }
     return out

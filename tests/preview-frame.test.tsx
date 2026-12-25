@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { staticFrame } from '../src/components/Preview.js'
-import { PRESETS, buildPreset, placeholderSlot } from '../api/preset.js'
+import { showPlayChip, staticFrame } from '../src/components/Preview.js'
+import { PRESETS, buildPreset, placeholderSlot, stripCardDoc } from '../api/preset.js'
 
 /* v7.1 audit: Duck Tag + Face Card card previews were persistently
    blank, Angry Duck clipped, Jelly sliver. Root cause was one static
@@ -41,5 +41,58 @@ describe('static preview frame', () => {
         expect(frame / total, preset.id).toBeLessThan(0.85)
       }
     }
+  })
+})
+
+/* v7.1.2: Duck Tag card was blank (15/16 rendered, no play chip).
+   Root cause was NOT the settled frame: stripCardDoc removed `nm`
+   everywhere, including stroke dash entries ({n:'d',nm:'dash',v}).
+   lottie-web defineProperty()s dash entries by nm; undefined throws
+   during load and the canvas never paints. Headless-verified:
+   original 64,945 opaque px, nm-stripped 0, dash-nm-kept 64,945. */
+describe('duck tag card doc (v7.1.2 blank preview)', () => {
+  const preset = PRESETS.find(p => p.id === 'duck-tag')!
+  const cardDoc = stripCardDoc(
+    buildPreset(preset, placeholderSlot(preset, preset.defaultColour), { accent: preset.defaultAccent }),
+  ) as Record<string, any>
+
+  it('keeps nm on stroke dash entries, strips it elsewhere', () => {
+    const dashNames: string[] = []
+    let otherNames = 0
+    const walk = (v: unknown) => {
+      if (Array.isArray(v)) return v.forEach(walk)
+      if (!v || typeof v !== 'object') return
+      const rec = v as Record<string, unknown>
+      if ((rec.n === 'd' || rec.n === 'g' || rec.n === 'o') && 'v' in rec) dashNames.push(String(rec.nm))
+      else if ('nm' in rec) otherNames++
+      Object.values(rec).forEach(walk)
+    }
+    walk(cardDoc)
+    expect(dashNames).toEqual(expect.arrayContaining(['dash', 'gap', 'offset']))
+    expect(otherNames).toBe(0)
+  })
+
+  it('has visible shapes at the settled frame', () => {
+    const total = Math.floor(cardDoc.op - cardDoc.ip)
+    const abs = cardDoc.ip + staticFrame(total, 'duck-tag')
+    const comp = cardDoc.assets.find((a: any) => a.id === 'comp_0')
+    const inRange = comp.layers.filter((l: any) => abs >= l.ip && abs < l.op && (l.shapes?.length ?? 0) > 0)
+    // Duck body/head/tag layers are alive and carrying shapes.
+    expect(inRange.length).toBeGreaterThan(8)
+    const shapeCount = inRange.reduce((n: number, l: any) => n + l.shapes.length, 0)
+    expect(shapeCount).toBeGreaterThan(8)
+    // Placeholder slot layer (ind 3) is fully opaque in the hold.
+    const slot = comp.layers.find((l: any) => l.ind === 3)
+    const opacityKeys = slot.ks.o.k as Array<{ t: number; s: number[] }>
+    const atSettled = [...opacityKeys].reverse().find(k => k.t <= abs)
+    expect(atSettled?.s[0]).toBe(100)
+    expect(slot.shapes.length).toBeGreaterThan(0)
+  })
+
+  it('play chip condition: settled card only', () => {
+    expect(showPlayChip('card', false, false)).toBe(true)
+    expect(showPlayChip('card', true, false)).toBe(false)
+    expect(showPlayChip('card', false, true)).toBe(false)
+    expect(showPlayChip('editor', false, false)).toBe(false)
   })
 })

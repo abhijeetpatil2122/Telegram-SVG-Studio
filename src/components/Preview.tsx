@@ -57,6 +57,14 @@ export function staticFrame(totalFrames: number, presetId?: string): number {
   return Math.min(total - 1, Math.max(0, Math.floor(total * fraction)))
 }
 
+/** Play chip shows on a settled card preview only: card mode, not
+    already playing, autoplay off. (Duck Tag audit: chip missing was
+    a symptom of the blank-canvas render throw leaving `playing`
+    stuck — root cause fixed server-side in stripCardDoc.) */
+export function showPlayChip(mode: 'card' | 'editor', playing: boolean, autoplay: boolean): boolean {
+  return mode === 'card' && !playing && !autoplay
+}
+
 function PlayChip({ label, onPlay }: { label: string; onPlay: () => void }) {
   return (
     <span role="button" tabIndex={0} className="preview-play-chip" aria-label={`Play ${label} once`}
@@ -80,7 +88,9 @@ function usePlayer(presetId?: string): PlayerState & { stopToStatic: () => void;
   const itemRef = useRef<AnimationItem | null>(null)
   const releaseRef = useRef<(() => void) | null>(null)
   const [playing, setPlaying] = useState(false)
+  const stopTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const stopToStatic = () => {
+    if (stopTimer.current) { clearTimeout(stopTimer.current); stopTimer.current = null }
     const item = itemRef.current
     if (item) item.goToAndStop(staticFrame(item.totalFrames, presetId), true)
     setPlaying(false)
@@ -94,6 +104,10 @@ function usePlayer(presetId?: string): PlayerState & { stopToStatic: () => void;
     item.loop = false
     item.goToAndPlay(0, true)
     setPlaying(true)
+    // Safety: if 'complete' never fires (render throw, hidden tab),
+    // still return to the static frame + play chip.
+    const ms = Math.min(6000, Math.max(600, (item.totalFrames / (item.frameRate || 60)) * 1000 + 400))
+    stopTimer.current = setTimeout(stopToStatic, ms)
   }
   return {
     get item() { return itemRef.current },
@@ -234,7 +248,7 @@ export function PresetPreview({ document: doc, label, presetId, mode = 'card', p
     <div className="preset-preview-wrap" onMouseEnter={mode === 'card' ? player.playOnce : undefined}>
       <div ref={mount} className="preset-preview" role="img" aria-label={`${label} preview`} />
       {!ready && <span className="preset-skeleton preview-skeleton-overlay" aria-hidden="true" />}
-      {mode === 'card' && !player.playing && !autoplay && <PlayChip label={label} onPlay={player.playOnce} />}
+      {showPlayChip(mode, player.playing, autoplay) && <PlayChip label={label} onPlay={player.playOnce} />}
     </div>
   )
 }
