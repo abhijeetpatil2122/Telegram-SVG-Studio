@@ -19,6 +19,7 @@ import verifiedBadgeTemplate from './_assets/verified-badge.json' with { type: '
 import pepeBannerTemplate from './_assets/pepe-banner.json' with { type: 'json' }
 import faceCardTemplate from './_assets/face-card.json' with { type: 'json' }
 import flagTemplate from './_assets/flag.json' with { type: 'json' }
+import afterDarkTemplate from './_assets/after-dark.json' with { type: 'json' }
 
 export type Pt = [number, number]
 export type ShapePath = { v: Pt[]; i: Pt[]; o: Pt[]; c: boolean }
@@ -45,12 +46,13 @@ export type PresetOptions = {
   /** Face Card: gentle float/pulse motion (off = exact still). */
   gentleMotion?: boolean
 }
-export type PresetCategory = 'characters' | 'badges-gifts' | 'text-lettering' | 'objects-chat'
+export type PresetCategory = 'characters' | 'badges-gifts' | 'text-lettering' | 'objects-chat' | 'adult'
 export const PRESET_CATEGORIES: Array<{ id: PresetCategory; name: string; sub: string }> = [
   { id: 'characters', name: 'Characters', sub: 'Duck and Pepe holding your words' },
   { id: 'badges-gifts', name: 'Badges & Gifts', sub: 'Seals, notebooks, buttons and face cards' },
   { id: 'text-lettering', name: 'Text & Lettering', sub: 'Your words as the artwork' },
   { id: 'objects-chat', name: 'Objects & Chat', sub: 'Tags, stamps, balloons and bubbles' },
+  { id: 'adult', name: '18+', sub: 'Adults-only animations' },
 ]
 export type SlotType = 'logo' | 'text' | 'both'
 export type PresetDef = {
@@ -1014,7 +1016,45 @@ const flag: PresetDef = {
   },
 }
 
-export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, verifiedBadge, giftNotebook, flexButton, faceCard, flag, jelly, neon, ribbon, cubeText, button, tag, stamp, balloon, bubble]
+/* ---------- After Dark (user-provided TGS, 18+ category) ----------
+   Structure: 512x512, 60fps, 120f loop, 19 layers + 1 precomp.
+   Layer ind 10 "Replace Logo" (parent ind 11, whose animated ks
+   carries the motion) is the designated logo slot: precomp comp_0
+   scaled ~11% at rotation -6.2deg. No credit text anywhere, so
+   nothing to rebrand. Logo-only: user logo replaces it via a clone
+   of ind 10 (identical parent/ks/ip/op/st) converted to a shape
+   layer, original hidden, slot shapes authored in comp space at
+   the original logo's measured bounds centre (251.2,256.4),
+   486x440. Card/preview AS-IS like Face Card/Flag; empty slot
+   exports the exact supplied original. No animated layer-opacity
+   + group-opacity combo (flag flicker pattern) present. */
+const afterDark: PresetDef = {
+  id: 'after-dark', category: 'adult', slotType: 'logo', name: 'After Dark', sub: 'Your logo on the animation',
+  defaultText: '', defaultColour: '#000000', defaultAccent: '#000000', multiline: false,
+  fixedFit: true, placement: true, hideAccent: true,
+  slot: { cx: 251.2, cy: 256.4, w: 486, h: 440 },
+  build(slot) {
+    const doc = cloneDoc(afterDarkTemplate)
+    if (!slot.length) return doc
+    const layers = doc.layers as LottieDoc[]
+    const logoLayer = layers.find(l => l.ind === 10)
+    if (!logoLayer) throw new Error('After Dark logo layer not found')
+    logoLayer.hd = true
+    const content = cloneDoc(logoLayer)
+    content.ind = 20
+    content.ty = 4
+    content.nm = 'After Dark content'
+    delete content.refId
+    delete content.w
+    delete content.h
+    delete content.hd
+    content.shapes = slot.map(g => grp(g.paths, { ...g }))
+    layers.splice(layers.indexOf(logoLayer), 0, content)
+    return doc
+  },
+}
+
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, verifiedBadge, giftNotebook, flexButton, faceCard, flag, jelly, neon, ribbon, cubeText, button, tag, stamp, balloon, bubble, afterDark]
 
 export function buildPreset(preset: PresetDef, slot: SlotGroup[], opts: PresetOptions): Record<string, unknown> {
   return preset.build(slot, opts)
@@ -1628,7 +1668,7 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
   // the placeholder so the user sees where content goes. Export with
   // no customisation keeps the exact original (badge) / default text.
   // Face Card preview stays as-is (Durov face) so users recognise it.
-  if (params.preview && !slot.length && preset.id !== 'face-card' && preset.id !== 'flag') slot = placeholderSlot(preset, style.colour)
+  if (params.preview && !slot.length && preset.id !== 'face-card' && preset.id !== 'flag' && preset.id !== 'after-dark') slot = placeholderSlot(preset, style.colour)
   return buildPreset(preset, slot, {
     accent,
     mode: params.mode === 'push' ? 'push' : 'normal',
@@ -1689,7 +1729,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const preset = PRESETS.find(p => p.id === body.presetId)
     if (!preset) return res.status(404).json({ error: 'Unknown preset.' })
     if (body.action === 'card') {
-      const doc = preset.id === 'face-card' || preset.id === 'flag'
+      const doc = preset.id === 'face-card' || preset.id === 'flag' || preset.id === 'after-dark'
         ? buildPreset(preset, [], { accent: preset.defaultAccent })
         : buildPreset(preset, placeholderSlot(preset, preset.defaultColour), { accent: preset.defaultAccent })
       return res.status(200).json({ doc: stripCardDoc(doc) })

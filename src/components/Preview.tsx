@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { AnimationItem } from 'lottie-web'
-import { autoplayBudget, buildQueue, claimTapPlay, perfProfile } from '../lib/perf'
+import { autoplayBudget, buildQueue, claimTapPlay, editorDpr, perfProfile } from '../lib/perf'
 
 /* Animation previews, load-scaled for low-end devices.
  *
@@ -49,6 +49,7 @@ const STATIC_FRACTIONS: Record<string, number> = {
   'flex-button': 0.6,
   'face-card': 0,
   flag: 0.5, // 180f wave loop, settled mid-wave
+  'after-dark': 0.5,
   jelly: 0.5,
 }
 const DEFAULT_STATIC_FRACTION = 0.7
@@ -186,7 +187,7 @@ export function PresetPreview({ document: doc, label, presetId, mode = 'card', p
           animationData: JSON.parse(JSON.stringify(doc)) as Record<string, unknown>,
           rendererSettings: {
             // @ts-expect-error lottie-web supports dpr at runtime; types omit it
-            dpr: mode === 'card' ? profile.cardDpr : Math.min(window.devicePixelRatio || 1, 1.5),
+            dpr: mode === 'card' ? profile.cardDpr : editorDpr(host.clientWidth, window.devicePixelRatio || 1, profile.tier),
             clearCanvas: true,
             preserveAspectRatio: 'xMidYMid meet',
           },

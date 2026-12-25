@@ -28,12 +28,13 @@ export type PresetOptions = {
   gradient?: boolean
   gradientTo?: string
 }
-export type PresetCategory = 'characters' | 'badges-gifts' | 'text-lettering' | 'objects-chat'
+export type PresetCategory = 'characters' | 'badges-gifts' | 'text-lettering' | 'objects-chat' | 'adult'
 export const PRESET_CATEGORIES: Array<{ id: PresetCategory; name: string; sub: string }> = [
   { id: 'characters', name: 'Characters', sub: 'Duck and Pepe holding your words' },
   { id: 'badges-gifts', name: 'Badges & Gifts', sub: 'Seals, notebooks, buttons and face cards' },
   { id: 'text-lettering', name: 'Text & Lettering', sub: 'Your words as the artwork' },
   { id: 'objects-chat', name: 'Objects & Chat', sub: 'Tags, stamps, balloons and bubbles' },
+  { id: 'adult', name: '18+', sub: 'Adults-only animations' },
 ]
 export type SlotType = 'logo' | 'text' | 'both'
 export type PresetDef = {
@@ -222,4 +223,12 @@ const flag: PresetDef = {
   slot: { cx: 240, cy: 242, w: 393, h: 324 },
 }
 
-export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, verifiedBadge, giftNotebook, flexButton, faceCard, flag, jelly, neon, ribbon, cubeText, button, tag, stamp, balloon, bubble]
+const afterDark: PresetDef = {
+  id: 'after-dark', category: 'adult', slotType: 'logo', name: 'After Dark', sub: 'Your logo on the animation',
+  defaultText: '', defaultColour: '#000000', defaultAccent: '#000000', multiline: false,
+  fixedFit: true, placement: true, hideAccent: true,
+  // Replace Logo comp space: original logo bounds centre/size.
+  slot: { cx: 251.2, cy: 256.4, w: 486, h: 440 },
+}
+
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, verifiedBadge, giftNotebook, flexButton, faceCard, flag, jelly, neon, ribbon, cubeText, button, tag, stamp, balloon, bubble, afterDark]

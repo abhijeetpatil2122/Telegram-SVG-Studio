@@ -7,8 +7,8 @@ import handler from '../api/preset.js'
 import { validateTelegramTgs } from '../api/lib/sticker.js'
 
 describe('v5.9 preset TGS templates (server-side)', () => {
-  it('ships 17 presets in 4 clear categories, no megaphone', () => {
-    expect(PRESETS.length).toBe(17)
+  it('ships 18 presets in 5 clear categories, no megaphone', () => {
+    expect(PRESETS.length).toBe(18)
     expect(CLIENT_PRESETS.map(p => p.id)).toEqual(PRESETS.map(p => p.id))
     expect(CLIENT_PRESETS.map(p => p.slotType)).toEqual(PRESETS.map(p => p.slotType))
     for (const p of PRESETS) expect(['logo', 'text', 'both']).toContain(p.slotType)
@@ -19,13 +19,14 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     expect(PRESETS.filter(p => p.category === 'badges-gifts').map(p => p.id)).toEqual(['verified-badge', 'gift-notebook', 'flex-button', 'face-card', 'flag'])
     expect(PRESETS.filter(p => p.category === 'text-lettering').map(p => p.id)).toEqual(['jelly', 'neon', 'ribbon', 'cube-text'])
     expect(PRESETS.filter(p => p.category === 'objects-chat').map(p => p.id)).toEqual(['button', 'tag', 'stamp', 'balloon', 'bubble'])
-    for (const p of PRESETS) expect(['characters', 'badges-gifts', 'text-lettering', 'objects-chat']).toContain(p.category)
+    expect(PRESETS.filter(p => p.category === 'adult').map(p => p.id)).toEqual(['after-dark'])
+    for (const p of PRESETS) expect(['characters', 'badges-gifts', 'text-lettering', 'objects-chat', 'adult']).toContain(p.category)
     expect(CLIENT_PRESETS.map(p => p.category)).toEqual(PRESETS.map(p => p.category))
     expect(PRESETS.find(p => p.id === 'pepe-banner')!.defaultFontId).toBe('luckiest-guy')
     for (const preset of PRESETS) {
       expect(preset.slot.w).toBeGreaterThanOrEqual(80)
       expect(preset.slot.h).toBeGreaterThanOrEqual(30)
-      if (!['verified-badge', 'pepe-banner', 'face-card', 'flag'].includes(preset.id)) expect(preset.defaultText.length).toBeGreaterThan(0)
+      if (!['verified-badge', 'pepe-banner', 'face-card', 'flag', 'after-dark'].includes(preset.id)) expect(preset.defaultText.length).toBeGreaterThan(0)
     }
   })
 
@@ -37,7 +38,7 @@ describe('v5.9 preset TGS templates (server-side)', () => {
         fill: '#123abc',
       }]
       const doc = buildPreset(preset, slot, { accent: preset.defaultAccent })
-      if (['duck-tag','angry-duck','cube-text','gift-notebook','flex-button','verified-badge','pepe-banner','face-card','flag'].includes(preset.id)) {
+      if (['duck-tag','angry-duck','cube-text','gift-notebook','flex-button','verified-badge','pepe-banner','face-card','flag','after-dark'].includes(preset.id)) {
         // Real duck templates use precomp assets, which our strict
         // validator rejects; check Telegram headline specs instead.
         expect(doc.tgs).toBe(1); expect(doc.fr).toBe(60)
@@ -63,7 +64,7 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     for (const preset of PRESETS) {
       const doc = buildPreset(preset, placeholderSlot(preset, preset.defaultColour),
         { accent: preset.defaultAccent })
-      if (!['duck-tag','angry-duck','cube-text','gift-notebook','flex-button','verified-badge','pepe-banner','face-card','flag'].includes(preset.id)) expect(() => validateTelegramTgs(doc)).not.toThrow()
+      if (!['duck-tag','angry-duck','cube-text','gift-notebook','flex-button','verified-badge','pepe-banner','face-card','flag','after-dark'].includes(preset.id)) expect(() => validateTelegramTgs(doc)).not.toThrow()
     }
   })
 
@@ -478,7 +479,7 @@ describe('v5.4 template presets + transparent stills', () => {
     expect(flag.placement).toBe(true)
     // Both-slot templates share placement; text-only fixed stay locked.
     expect(PRESETS.filter(p => p.placement).map(p => p.id))
-      .toEqual(['pepe-banner', 'verified-badge', 'flex-button', 'flag', 'cube-text'])
+      .toEqual(['pepe-banner', 'verified-badge', 'flex-button', 'flag', 'cube-text', 'after-dark'])
     const bounds = (doc: any) => {
       const content = doc.layers.find((l: any) => l.nm === 'Flag content')
       const pts = content.shapes.flatMap((g: any) =>
@@ -594,6 +595,39 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(gzipSync(Buffer.from(JSON.stringify(doc))).byteLength).toBeLessThanOrEqual(64 * 1024)
   }, 30000)
 
+  it('after-dark (18+): logo slot clones Replace Logo layer, default exact', async () => {
+    const preset = PRESETS.find(p => p.id === 'after-dark')!
+    const template = JSON.parse(readFileSync(new URL('../api/_assets/after-dark.json', import.meta.url), 'utf8'))
+    expect(preset.category).toBe('adult')
+    expect(preset.slotType).toBe('logo')
+    expect(preset.placement).toBe(true)
+    expect(template.op - template.ip).toBe(120)
+    const dflt = buildPreset(preset, [], { accent: preset.defaultAccent }) as any
+    expect(dflt).toEqual(template)
+    const preview = await buildPresetFromParams({
+      presetId: 'after-dark', content: 'logo', preview: true,
+      accent: preset.defaultAccent, style: { colour: '#000000', size: 100 },
+    })
+    expect(preview).toEqual(template)
+    const slot = [{ paths: [roundedRect(preset.slot.cx, preset.slot.cy, 300, 240, 40)], fill: '#123abc' }]
+    const doc = buildPreset(preset, slot, { accent: preset.defaultAccent }) as any
+    const content = doc.layers.find((l: any) => l.nm === 'After Dark content')
+    const orig = template.layers.find((l: any) => l.ind === 10)
+    expect(orig.nm).toBe('Replace Logo')
+    expect(doc.layers.find((l: any) => l.ind === 10).hd).toBe(true)
+    expect(content.parent).toBe(orig.parent)
+    expect(content.ks).toEqual(orig.ks)
+    expect([content.ip, content.op, content.st]).toEqual([orig.ip, orig.op, orig.st])
+    expect(gzipSync(Buffer.from(JSON.stringify(doc))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    const logoed = await buildPresetFromParams({
+      presetId: 'after-dark', content: 'logo',
+      logoSvg: '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#ff0000"/></svg>',
+      accent: preset.defaultAccent, style: { colour: '#000000', size: 100, dx: 20, rotation: 10 },
+    }) as any
+    expect(logoed.layers.some((l: any) => l.nm === 'After Dark content')).toBe(true)
+    expect(gzipSync(Buffer.from(JSON.stringify(logoed))).byteLength).toBeLessThanOrEqual(64 * 1024)
+  }, 30000)
+
   it('client source carries no template assets or generators', async () => {
     const { readFileSync, existsSync } = await import('node:fs')
     const meta = readFileSync(new URL('../src/lib/presets.ts', import.meta.url), 'utf8')
@@ -611,5 +645,7 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(meta).not.toContain('face-card.json')
     expect(existsSync(new URL('../api/_assets/flag.json', import.meta.url))).toBe(true)
     expect(meta).not.toContain('flag.json')
+    expect(existsSync(new URL('../api/_assets/after-dark.json', import.meta.url))).toBe(true)
+    expect(meta).not.toContain('after-dark.json')
   })
 })

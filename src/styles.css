@@ -1,4 +1,4 @@
-/* StickerForge v8.5.2 design system — Telegram Android grouped style.
+/* StickerForge v8.6.0 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
@@ -1694,7 +1694,7 @@ button.preset-card-meta:active { transform: scale(.97); opacity: .85; }
   opacity: 1; transform: none; translate: none; animation: none;
 }
 
-/* ---------- v8.5.2: placement + mode-conditional editor sections ----------
+/* ---------- v8.6.0: placement + mode-conditional editor sections ----------
    Logo mode hides text settings (typeface, word colour, gradient
    words; the whole Colours section when the preset has no accent),
    text mode hides the logo upload. Sections that appear on a mode

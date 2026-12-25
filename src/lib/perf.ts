@@ -29,6 +29,19 @@ export function profileForTier(tier: DeviceTier): PerfProfile {
   return { tier, maxPlaying: 1, autoplayMax: 4, maxFetches: 4, maxBuilds: 2, cardDpr: 1.25 }
 }
 
+/* Editor preview resolution (v8.6): the single looping editor
+   canvas was capped at DPR 1.5, so on a DPR ~2.6 phone the ~336px
+   CSS stage got a ~504px backing store stretched over ~874 device
+   px — visibly soft vs the exported TGS. Editor now renders at
+   (near) device DPR, tier-capped and backing-store-capped so a
+   low-end phone still rasterises one bounded canvas; card previews
+   keep their light cardDpr. */
+export function editorDpr(cssWidth: number, deviceDpr: number, tier: DeviceTier): number {
+  const tierCap = tier === 'low' ? 2 : tier === 'high' ? 3 : 2.5
+  const backingCap = cssWidth > 0 ? 1024 / cssWidth : tierCap
+  return Math.max(1, Math.min(deviceDpr || 1, tierCap, backingCap))
+}
+
 export type DeviceSignals = {
   hardwareConcurrency?: number
   deviceMemory?: number

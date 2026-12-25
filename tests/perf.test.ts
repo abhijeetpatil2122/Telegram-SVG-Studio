@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Semaphore, claimTapPlay, profileForTier, tierFromSignals } from '../src/lib/perf.js'
+import { Semaphore, claimTapPlay, editorDpr, profileForTier, tierFromSignals } from '../src/lib/perf.js'
 import { stripCardDoc } from '../api/preset.js'
 
 describe('v6.1 device tier scaling', () => {
@@ -17,6 +17,18 @@ describe('v6.1 device tier scaling', () => {
     expect(profileForTier('medium').maxPlaying).toBe(1)
     expect(profileForTier('high').maxPlaying).toBe(1)
     expect(profileForTier('low').cardDpr).toBe(1)
+  })
+
+  it('editor preview renders near device DPR, backing-capped (v8.6)', () => {
+    // ~336px CSS stage on a DPR 2.625 phone: old 1.5 cap gave a
+    // 504px backing store stretched over ~882 device px (soft).
+    expect(editorDpr(336, 2.625, 'medium')).toBe(2.5)
+    expect(Math.round(336 * editorDpr(336, 2.625, 'medium'))).toBe(840)
+    expect(editorDpr(336, 2.625, 'low')).toBe(2)
+    expect(editorDpr(336, 3, 'high')).toBe(3)
+    expect(336 * editorDpr(336, 3, 'high')).toBeLessThanOrEqual(1024)
+    expect(editorDpr(336, 1, 'high')).toBe(1)
+    expect(editorDpr(0, 3, 'high')).toBe(3)
   })
 })
 
