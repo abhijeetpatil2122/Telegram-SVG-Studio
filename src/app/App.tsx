@@ -17,7 +17,7 @@ import { applyTelegramTheme, getTelegramWebApp, haptic, isInsideTelegram } from 
    once on mount), every action in-app, no in-app Back button
    (Telegram BackButton method only). Fullscreen; autoplay is
    the one CloudStorage setting. The liquid-glass header collapses via
-   a --collapse CSS var (0..1 over 90px of view scroll) written straight
+   a --collapse CSS var (0..1 over 64px of view scroll) written straight
    to the shell node — scrolling never re-renders React. */
 
 const PresetsScreen = lazy(() => import('../screens/Library').then(m => ({ default: m.PresetsScreen })))
@@ -206,15 +206,15 @@ export default function App() {
   const applyCollapse = useCallback((scrollTop: number, immediate = false) => {
     const shell = shellRef.current
     if (!shell) return
-    collapseTarget.current = Math.min(1, Math.max(0, scrollTop / 110))
+    collapseTarget.current = Math.min(1, Math.max(0, scrollTop / 64))
     if (immediate) collapseValue.current = collapseTarget.current
     if (collapseRaf.current) return
     const step = () => {
       collapseRaf.current = 0
       const diff = collapseTarget.current - collapseValue.current
-      collapseValue.current = Math.abs(diff) < 0.002
+      collapseValue.current = Math.abs(diff) < 0.004
         ? collapseTarget.current
-        : collapseValue.current + diff * 0.22
+        : collapseValue.current + diff * 0.38
       shell.style.setProperty('--collapse', collapseValue.current.toFixed(3))
       shell.dataset.collapsed = collapseValue.current > 0.5 ? '1' : '0'
       if (collapseValue.current !== collapseTarget.current) {
@@ -332,8 +332,13 @@ export default function App() {
         if (!ctx2d) return
         ctx2d.font = '700 15.5px Inter, -apple-system, system-ui, sans-serif'
         const textW = ctx2d.measureText(headerTitle).width
-        // +44px horizontal padding inside the pill.
-        shell.style.setProperty('--header-pill-w', `${Math.ceil(textW + 44)}px`)
+        ctx2d.font = '800 18px Inter, -apple-system, system-ui, sans-serif'
+        const brandW = ctx2d.measureText('StickerForge').width
+        shell.style.setProperty('--header-title-w', `${Math.ceil(textW)}px`)
+        shell.style.setProperty('--header-brand-w', `${Math.ceil(brandW)}px`)
+        // Pill = TGS mark (30px collapsed) + 8px gap + name + 36px
+        // horizontal padding, so mark+name sit centred inside it.
+        shell.style.setProperty('--header-pill-w', `${Math.ceil(textW + 74)}px`)
       } catch { /* CSS fallback width applies */ }
     }
     measure()
@@ -342,13 +347,18 @@ export default function App() {
   return (
     <main ref={shellRef} className="app-shell" data-collapsed="0">
       <header className={`app-header glass-bar${isSubPage ? ' is-subpage' : ''}`}>
-        <span className="header-brand">
+        {/* One centred group: TGS animation beside the heading name,
+            vertically aligned inside the bar/pill through the whole
+            contraction (main tabs crossfade wordmark -> screen name). */}
+        <span className="header-brand header-centre">
           <HeaderTgsMark fallback={<BrandMark size={34} />} />
-          <strong className="wordmark">StickerForge</strong>
+          <span className="header-labels">
+            {!isSubPage && <strong className="wordmark">StickerForge</strong>}
+            {isSubPage
+              ? <h1 key={headerTitle} className="header-title">{headerTitle}</h1>
+              : <span key={headerTitle} className="header-title" aria-hidden="true">{headerTitle}</span>}
+          </span>
         </span>
-        {isSubPage
-          ? <h1 key={headerTitle} className="header-title">{headerTitle}</h1>
-          : <span key={headerTitle} className="header-title" aria-hidden="true">{headerTitle}</span>}
       </header>
       <div className="views">
         <div ref={viewRef} className="view" onScroll={onViewScroll}>

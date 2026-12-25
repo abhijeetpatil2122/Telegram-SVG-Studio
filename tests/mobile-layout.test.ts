@@ -156,7 +156,7 @@ describe('v8.3 fixes', () => {
     expect(css).toContain('min-height: calc(56px - var(--collapse) * 14px)')
     expect(css).toContain('14px - var(--collapse) * 10px')
     expect(app).toContain('collapseTarget')
-    expect(app).toContain('diff * 0.22')
+    expect(app).toContain('diff * 0.38')
   })
 
   it('selected colour uses highlight ring, no check glyph', () => {
@@ -193,7 +193,7 @@ describe('v8.3.2 dynamic pill + device padding', () => {
   it('pill width measured from heading text, clamped, transitioned', () => {
     expect(app).toContain('measureText(headerTitle)')
     expect(app).toContain("setProperty('--header-pill-w'")
-    expect(app).toContain('textW + 44')
+    expect(app).toContain('textW + 74')
     expect(css).toContain('clamp(104px, var(--header-pill-w, 180px)')
     expect(css).toContain('transition: --header-pill-w .45s')
     expect(css).toContain('@property --header-pill-w')
@@ -245,7 +245,10 @@ describe('v8.4.1 main-tab headings + header TGS brand', () => {
     // Resume in place, never restart on scroll/title change.
     expect(preview).toContain('item.play() // resumes in place')
     expect(preview).not.toContain('goToAndPlay(0, true)\n      else')
-    expect(preview).toContain("shell.dataset.collapsed === '1'")
+    // v8.4.2: mark stays beside the name in the pill, so no
+    // collapsed-pause; only a hidden tab pauses it.
+    expect(preview).not.toContain("dataset.collapsed === '1'")
+    expect(preview).toContain('if (document.hidden) item.pause()')
     expect(preview).toContain("profile.tier === 'low'")
     expect(css).toContain('.header-tgs-mark {')
   })
@@ -265,5 +268,37 @@ describe('v8.4.1 main-tab headings + header TGS brand', () => {
     expect(click.indexOf('setIndicator')).toBeLessThan(click.indexOf('onChange(option.value)'))
     // Text colour syncs with the .5s indicator glide.
     expect(css).toMatch(/\.glide-tabs \.chip,[\s\S]*?transition: color \.5s var\(--spring-soft\);/)
+  })
+})
+
+
+describe('v8.4.2 centred TGS+name, boot fullscreen, snappy shrink', () => {
+  const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+  const telegram = readFileSync(new URL('../src/lib/telegram.ts', import.meta.url), 'utf8')
+
+  it('mark + name are one centred group, pill width includes the TGS', () => {
+    expect(app).toContain('className="header-brand header-centre"')
+    expect(app).toContain('className="header-labels"')
+    expect(css).toMatch(/\.header-brand\.header-centre \{[^}]*left: 50%; top: 50%;[^}]*align-items: center;[^}]*transform: translate\(-50%, -50%\);/)
+    expect(app).toContain("setProperty('--header-title-w'")
+    expect(app).toContain("setProperty('--header-brand-w'")
+    expect(css).toContain('--header-w-end: clamp(132px, var(--header-pill-w, 214px)')
+  })
+
+  it('fullscreen + theme initialise in <head> before first paint, no white placeholder', () => {
+    const boot = indexHtml.indexOf('__sfBootFullscreen')
+    expect(boot).toBeGreaterThan(-1)
+    expect(boot).toBeLessThan(indexHtml.indexOf('</head>'))
+    expect(boot).toBeLessThan(indexHtml.indexOf('/src/main.tsx'))
+    expect(indexHtml).toContain('tg.requestFullscreen()')
+    expect(indexHtml).toContain("tg.setBackgroundColor('secondary_bg_color')")
+    expect(indexHtml).not.toContain('#eceaf4')
+    // Bundle init does not re-request fullscreen after boot did.
+    expect(telegram).toContain('if (!window.__sfBootFullscreen)')
+  })
+
+  it('shrink is progressive but snappy: 64px range, fast lerp', () => {
+    expect(app).toContain('scrollTop / 64')
+    expect(app).toContain('diff * 0.38')
   })
 })

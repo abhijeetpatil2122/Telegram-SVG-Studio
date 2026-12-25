@@ -123,6 +123,9 @@ export type TelegramWebApp = {
 declare global {
   interface Window {
     Telegram?: { WebApp?: TelegramWebApp }
+    /* Set by the index.html boot script, which already applied the
+       theme and requested fullscreen before first paint. */
+    __sfBootFullscreen?: boolean
   }
 }
 
@@ -218,22 +221,26 @@ export function haptic(
 
 
 /**
- * Initialise Telegram before first render: ready, fullscreen
- * (Bot API 8.0+, expand() fallback on older clients), inset/theme
- * sync and event listeners all happen before React
- * paints, so the first frame already has correct insets and shell
- * height instead of fallback values.
+ * Initialise Telegram before first render. Theme colours, chrome
+ * colours, ready() and fullscreen are already done by the inline
+ * boot script in index.html (earliest place, before first paint —
+ * requesting fullscreen from here flashed white while the WebView
+ * resized); this only re-requests them if that script did not run,
+ * then wires inset/theme sync and event listeners before React
+ * paints.
  */
 export function initializeTelegram(): TelegramWebApp | undefined {
   const tg = getTelegramWebApp()
   applyTelegramTheme(tg)
   if (!tg || !isInsideTelegram(tg)) return tg
   try {
-    tg.ready?.()
-    if (tg.requestFullscreen && (!tg.isVersionAtLeast || tg.isVersionAtLeast('8.0'))) {
-      tg.requestFullscreen()
-    } else {
-      tg.expand?.()
+    if (!window.__sfBootFullscreen) {
+      tg.ready?.()
+      if (tg.requestFullscreen && (!tg.isVersionAtLeast || tg.isVersionAtLeast('8.0'))) {
+        tg.requestFullscreen()
+      } else {
+        tg.expand?.()
+      }
     }
     tg.lockOrientation?.()
     tg.disableVerticalSwipes?.()

@@ -369,9 +369,8 @@ export function TgsPreview({ src, autoplay = false }: { src: string; autoplay?: 
    title changes never remount/restart it — the collapse transition
    only transforms/fades its wrapper via CSS. The decoded document is
    cached module-wide; lottie-web stays lazy. Low-end / reduced-motion
-   devices get a static settled frame; playback pauses when the
-   header has collapsed into the pill (brand faded out) or the tab
-   is hidden, and resumes in place when expanded again. */
+   devices get a static settled frame; playback pauses only when
+   the tab is hidden (the mark stays beside the name in the pill). */
 let heroDocPromise: Promise<Record<string, unknown>> | null = null
 function loadHeroDoc(): Promise<Record<string, unknown>> {
   heroDocPromise ??= (async () => {
@@ -398,14 +397,14 @@ export function HeaderTgsMark({ fallback }: { fallback: ReactNode }) {
     if (!host) return
     let alive = true
     let item: AnimationItem | null = null
-    let observer: MutationObserver | null = null
     const profile = perfProfile()
     const still = profile.tier === 'low'
-    const shell = host.closest('.app-shell')
     const syncPlayback = () => {
       if (!item || still) return
-      const collapsed = shell instanceof HTMLElement && shell.dataset.collapsed === '1'
-      if (collapsed || document.hidden) item.pause()
+      // The TGS stays beside the heading name inside the collapsed
+      // pill, so it keeps playing through the contraction; only a
+      // hidden tab pauses it.
+      if (document.hidden) item.pause()
       else item.play() // resumes in place — never goToAndPlay/restart
     }
     void (async () => {
@@ -432,14 +431,9 @@ export function HeaderTgsMark({ fallback }: { fallback: ReactNode }) {
       } catch { /* static fallback mark stays */ }
     })()
     document.addEventListener('visibilitychange', syncPlayback)
-    if (shell instanceof HTMLElement && typeof MutationObserver !== 'undefined') {
-      observer = new MutationObserver(syncPlayback)
-      observer.observe(shell, { attributes: true, attributeFilter: ['data-collapsed'] })
-    }
     return () => {
       alive = false
       document.removeEventListener('visibilitychange', syncPlayback)
-      observer?.disconnect()
       try { item?.destroy() } catch { /* already gone */ }
       host.replaceChildren()
     }

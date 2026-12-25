@@ -1,4 +1,4 @@
-/* StickerForge v8.4.1 design system — Telegram Android grouped style.
+/* StickerForge v8.4.2 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
@@ -1501,4 +1501,74 @@ textarea.editor-text { resize: none; line-height: 1.45; }
 .header-tgs-canvas { position: absolute; inset: 0; display: block; }
 .header-tgs-canvas canvas {
   width: 100% !important; height: 100% !important; display: block;
+}
+
+/* ---------- v8.4.2: centred TGS + name, snappier shrink ----------
+   Screenshot bug: on subpages the header TGS sat at the bar's
+   bottom-left edge while the name was centred — the mark lived in a
+   left-anchored .header-brand that faded out on collapse, separate
+   from the absolutely-centred title. Now mark + name are ONE group
+   centred in the bar/pill on main tabs and subpages alike, aligned
+   on the same centre line through the whole contraction. Main tabs
+   crossfade wordmark -> screen name inside the group; the label box
+   width interpolates with --collapse (App measures both texts) so
+   the group stays centred and the dynamic pill width includes the
+   TGS + gap + name. */
+@property --header-title-w {
+  syntax: "<length>"; inherits: true; initial-value: 80px;
+}
+@property --header-brand-w {
+  syntax: "<length>"; inherits: true; initial-value: 118px;
+}
+.app-header {
+  --header-w-end: clamp(132px, var(--header-pill-w, 214px),
+    min(320px, calc(100% - 140px
+      - var(--tg-safe-area-inset-left, 0px)
+      - var(--tg-safe-area-inset-right, 0px))));
+  transition: --header-pill-w .45s var(--spring-soft),
+    --header-title-w .45s var(--spring-soft),
+    --header-brand-w .45s var(--spring-soft);
+  overflow: hidden;
+}
+.header-brand.header-centre {
+  position: absolute; left: 50%; top: 50%;
+  display: inline-flex; align-items: center; gap: 8px;
+  opacity: 1; visibility: visible;
+  transform: translate(-50%, -50%);
+  transform-origin: center;
+  max-width: calc(100% - 24px);
+}
+.header-labels {
+  position: relative; flex: none; height: 24px;
+  width: calc(var(--header-brand-w, 118px)
+    + (var(--header-title-w, 80px) - var(--header-brand-w, 118px)) * var(--collapse));
+}
+.app-header.is-subpage .header-labels {
+  /* Name is 19px expanded, 15.5px collapsed: scale the measured
+     collapsed width up while expanded. */
+  width: calc(var(--header-title-w, 80px) * (1.226 - var(--collapse) * .226));
+}
+.header-labels .wordmark,
+.header-labels .header-title {
+  position: absolute; left: 0; top: 50%;
+  transform: translateY(-50%);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  max-width: 100%; pointer-events: none;
+}
+.header-labels .wordmark {
+  font-size: calc(18px - var(--collapse) * 2px);
+  opacity: max(0, calc(1 - var(--collapse) * 2));
+}
+.app-header:not(.is-subpage) .header-labels .header-title {
+  opacity: max(0, calc(var(--collapse) * 2 - 1));
+  transform: translateY(calc(-50% + (1 - var(--collapse)) * 6px));
+  font-size: 15.5px;
+}
+.app-header.is-subpage .header-labels .header-title {
+  opacity: 1;
+  transform: translateY(-50%);
+  font-size: calc(19px - var(--collapse) * 3.5px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-header { transition: none; }
 }

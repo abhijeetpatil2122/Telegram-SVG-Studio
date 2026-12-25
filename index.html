@@ -12,10 +12,73 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>StickerForge — Telegram Sticker & Emoji Studio</title>
+    <!-- Paint a dark background before anything renders, so the
+         fullscreen transition never flashes white; the boot script
+         below replaces it with the real Telegram theme pre-paint. -->
+    <style>html,body{margin:0;background:#10131a}</style>
     <script src="https://telegram.org/js/telegram-web-app.js?65"></script>
+    <script>
+      /* Boot init at the earliest possible place — in <head>, before
+         first paint and before the app bundle: apply the Telegram
+         theme colours to the document, colour Telegram's own chrome,
+         then ready() + requestFullscreen() (expand() on older
+         clients). Previously fullscreen was requested from main.tsx
+         after the bundle parsed and a light placeholder had painted,
+         which showed as a white flicker while the WebView resized
+         into fullscreen. initializeTelegram() in the bundle sees
+         __sfBootFullscreen and skips re-requesting it. */
+      (function () {
+        try {
+          var tg = window.Telegram && window.Telegram.WebApp
+          if (!tg || !tg.initData) return
+          var root = document.documentElement
+          var params = tg.themeParams || {}
+          var vars = {
+            bg_color: '--tg-theme-bg-color',
+            text_color: '--tg-theme-text-color',
+            hint_color: '--tg-theme-hint-color',
+            link_color: '--tg-theme-link-color',
+            button_color: '--tg-theme-button-color',
+            button_text_color: '--tg-theme-button-text-color',
+            secondary_bg_color: '--tg-theme-secondary-bg-color',
+            header_bg_color: '--tg-theme-header-bg-color',
+            bottom_bar_bg_color: '--tg-theme-bottom-bar-bg-color',
+            accent_text_color: '--tg-theme-accent-text-color',
+            section_bg_color: '--tg-theme-section-bg-color',
+            section_header_text_color: '--tg-theme-section-header-text-color',
+            section_separator_color: '--tg-theme-section-separator-color',
+            subtitle_text_color: '--tg-theme-subtitle-text-color',
+            destructive_text_color: '--tg-theme-destructive-text-color',
+            section_footnote_text_color: '--tg-theme-section-footnote-text-color',
+            card_bg_color: '--tg-theme-card-bg-color'
+          }
+          for (var key in vars) {
+            if (params[key]) root.style.setProperty(vars[key], params[key])
+          }
+          var bg = params.secondary_bg_color || params.bg_color
+          if (bg) {
+            root.style.backgroundColor = bg
+            var meta = document.querySelector('meta[name="theme-color"]')
+            if (meta) meta.setAttribute('content', bg)
+          }
+          root.dataset.telegramTheme = tg.colorScheme || 'dark'
+          root.style.colorScheme = tg.colorScheme || 'dark'
+          if (tg.setHeaderColor) tg.setHeaderColor('secondary_bg_color')
+          if (tg.setBackgroundColor) tg.setBackgroundColor('secondary_bg_color')
+          if (tg.setBottomBarColor) tg.setBottomBarColor('secondary_bg_color')
+          if (tg.ready) tg.ready()
+          if (tg.requestFullscreen && (!tg.isVersionAtLeast || tg.isVersionAtLeast('8.0'))) {
+            tg.requestFullscreen()
+          } else if (tg.expand) {
+            tg.expand()
+          }
+          window.__sfBootFullscreen = true
+        } catch (e) { /* bundle init is the fallback */ }
+      })()
+    </script>
   </head>
   <body>
-    <div id="root"><div style="height:var(--app-shell-height,100dvh);background:#eceaf4"></div></div>
+    <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
