@@ -1,4 +1,4 @@
-/* StickerForge v8.4.3 design system — Telegram Android grouped style.
+/* StickerForge v8.4.4 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
@@ -1663,3 +1663,33 @@ button.preset-card-meta {
   transition: transform .2s var(--spring-soft), opacity .18s var(--ease-out);
 }
 button.preset-card-meta:active { transform: scale(.97); opacity: .85; }
+
+/* ---------- v8.4.4: subpage heading pill actually centred ----------
+   Browser-verified: editor name sat ~50px right of centre and
+   ~12px too low at the top, and the collapsed pill was EMPTY.
+   Root cause is cascade specificity, not the v8.4.3 layout: two
+   legacy rules target .app-header.is-subpage .header-brand
+   (specificity 0,3,0) and beat .header-brand.header-centre
+   (0,2,0):
+   - "transform: none" (v8.1 smart header) killed the
+     translate(-50%,-50%), so the group anchored by its top-left
+     corner at left/top 50% — name right and low, descender
+     crossing the bar's bottom edge.
+   - "opacity: max(0, 1 - collapse*2)" (v8.4 single heading,
+     written when the brand was a separate mark) faded the whole
+     centred group — which now CONTAINS the subpage name — to 0
+     as the pill contracted.
+   Fix at higher specificity (0,4,0): on subpages the centred
+   group is always fully visible and truly centred, at collapse
+   0 and 1 alike. The name itself keeps opacity 1 / no transform
+   and loses the title-in translate animation. Pill width stays
+   dynamic from the measured name (--header-pill-w). */
+.app-header.is-subpage .header-brand.header-centre {
+  left: 50%; top: 50%;
+  opacity: 1; visibility: visible;
+  transform: translate(-50%, -50%);
+  gap: 0;
+}
+.app-header.is-subpage .header-labels .header-title {
+  opacity: 1; transform: none; translate: none; animation: none;
+}

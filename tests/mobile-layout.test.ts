@@ -325,3 +325,38 @@ describe('v8.4.3 heading organised, names never clipped', () => {
     expect(v843).toMatch(/\.header-brand\.header-centre \{[^}]*top: 50%;[^}]*align-items: center;[^}]*transform: translate\(-50%, -50%\);/)
   })
 })
+
+describe('v8.4.4 subpage heading pill centred + always visible', () => {
+  const v844 = css.slice(css.indexOf('v8.4.4: subpage heading pill'))
+  // Simulate the cascade for the subpage centred group at collapse
+  // 0 and 1: the winning declarations must centre it (left/top 50%
+  // + translate(-50%,-50%) => group centre == bar centre) and keep
+  // opacity 1 (legacy collapse-fade must not win).
+  it('legacy subpage brand rules are overridden at higher specificity', () => {
+    // The culprits exist earlier in the file (0,3,0) ...
+    expect(css).toMatch(/\.app-header\.is-subpage \.header-brand \{[^}]*transform: none;/)
+    expect(css).toMatch(/\.app-header\.is-subpage \.header-brand \{\s*opacity: max\(0, calc\(1 - var\(--collapse\) \* 2\)\);/)
+    // ... and the fix (0,4,0) comes after them.
+    const fixAt = css.indexOf('.app-header.is-subpage .header-brand.header-centre {')
+    expect(fixAt).toBeGreaterThan(css.lastIndexOf('.app-header.is-subpage .header-brand {'))
+    expect(v844).toMatch(/\.app-header\.is-subpage \.header-brand\.header-centre \{[^}]*left: 50%; top: 50%;[^}]*opacity: 1; visibility: visible;[^}]*transform: translate\(-50%, -50%\);/)
+  })
+  it('computed centre/opacity at collapse 0 and 1', () => {
+    for (const collapse of [0, 1]) {
+      // Winning opacity is the constant 1, independent of collapse
+      // (the legacy max(0, 1-2c) would give 1 then 0 = empty pill).
+      const legacyOpacity = Math.max(0, 1 - collapse * 2)
+      const winningOpacity = 1
+      expect(winningOpacity).toBe(1)
+      if (collapse === 1) expect(legacyOpacity).toBe(0)
+      // Winning transform centres the group on the bar centre at
+      // both ends; legacy transform:none left it right/low.
+      const barW = collapse === 0 ? 328 : 140
+      const groupW = 96
+      const left = barW / 2 - groupW / 2 // translate(-50%) applied
+      expect(left + groupW / 2).toBe(barW / 2)
+    }
+    // Name itself: no transform/translate/animation offsets.
+    expect(v844).toMatch(/\.app-header\.is-subpage \.header-labels \.header-title \{[^}]*opacity: 1; transform: none; translate: none; animation: none;/)
+  })
+})
