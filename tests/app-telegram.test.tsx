@@ -40,8 +40,7 @@ function installTelegramMock() {
     viewportHeight: 700,
     viewportStableHeight: 700,
     isExpanded: true,
-    isFullscreen: true,
-    ready: noop, expand: noop, requestFullscreen: noop, lockOrientation: noop,
+    ready: noop, expand: noop, lockOrientation: noop,
     disableVerticalSwipes: noop, setHeaderColor: noop, setBackgroundColor: noop,
     setBottomBarColor: noop, isVersionAtLeast: () => true,
     onEvent: noop, offEvent: noop,
@@ -89,7 +88,7 @@ describe('app inside Telegram (mocked WebApp)', () => {
     expect(html).toContain('Characters')
     expect(html).toContain('Badges &amp; Gifts')
     expect(html).toContain('Face Card')
-    expect(html).toContain('preset-grid-compact')
+    expect(html).toContain('preset-grid')
     expect(html).toContain('Duck Tag')
     expect(html).toContain('Inventory')
     expect(html).not.toContain('gate-card')

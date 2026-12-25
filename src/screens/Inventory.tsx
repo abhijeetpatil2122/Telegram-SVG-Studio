@@ -33,26 +33,26 @@ export function InventoryScreen({ ctx }: { ctx: Ctx }) {
     await ctx.download(blob, c.filename || 'sticker.tgs', type)
   }
   return (
-    <section className="page">
+    <section className="page inventory-page">
       <div className="page-head">
         <h1>Inventory</h1>
         <p>Your stickers, emoji and exports, kept on this device.</p>
       </div>
-      <div className="chip-row" role="tablist" aria-label="Inventory filters">
+      <div className="chip-row pill-tabs" role="tablist" aria-label="Inventory filters">
         {FILTERS.map(k => (
           <button key={k} type="button" role="tab" aria-selected={filter === k}
             className={`chip${filter === k ? ' is-active' : ''}`} onClick={() => setFilter(k)}>{k}</button>
         ))}
       </div>
       {!items.length ? (
-        <div className="card empty">
+        <div className="card empty empty-state">
           <Package size={34} />
           <strong>{ctx.creations.length ? 'Nothing in this filter' : 'Inventory is empty'}</strong>
           <p>Make a sticker or emoji and it will be stored here.</p>
           <button type="button" className="btn btn-primary" onClick={() => ctx.go('create')}>Start creating</button>
         </div>
       ) : (
-        <div className="feed-grid">
+        <div className="feed-grid inventory-grid">
           {items.map(c => (
             <article key={c.id} className="card feed-card">
               <div className="feed-thumb checker">

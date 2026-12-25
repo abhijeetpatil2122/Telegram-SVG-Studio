@@ -41,7 +41,7 @@ export function SvgToTgsScreen({ ctx }: { ctx: Ctx }) {
     <section className="page">
       <div className="page-head"><h1>SVG to TGS</h1><p>Vector art in, animated Telegram sticker out.</p></div>
       <UploadZone accept=".svg,.xml,image/svg+xml" label="Choose SVG" hint="SVG or XML file" file={file} onFile={setFile} />
-      <div className="card">
+      <div className="card grouped-card">
         <p className="field-label">Motion</p>
         <div className="motion-grid">
           {MOTIONS.map(m => (
@@ -105,7 +105,7 @@ export function SvgToolsScreen({ ctx }: { ctx: Ctx }) {
     <section className="page">
       <div className="page-head"><h1>SVG tools</h1><p>Shrink an SVG or export it as PNG.</p></div>
       <UploadZone accept=".svg,.xml,image/svg+xml" label="Choose SVG" hint="SVG or XML file" file={file} onFile={f => void pick(f)} />
-      <div className="card">
+      <div className="card grouped-card">
         <Segmented columns={2} value={mode} onChange={setMode} options={[{ value: 'shrink', label: 'Shrink' }, { value: 'png', label: 'To PNG' }]} />
         {mode === 'shrink' ? (
           <>
@@ -122,7 +122,7 @@ export function SvgToolsScreen({ ctx }: { ctx: Ctx }) {
           </>
         )}
       </div>
-      {source && <div className="card"><div className="svg-preview checker" dangerouslySetInnerHTML={{ __html: source.replace(/<script[\s\S]*?<\/script>/gi, '') }} /></div>}
+      {source && <div className="card grouped-card"><div className="svg-preview checker" dangerouslySetInnerHTML={{ __html: source.replace(/<script[\s\S]*?<\/script>/gi, '') }} /></div>}
     </section>
   )
 }
@@ -171,7 +171,7 @@ export function ToSvgScreen({ ctx }: { ctx: Ctx }) {
     <section className="page">
       <div className="page-head"><h1>PNG to SVG</h1><p>Trace a picture into clean vector paths.</p></div>
       <UploadZone accept="image/png,image/jpeg,image/webp,image/gif" label="Choose picture" hint="PNG, JPG, WebP or GIF" file={file} onFile={setFile} />
-      <div className="card">
+      <div className="card grouped-card">
         <p className="field-label">Style</p>
         <Segmented columns={3} value={style} onChange={setStyle} options={[{ value: 'poster', label: 'Poster' }, { value: 'photo', label: 'Photo' }, { value: 'bw', label: 'B&W' }]} />
         <SliderRow icon={<Shapes size={17} />} tint="green" label="Detail" value={detail} display={`${detail}/10`} min={1} max={10} onChange={setDetail} />
@@ -180,7 +180,7 @@ export function ToSvgScreen({ ctx }: { ctx: Ctx }) {
       </div>
       {result && file && (
         <>
-          <div className="card"><div className="svg-preview checker" dangerouslySetInnerHTML={{ __html: result.svg }} /></div>
+          <div className="card grouped-card"><div className="svg-preview checker" dangerouslySetInnerHTML={{ __html: result.svg }} /></div>
           <ResultCard result={result} base={fileBaseName(file)} ctx={ctx} />
         </>
       )}

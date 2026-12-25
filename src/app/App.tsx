@@ -6,15 +6,17 @@ import { BrandMark, Spinner } from '../components/ui'
 import { CreateScreen } from '../screens/Home'
 import type { ArtworkTarget } from '../lib/image'
 import { PRESETS, type PresetDef } from '../lib/presets'
-import { applyFullscreenSetting, loadSettings, readLocalSettings, saveSettings, type AppSettings } from '../lib/settings'
+import { loadSettings, readLocalSettings, saveSettings, type AppSettings } from '../lib/settings'
 import { applyTelegramTheme, getTelegramWebApp, haptic, isInsideTelegram } from '../lib/telegram'
 
-/* StickerForge v7 shell. State, Telegram wiring and network live here;
+/* StickerForge v8 shell. State, Telegram wiring and network live here;
    screens are small modules behind the Ctx seam, lazy-loaded except
    Create so the home screen parses as little as possible. Dock-only
    navigation: no Telegram MainButton/SecondaryButton anywhere (hidden
-   once on mount), every action in-app. Normal mode by default;
-   fullscreen and autoplay are CloudStorage settings. */
+   once on mount), every action in-app. Normal mode only; autoplay is
+   the one CloudStorage setting. The liquid-glass header collapses via
+   a --collapse CSS var (0..1 over 90px of view scroll) written straight
+   to the shell node — scrolling never re-renders React. */
 
 const PresetsScreen = lazy(() => import('../screens/Library').then(m => ({ default: m.PresetsScreen })))
 const EditorScreen = lazy(() => import('../screens/Editor').then(m => ({ default: m.EditorScreen })))
@@ -29,6 +31,12 @@ const TABS = [
   { value: 'create', icon: Sparkles, label: 'Create' },
   { value: 'profile', icon: User, label: 'Profile' },
 ] as const
+
+const SCREEN_TITLES: Record<Screen, string> = {
+  create: 'Create', inventory: 'Inventory', profile: 'Profile',
+  presets: 'Preset library', editor: 'Preset',
+  tosvg: 'PNG to SVG', svgtotgs: 'SVG to TGS', svgtools: 'SVG tools',
+}
 
 function loadCreations(): Creation[] {
   try { return JSON.parse(window.localStorage.getItem('sf-creations') || '[]') as Creation[] } catch { return [] }
@@ -108,7 +116,6 @@ export default function App() {
       if (!alive) return
       setSettings(loaded)
       setSettingsReady(true)
-      applyFullscreenSetting(tg, loaded.fullscreen)
     }).catch(() => { if (alive) setSettingsReady(true) })
     return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -117,26 +124,10 @@ export default function App() {
     setSettings(prev => {
       const next = { ...prev, ...patch }
       saveSettings(tg, next)
-      if (patch.fullscreen !== undefined) applyFullscreenSetting(tg, next.fullscreen)
       return next
     })
     haptic(tg, 'selection')
   }, [tg])
-  // Keep the toggle honest if the user exits fullscreen from Telegram UI.
-  useEffect(() => {
-    if (!insideTelegram || !tg?.onEvent) return
-    const onFullscreen = () => {
-      applyTelegramTheme(tg)
-      setSettings(prev => {
-        if (prev.fullscreen === Boolean(tg.isFullscreen)) return prev
-        const next = { ...prev, fullscreen: Boolean(tg.isFullscreen) }
-        saveSettings(tg, next)
-        return next
-      })
-    }
-    tg.onEvent('fullscreenChanged', onFullscreen)
-    return () => tg.offEvent?.('fullscreenChanged', onFullscreen)
-  }, [tg, insideTelegram])
   useEffect(() => {
     fetch('/api/config').then(r => r.json())
       .then((d: { sendConfigured?: boolean }) => setSendConfigured(Boolean(d.sendConfigured)))
@@ -194,7 +185,27 @@ export default function App() {
   }, [tg])
   // Every screen opens at the top — never inherit the last page's scroll.
   const viewRef = useRef<HTMLDivElement>(null)
-  useEffect(() => { viewRef.current?.scrollTo({ top: 0, left: 0 }) }, [screen, presetDef.id])
+  const shellRef = useRef<HTMLElement>(null)
+  const collapseRaf = useRef(0)
+  const applyCollapse = useCallback((scrollTop: number) => {
+    const shell = shellRef.current
+    if (!shell) return
+    const collapse = Math.min(1, Math.max(0, scrollTop / 90))
+    shell.style.setProperty('--collapse', collapse.toFixed(3))
+    shell.dataset.collapsed = collapse > 0.5 ? '1' : '0'
+  }, [])
+  const onViewScroll = useCallback(() => {
+    if (collapseRaf.current) return
+    collapseRaf.current = window.requestAnimationFrame(() => {
+      collapseRaf.current = 0
+      applyCollapse(viewRef.current?.scrollTop ?? 0)
+    })
+  }, [applyCollapse])
+  useEffect(() => () => { if (collapseRaf.current) window.cancelAnimationFrame(collapseRaf.current) }, [])
+  useEffect(() => {
+    viewRef.current?.scrollTo({ top: 0, left: 0 })
+    applyCollapse(0)
+  }, [screen, presetDef.id, applyCollapse])
 
   const isSubPage = screen !== 'inventory' && screen !== 'create' && screen !== 'profile'
   useEffect(() => {
@@ -272,19 +283,24 @@ export default function App() {
   }
 
   const tabIndex = TABS.findIndex(t => t.value === tab)
+  const headerTitle = screen === 'editor' ? presetDef.name : SCREEN_TITLES[screen]
   return (
-    <main className="app-shell">
-      <header className="app-header">
-        <BrandMark size={30} />
-        <strong className="wordmark">StickerForge</strong>
-        {isSubPage && !insideTelegram && (
-          <button type="button" className="back-btn" aria-label="Back" onClick={() => go('create')}>
-            <ChevronLeft size={22} />
+    <main ref={shellRef} className="app-shell" data-collapsed="0">
+      <header className={`app-header glass-bar${isSubPage ? ' is-subpage' : ''}`}>
+        {isSubPage && (
+          <button type="button" className="back-btn back-pill" aria-label="Back"
+            onClick={() => go(screen === 'editor' ? 'presets' : 'create')}>
+            <ChevronLeft size={20} aria-hidden="true" /><span>Back</span>
           </button>
         )}
+        <span className="header-brand">
+          <BrandMark size={30} />
+          <strong className="wordmark">StickerForge</strong>
+        </span>
+        <span className="header-title" aria-hidden="true">{headerTitle}</span>
       </header>
       <div className="views">
-        <div ref={viewRef} className="view">
+        <div ref={viewRef} className="view" onScroll={onViewScroll}>
           <Suspense fallback={<div className="page"><div className="preset-skeleton screen-skeleton" aria-label="Loading" /></div>}>
             {screen === 'create' && <CreateScreen ctx={ctx} />}
             {screen === 'presets' && <PresetsScreen ctx={ctx} />}

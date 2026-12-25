@@ -35,11 +35,10 @@ function fetchCardDoc(ctx: Ctx, preset: PresetDef): Promise<Record<string, unkno
   return cached
 }
 
-export function PresetCard({ preset, ctx, onClick, compact }: {
+export function PresetCard({ preset, ctx, onClick }: {
   preset: PresetDef
   ctx: Ctx
   onClick: () => void
-  compact?: boolean
 }) {
   const fav = ctx.favourites.includes(preset.id)
   const [doc, setDoc] = useState<Record<string, unknown> | null>(null)
@@ -58,17 +57,19 @@ export function PresetCard({ preset, ctx, onClick, compact }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preset.id, ctx.settingsReady])
   return (
-    <div ref={wrapRef} className={`preset-card-wrap${compact ? ' is-compact' : ''}`}>
+    <div ref={wrapRef} className="preset-card-wrap">
       <button type="button" className="preset-card" onClick={onClick}>
         <span className="preset-card-stage">
           {doc
             ? <PresetPreview document={doc} label={preset.name} presetId={preset.id} autoplay={ctx.settings.autoplay} />
             : <span className="preset-preview preset-skeleton" role="img" aria-label={`${preset.name} preview loading`} />}
         </span>
-        <span className="preset-card-name">{preset.name}</span>
-        {!compact && <small className="preset-card-sub">{preset.sub}</small>}
+        <span className="preset-card-meta">
+          <span className="preset-card-name">{preset.name}</span>
+          <small className="preset-card-sub">{preset.sub}</small>
+        </span>
       </button>
-      <button type="button" className={`fav-btn${fav ? ' is-fav' : ''}`}
+      <button type="button" className={`fav-btn glass-btn${fav ? ' is-fav' : ''}`}
         aria-label={fav ? `Remove ${preset.name} from favourites` : `Favourite ${preset.name}`}
         aria-pressed={fav} onClick={() => ctx.toggleFavourite(preset.id)}>
         <Heart size={16} fill={fav ? 'currentColor' : 'none'} />

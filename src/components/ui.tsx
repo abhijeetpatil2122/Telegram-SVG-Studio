@@ -36,7 +36,9 @@ export function Switch({ checked, label, onChange }: {
   )
 }
 
-export function SwitchRow({ title, hint, checked, onChange }: {
+export function SwitchRow({ icon, tint, title, hint, checked, onChange }: {
+  icon?: ReactNode
+  tint?: string
   title: string
   hint?: string
   checked: boolean
@@ -44,7 +46,8 @@ export function SwitchRow({ title, hint, checked, onChange }: {
 }) {
   return (
     <div className="switch-row">
-      <span>{title}{hint && <small>{hint}</small>}</span>
+      {icon && <span className={`row-icon${tint ? ` tint-${tint}` : ''}`} aria-hidden="true">{icon}</span>}
+      <span className="row-text"><strong>{title}</strong>{hint && <small>{hint}</small>}</span>
       <Switch checked={checked} label={title} onChange={onChange} />
     </div>
   )

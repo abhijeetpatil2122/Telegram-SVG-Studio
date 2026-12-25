@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import {
-  DEFAULT_SETTINGS, SETTINGS_KEY, applyFullscreenSetting,
+  DEFAULT_SETTINGS, SETTINGS_KEY,
   loadSettings, parseSettings, saveSettings,
 } from '../src/lib/settings.js'
 import type { TelegramWebApp } from '../src/lib/telegram.js'
@@ -20,20 +20,18 @@ function localMock(seed: Record<string, string> = {}) {
 function tgMock(overrides: Partial<TelegramWebApp> = {}): TelegramWebApp {
   return {
     initData: 'query_id=AAE&hash=abc',
-    isFullscreen: false,
     isVersionAtLeast: () => true,
-    requestFullscreen: vi.fn(),
-    exitFullscreen: vi.fn(),
     ...overrides,
   } as TelegramWebApp
 }
 
 describe('settings defaults', () => {
-  it('normal mode + autoplay off by default', () => {
-    expect(DEFAULT_SETTINGS).toEqual({ fullscreen: false, autoplay: false })
+  it('autoplay off by default; legacy fullscreen key ignored', () => {
+    expect(DEFAULT_SETTINGS).toEqual({ autoplay: false })
     expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS)
     expect(parseSettings('not json')).toEqual(DEFAULT_SETTINGS)
-    expect(parseSettings('{"fullscreen":true}')).toEqual({ fullscreen: true, autoplay: false })
+    expect(parseSettings('{"fullscreen":true}')).toEqual({ autoplay: false })
+    expect(parseSettings('{"fullscreen":true,"autoplay":true}')).toEqual({ autoplay: true })
   })
 
   it('autoplay budget exists per tier but is opt-in only', () => {
@@ -48,55 +46,47 @@ describe('CloudStorage persistence', () => {
     const store = localMock()
     const tg = tgMock({
       CloudStorage: {
-        getItem: (_k, cb) => cb(null, JSON.stringify({ fullscreen: true, autoplay: true })),
+        getItem: (_k, cb) => cb(null, JSON.stringify({ fullscreen: true, autoplay: true })), // legacy key
         setItem: vi.fn(),
       },
     })
-    await expect(loadSettings(tg, store)).resolves.toEqual({ fullscreen: true, autoplay: true })
-    expect(store.map.get(SETTINGS_KEY)).toContain('"fullscreen":true')
+    await expect(loadSettings(tg, store)).resolves.toEqual({ autoplay: true })
+    expect(store.map.get(SETTINGS_KEY)).not.toContain('fullscreen')
   })
 
   it('falls back to localStorage outside Telegram / on cloud error', async () => {
-    const store = localMock({ [SETTINGS_KEY]: JSON.stringify({ fullscreen: false, autoplay: true }) })
-    await expect(loadSettings(undefined, store)).resolves.toEqual({ fullscreen: false, autoplay: true })
+    const store = localMock({ [SETTINGS_KEY]: JSON.stringify({ autoplay: true }) })
+    await expect(loadSettings(undefined, store)).resolves.toEqual({ autoplay: true })
     const tg = tgMock({
       CloudStorage: { getItem: (_k, cb) => cb('boom'), setItem: vi.fn() },
     })
-    await expect(loadSettings(tg, store)).resolves.toEqual({ fullscreen: false, autoplay: true })
+    await expect(loadSettings(tg, store)).resolves.toEqual({ autoplay: true })
   })
 
   it('saves to CloudStorage and the local mirror', () => {
     const store = localMock()
     const setItem = vi.fn()
     const tg = tgMock({ CloudStorage: { getItem: (_k, cb) => cb(null, ''), setItem } })
-    saveSettings(tg, { fullscreen: true, autoplay: false }, store)
-    expect(setItem).toHaveBeenCalledWith(SETTINGS_KEY, JSON.stringify({ fullscreen: true, autoplay: false }))
-    expect(store.map.get(SETTINGS_KEY)).toContain('"fullscreen":true')
+    saveSettings(tg, { autoplay: true }, store)
+    expect(setItem).toHaveBeenCalledWith(SETTINGS_KEY, JSON.stringify({ autoplay: true }))
+    expect(store.map.get(SETTINGS_KEY)).not.toContain('fullscreen')
   })
 })
 
-describe('fullscreen toggle', () => {
-  it('requests fullscreen only when turned on', () => {
-    const tg = tgMock()
-    expect(applyFullscreenSetting(tg, true)).toBe('request')
-    expect(tg.requestFullscreen).toHaveBeenCalledTimes(1)
-    expect(tg.exitFullscreen).not.toHaveBeenCalled()
-  })
-
-  it('exits fullscreen when turned off, no-ops when already normal', () => {
-    const tg = tgMock({ isFullscreen: true })
-    expect(applyFullscreenSetting(tg, false)).toBe('exit')
-    expect(tg.exitFullscreen).toHaveBeenCalledTimes(1)
-    const normal = tgMock({ isFullscreen: false })
-    expect(applyFullscreenSetting(normal, false)).toBeNull()
-    expect(normal.exitFullscreen).not.toHaveBeenCalled()
-  })
-
-  it('launch never requests fullscreen (normal mode default)', () => {
+describe('normal mode only', () => {
+  it('launch expands, never requests fullscreen', () => {
     const src = readFileSync(new URL('../src/lib/telegram.ts', import.meta.url), 'utf8')
     const init = src.slice(src.indexOf('export function initializeTelegram'))
     expect(init).not.toContain('requestFullscreen')
+    expect(init).not.toContain('fullscreenChanged')
     expect(init).toContain('expand')
+  })
+
+  it('no fullscreen setting or toggle remains in app/settings/profile', () => {
+    for (const file of ['../src/lib/settings.ts', '../src/app/App.tsx', '../src/screens/Profile.tsx']) {
+      const src = readFileSync(new URL(file, import.meta.url), 'utf8')
+      expect(src).not.toMatch(/applyFullscreenSetting|settings\.fullscreen|fullscreen: (next|true|false)/)
+    }
   })
 })
 

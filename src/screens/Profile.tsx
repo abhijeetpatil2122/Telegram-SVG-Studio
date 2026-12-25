@@ -1,13 +1,14 @@
-import { useState } from 'react'
-import { BadgeCheck, ChevronDown, ChevronRight, Package, Sparkles } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { BadgeCheck, BookOpen, ChevronDown, ChevronRight, Package, Palette, Play, Sparkles } from 'lucide-react'
 import { THEMES } from '../app/themes'
 import type { Ctx } from '../app/types'
 import { Sheet } from '../components/Sheet'
 import { SwitchRow } from '../components/ui'
 
-/* Profile: account, stats (separated from the inventory row), settings
-   persisted in Telegram CloudStorage, theme previews, guide sheet.
-   No debug footer in production help. */
+/* Profile: Telegram-profile layout — centred avatar/name/username,
+   pill actions, then grouped cards (stats, settings, appearance,
+   guide) with in-card group heads. Settings persist in Telegram
+   CloudStorage. No debug footer in production help. */
 
 const GUIDE: Array<[string, string]> = [
   ['Preset stickers', 'Pick a preset on Create — Characters, Badges & Gifts, Text & Lettering or Objects & Chat. Add your words or a logo, open Typeface / Colours / Fit & placement to tune it, then Make TGS sticker. The animation stays, your content goes inside it.'],
@@ -40,45 +41,51 @@ export function ProfileScreen({ ctx }: { ctx: Ctx }) {
   const name = user ? [user.first_name, user.last_name].filter(Boolean).join(' ') : 'Guest'
   const [photoOk, setPhotoOk] = useState(true)
   const [guideOpen, setGuideOpen] = useState(false)
+  const appearanceRef = useRef<HTMLDivElement>(null)
   const downloads = Number(window.localStorage.getItem('sf-downloads') || 0)
   const packs = ctx.creations.filter(c => /strip|pack/i.test(c.kind)).length
   return (
-    <section className="page">
-      <div className="page-head"><h1>Profile</h1></div>
-      <div className="card profile-card">
+    <section className="page profile-page">
+      <div className="profile-hero">
         {user?.photo_url && photoOk
-          ? <img className="avatar" src={user.photo_url} alt="" referrerPolicy="no-referrer" onError={() => setPhotoOk(false)} />
-          : <span className="avatar avatar-initial" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>}
-        <span className="row-text">
-          <strong className="profile-name">
-            {name}
-            {user?.is_premium && <BadgeCheck size={17} className="premium-badge" aria-label="Telegram Premium" />}
-          </strong>
-          <small>{user?.username ? `@${user.username}` : 'Open inside Telegram for your account'}</small>
-        </span>
+          ? <img className="avatar avatar-xl" width={96} height={96} src={user.photo_url} alt="" referrerPolicy="no-referrer" onError={() => setPhotoOk(false)} />
+          : <span className="avatar avatar-initial avatar-xl" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>}
+        <strong className="profile-name profile-hero-name">
+          {name}
+          {user?.is_premium && <BadgeCheck size={19} className="premium-badge" aria-label="Telegram Premium" />}
+        </strong>
+        <span className="profile-username">{user?.username ? `@${user.username}` : 'Open inside Telegram for your account'}</span>
       </div>
-      <div className="stats-row">
-        <div className="card stat"><strong>{ctx.creations.length}</strong><small>Creations</small></div>
-        <div className="card stat"><strong>{packs}</strong><small>Packs</small></div>
-        <div className="card stat"><strong>{downloads}</strong><small>Downloads</small></div>
+      <div className="profile-actions">
+        <button type="button" className="profile-action" onClick={() => ctx.go('inventory')}>
+          <Package size={20} aria-hidden="true" /><span>Inventory</span>
+        </button>
+        <button type="button" className="profile-action" onClick={() => setGuideOpen(true)}>
+          <BookOpen size={20} aria-hidden="true" /><span>Guide</span>
+        </button>
+        <button type="button" className="profile-action"
+          onClick={() => appearanceRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+          <Palette size={20} aria-hidden="true" /><span>Theme</span>
+        </button>
       </div>
-      <button type="button" className="card inset-row profile-inventory" onClick={() => ctx.go('inventory')}>
-        <span className="row-icon tint-blue"><Package size={20} /></span>
-        <span className="row-text"><strong>Inventory</strong><small>Your packs & creations, downloads and deletes</small></span>
-        <ChevronRight size={18} className="row-chevron" aria-hidden="true" />
-      </button>
-      <h2 className="section-title">Settings</h2>
-      <div className="card settings-card">
-        <SwitchRow title="Fullscreen" hint="Off opens in normal mode; on uses the whole screen"
-          checked={ctx.settings.fullscreen}
-          onChange={next => ctx.updateSettings({ fullscreen: next })} />
-        <SwitchRow title="Autoplay previews" hint="Off keeps previews still until you tap; on plays visible ones"
+      <div className="card grouped-card stats-card">
+        <h2 className="group-head">Your library</h2>
+        <div className="stats-row">
+          <div className="stat"><strong>{ctx.creations.length}</strong><small>Creations</small></div>
+          <div className="stat"><strong>{packs}</strong><small>Packs</small></div>
+          <div className="stat"><strong>{downloads}</strong><small>Downloads</small></div>
+        </div>
+      </div>
+      <div className="card grouped-card settings-card">
+        <h2 className="group-head">Settings</h2>
+        <SwitchRow icon={<Play size={18} />} tint="green" title="Autoplay previews"
+          hint="Off keeps previews still until you tap; on plays visible ones"
           checked={ctx.settings.autoplay}
           onChange={next => ctx.updateSettings({ autoplay: next })} />
-        <p className="hint settings-note">Saved to your Telegram account (CloudStorage), so they follow you across devices.</p>
+        <p className="hint settings-note">Saved to your Telegram account (CloudStorage), so it follows you across devices.</p>
       </div>
-      <h2 className="section-title">Theme</h2>
-      <div className="card">
+      <div ref={appearanceRef} className="card grouped-card appearance-card" id="profile-appearance">
+        <h2 className="group-head">Appearance</h2>
         <div className="theme-grid">
           {THEMES.map(theme => (
             <button key={theme.value} type="button"
@@ -95,12 +102,14 @@ export function ProfileScreen({ ctx }: { ctx: Ctx }) {
           ))}
         </div>
       </div>
-      <h2 className="section-title">Guide</h2>
-      <button type="button" className="card inset-row" onClick={() => setGuideOpen(true)}>
-        <span className="row-icon tint-amber"><Sparkles size={20} /></span>
-        <span className="row-text"><strong>How StickerForge works</strong><small>Presets, fonts, packs and Telegram limits</small></span>
-        <ChevronRight size={18} className="row-chevron" aria-hidden="true" />
-      </button>
+      <div className="card grouped-card guide-card">
+        <h2 className="group-head">Guide</h2>
+        <button type="button" className="inset-row" onClick={() => setGuideOpen(true)}>
+          <span className="row-icon tint-amber"><Sparkles size={20} /></span>
+          <span className="row-text"><strong>How StickerForge works</strong><small>Presets, fonts, packs and Telegram limits</small></span>
+          <ChevronRight size={18} className="row-chevron" aria-hidden="true" />
+        </button>
+      </div>
       {guideOpen && <GuideSheet onClose={() => setGuideOpen(false)} />}
     </section>
   )

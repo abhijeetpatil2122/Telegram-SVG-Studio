@@ -19,7 +19,7 @@ export function PresetsScreen({ ctx }: { ctx: Ctx }) {
         <h1>Preset library</h1>
         <p>Pre-made animations with your text or logo inside. Tap one to customise.</p>
       </div>
-      <label className="search-field">
+      <label className="search-field search-pill">
         <Search size={18} />
         <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search presets" aria-label="Search presets" />
       </label>
@@ -29,7 +29,7 @@ export function PresetsScreen({ ctx }: { ctx: Ctx }) {
           {shown.map(p => <PresetCard key={p.id} preset={p} ctx={ctx} onClick={() => ctx.openPreset(p)} />)}
         </div>
       ) : filter === 'favourites' && !query ? <EmptyFavourites ctx={ctx} /> : (
-        <div className="card empty">
+        <div className="card empty empty-state">
           <Search size={28} />
           <strong>Nothing matches</strong>
           <p>Try a different search.</p>

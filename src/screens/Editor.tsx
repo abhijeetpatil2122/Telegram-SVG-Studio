@@ -254,7 +254,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   return (
     <section className="page">
       <div className="page-head"><h1>{preset.name}</h1><p>{preset.sub}</p></div>
-      <div className="card editor-card">
+      <div className="card editor-card grouped-card">
         
         <div className={`preset-stage checker${previewBusy ? ' is-updating' : ''}`} aria-busy={previewBusy}>
           {doc
@@ -429,7 +429,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
 
 
       {result && (
-        <section className="card result-card">
+        <section className="card result-card grouped-card">
           <p className="result-meta">TGS ready · {formatBytes(result.bytes)} · {preset.name}</p>
           <SendRow ctx={ctx} blob={result.tgs} filename={`${preset.id}.tgs`} type="application/x-tgsticker" label="TGS" />
           <DownloadButtons ctx={ctx} files={[

@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { ChevronRight, FileImage, Heart, Search, Shapes, Wand2 } from 'lucide-react'
 import type { Ctx } from '../app/types'
 import { PresetCard } from '../components/PresetCard'
-import { BrandMark } from '../components/ui'
 import { PRESETS, PRESET_CATEGORIES, type PresetCategory } from '../lib/presets'
 
-/* Create home: compact head, spring category chips, 3-column preset
-   grid (static previews, tap plays once), convert tools as inset rows.
-   Library is the same grid with search, reached from the search field. */
+/* Create home: large title, search pill, category pill tabs, 2-column
+   preset grid (static previews, tap plays once), convert tools as
+   grouped rows. Library is the same grid with search, reached from
+   the search pill. */
 
 export type Filter = 'all' | 'favourites' | PresetCategory
 
@@ -17,7 +17,7 @@ export function CategoryChips({ filter, setFilter, favourites }: {
   favourites: number
 }) {
   return (
-    <div className="chip-row" role="tablist" aria-label="Preset categories">
+    <div className="chip-row pill-tabs" role="tablist" aria-label="Preset categories">
       <button type="button" role="tab" aria-selected={filter === 'all'}
         className={`chip${filter === 'all' ? ' is-active' : ''}`} onClick={() => setFilter('all')}>
         All {PRESETS.length}
@@ -60,14 +60,11 @@ export function CreateScreen({ ctx }: { ctx: Ctx }) {
   const activeCat = PRESET_CATEGORIES.find(c => c.id === filter)
   return (
     <section className="page">
-      <div className="home-head">
-        <div>
-          <h1>Create</h1>
-          <p>Preset animations with your text or logo inside.</p>
-        </div>
-        <BrandMark size={52} />
+      <div className="home-head page-head">
+        <h1>Create</h1>
+        <p>Preset animations with your text or logo inside.</p>
       </div>
-      <button type="button" className="search-field search-entry" onClick={() => ctx.go('presets')}>
+      <button type="button" className="search-field search-entry search-pill" onClick={() => ctx.go('presets')}>
         <Search size={18} />
         <span>Search {PRESETS.length} presets</span>
       </button>
@@ -78,12 +75,12 @@ export function CreateScreen({ ctx }: { ctx: Ctx }) {
           ? activeCat.sub
           : 'Every preset, grouped by Characters, Badges & Gifts, Text & Lettering, Objects & Chat.'}</p>
       {shown.length ? (
-        <div className="preset-grid-compact">
-          {shown.map(p => <PresetCard key={p.id} preset={p} ctx={ctx} compact onClick={() => ctx.openPreset(p)} />)}
+        <div className="preset-grid">
+          {shown.map(p => <PresetCard key={p.id} preset={p} ctx={ctx} onClick={() => ctx.openPreset(p)} />)}
         </div>
       ) : <EmptyFavourites ctx={ctx} />}
-      <h2 className="section-title">Convert</h2>
-      <div className="card inset-list">
+      <h2 className="section-title section-title-accent">Convert</h2>
+      <div className="card inset-list grouped-list">
         {CONVERT_TOOLS.map(tool => (
           <button key={tool.screen} type="button" className="inset-row" onClick={() => ctx.go(tool.screen)}>
             <span className={`row-icon tint-${tool.tint}`}><tool.icon size={18} /></span>

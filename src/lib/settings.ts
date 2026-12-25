@@ -3,23 +3,23 @@ import type { TelegramWebApp } from './telegram.js'
 /* User settings, persisted in Telegram CloudStorage (WebApp API) so
    they follow the user across devices, with a localStorage mirror for
    instant first paint and as the fallback outside Telegram / dev.
-   Defaults are deliberately light: normal (non-fullscreen) mode and
+   The app always runs in normal mode. Default is deliberately light:
    autoplay OFF — a low-end phone should open the app smoothly. */
 
 export type AppSettings = {
-  fullscreen: boolean
   autoplay: boolean
 }
 
-export const DEFAULT_SETTINGS: AppSettings = { fullscreen: false, autoplay: false }
+export const DEFAULT_SETTINGS: AppSettings = { autoplay: false }
 export const SETTINGS_KEY = 'sf-settings-v1'
 
 export function parseSettings(raw: string | null | undefined): AppSettings {
   if (!raw) return { ...DEFAULT_SETTINGS }
   try {
+    // Legacy payloads may carry a `fullscreen` key from older versions;
+    // it is ignored — normal mode only.
     const parsed = JSON.parse(raw) as Partial<AppSettings>
     return {
-      fullscreen: parsed.fullscreen === true,
       autoplay: parsed.autoplay === true,
     }
   } catch {
@@ -97,24 +97,3 @@ export function saveSettings(
   }
 }
 
-/** Apply the fullscreen setting through the WebApp API. Returns the
-    method actually called ('request' | 'exit' | null) for tests/UI. */
-export function applyFullscreenSetting(
-  tg: TelegramWebApp | undefined,
-  fullscreen: boolean,
-): 'request' | 'exit' | null {
-  if (!tg?.initData) return null
-  try {
-    if (fullscreen) {
-      if (tg.isFullscreen) return null
-      if (tg.isVersionAtLeast && !tg.isVersionAtLeast('8.0')) return null
-      tg.requestFullscreen?.()
-      return tg.requestFullscreen ? 'request' : null
-    }
-    if (!tg.isFullscreen) return null
-    tg.exitFullscreen?.()
-    return tg.exitFullscreen ? 'exit' : null
-  } catch {
-    return null
-  }
-}
