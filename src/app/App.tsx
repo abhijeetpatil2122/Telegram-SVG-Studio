@@ -318,6 +318,26 @@ export default function App() {
 
   const tabIndex = TABS.findIndex(t => t.value === tab)
   const headerTitle = screen === 'editor' ? presetDef.name : SCREEN_TITLES[screen]
+  // Dynamic pill width (v8.3.2): measure the actual heading text at its
+  // collapsed size so short names shrink to a small pill and long names
+  // get a wider one. Written as a CSS var; CSS clamps + transitions it.
+  useEffect(() => {
+    const shell = shellRef.current
+    if (!shell) return
+    const measure = () => {
+      try {
+        const canvas = document.createElement('canvas')
+        const ctx2d = canvas.getContext('2d')
+        if (!ctx2d) return
+        ctx2d.font = '700 15.5px Inter, -apple-system, system-ui, sans-serif'
+        const textW = ctx2d.measureText(headerTitle).width
+        // +44px horizontal padding inside the pill.
+        shell.style.setProperty('--header-pill-w', `${Math.ceil(textW + 44)}px`)
+      } catch { /* CSS fallback width applies */ }
+    }
+    measure()
+    document.fonts?.ready.then(measure).catch(() => {})
+  }, [headerTitle])
   return (
     <main ref={shellRef} className="app-shell" data-collapsed="0">
       <header className={`app-header glass-bar${isSubPage ? ' is-subpage' : ''}`}>

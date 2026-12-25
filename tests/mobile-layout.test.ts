@@ -172,15 +172,35 @@ describe('v8.3 fixes', () => {
 
 describe('v8.3.1 header pill contraction', () => {
   it('contracts symmetrically from both sides into a centred pill', () => {
-    expect(css).toContain('--header-w-end: min(252px, calc(100% - 156px')
+    expect(css).toContain('--header-w-end: clamp(104px, var(--header-pill-w, 180px)')
     expect(css).toMatch(/\.app-header \{[^}]*left: 50%; right: auto;/)
     expect(css).toContain('(var(--header-w-end) - var(--header-w-start)) * var(--collapse)')
     expect(css).toContain('border-radius: calc(24px + var(--collapse) * 40px)')
   })
   it('seats below notch/TG controls with safe-area padding', () => {
-    expect(css).toContain('var(--tg-content-safe-area-inset-top, 0px)\n    + 14px - var(--collapse) * 10px')
+    expect(css).toContain('var(--tg-content-safe-area-inset-top, 0px) * (1 - var(--collapse))')
   })
   it('brand moves to centre as it contracts', () => {
     expect(css).toContain('left: calc(16px + var(--collapse) * (50% - 16px))')
+  })
+})
+
+describe('v8.3.2 dynamic pill + device padding', () => {
+  const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8')
+  it('pill width measured from heading text, clamped, transitioned', () => {
+    expect(app).toContain('measureText(headerTitle)')
+    expect(app).toContain("setProperty('--header-pill-w'")
+    expect(app).toContain('textW + 44')
+    expect(css).toContain('clamp(104px, var(--header-pill-w, 180px)')
+    expect(css).toContain('transition: --header-pill-w .45s')
+    expect(css).toContain('@property --header-pill-w')
+  })
+  it('collapsed pill seats on device safe-area only, TG padding fades out', () => {
+    // top = device safe-area + content-safe-area*(1-collapse) + 14 - 10*collapse
+    // => at collapse=1: safeAreaInset.top + 4px (device padding only).
+    expect(css).toContain('var(--tg-safe-area-inset-top, 0px)\n    + var(--tg-content-safe-area-inset-top, 0px) * (1 - var(--collapse))\n    + 14px - var(--collapse) * 10px')
+  })
+  it('view content still clears Telegram controls', () => {
+    expect(css).toContain('.view {\n  padding-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 86px);')
   })
 })
