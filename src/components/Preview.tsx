@@ -28,10 +28,34 @@ export function loadLottie() {
 }
 
 let previewSeq = 0
-/* Settled frame: 0.45 landed mid coin-flip on the verified badge
-   (scale-x pinched to a sliver) and before the duck-tag reveal.
-   0.88 is past every preset's entrance, content fully shown. */
-const STATIC_FRAME = 0.88
+/* Settled static frame per preset (fraction of totalFrames).
+   A single 0.88 fraction broke three ways in the v7.1 audit:
+   - Face Card is a 1-frame still: round(1*0.88)=1 seeks past its
+     only frame (op=1) and renders blank.
+   - Duck Tag (ip 60, op 240): 0.88 = abs frame 218, inside the
+     tag's exit fade (221-224) — scene nearly gone, blank card.
+   - Angry Duck: 0.88 is past its title layer's out-point, leaving
+     only clipped placeholder bars; Jelly at 0.88 is mid-squash
+     (transient sliver).
+   Fractions below sit after each entrance/reveal and before any
+   exit: generated presets settle by ~0.4 and exit from ~0.87. */
+const STATIC_FRACTIONS: Record<string, number> = {
+  'duck-tag': 0.62, // abs ~172: tag reveal (132-141) done, hold to 220
+  'angry-duck': 0.55, // title layer alive, duck settled
+  'pepe-banner': 0.5,
+  'verified-badge': 0.75, // coin-flip ends ~67/120
+  'gift-notebook': 0.65, // pen line done at 88/180
+  'flex-button': 0.6,
+  'face-card': 0,
+  jelly: 0.5,
+}
+const DEFAULT_STATIC_FRACTION = 0.7
+/** Frame index for a static preview: never past the last frame. */
+export function staticFrame(totalFrames: number, presetId?: string): number {
+  const total = Math.max(1, Math.floor(totalFrames) || 1)
+  const fraction = presetId ? (STATIC_FRACTIONS[presetId] ?? DEFAULT_STATIC_FRACTION) : DEFAULT_STATIC_FRACTION
+  return Math.min(total - 1, Math.max(0, Math.floor(total * fraction)))
+}
 
 function PlayChip({ label, onPlay }: { label: string; onPlay: () => void }) {
   return (
@@ -52,13 +76,13 @@ type PlayerState = {
   setPlaying: (playing: boolean) => void
 }
 
-function usePlayer(): PlayerState & { stopToStatic: () => void; playOnce: () => void } {
+function usePlayer(presetId?: string): PlayerState & { stopToStatic: () => void; playOnce: () => void } {
   const itemRef = useRef<AnimationItem | null>(null)
   const releaseRef = useRef<(() => void) | null>(null)
   const [playing, setPlaying] = useState(false)
   const stopToStatic = () => {
     const item = itemRef.current
-    if (item) item.goToAndStop(Math.round(item.totalFrames * STATIC_FRAME), true)
+    if (item) item.goToAndStop(staticFrame(item.totalFrames, presetId), true)
     setPlaying(false)
     releaseRef.current?.()
     releaseRef.current = null
@@ -119,15 +143,16 @@ function useAutoplay(player: ReturnType<typeof usePlayer>, enabled: boolean, vis
   }, [enabled, visible, ready])
 }
 
-export function PresetPreview({ document: doc, label, mode = 'card', paused = false, autoplay = false }: {
+export function PresetPreview({ document: doc, label, presetId, mode = 'card', paused = false, autoplay = false }: {
   document: Record<string, unknown>
   label: string
+  presetId?: string
   mode?: 'card' | 'editor'
   paused?: boolean
   autoplay?: boolean
 }) {
   const mount = useRef<HTMLDivElement>(null)
-  const player = usePlayer()
+  const player = usePlayer(presetId)
   const [ready, setReady] = useState(false)
   const visible = useVisibility(mount, '40px')
   const profile = perfProfile()
@@ -165,12 +190,19 @@ export function PresetPreview({ document: doc, label, mode = 'card', paused = fa
           },
         })
         player.item = item
-        item.goToAndStop(Math.round(item.totalFrames * STATIC_FRAME), true)
-        setReady(true)
+        // Skeleton stays until the settled frame is actually painted:
+        // seek on DOMLoaded (canvas sized), then reveal next rAF.
+        const reveal = () => {
+          if (state.cancelled) return
+          item.goToAndStop(staticFrame(item.totalFrames, presetId), true)
+          requestAnimationFrame(() => { if (!state.cancelled) setReady(true) })
+        }
+        if ((item as unknown as { isLoaded?: boolean }).isLoaded) reveal()
+        else item.addEventListener('DOMLoaded', reveal)
         if (mode === 'card') item.addEventListener('complete', player.stopToStatic)
         else if (!document.hidden && !paused) { item.play(); player.setPlaying(true) }
       } catch {
-        if (!state.cancelled) host.textContent = label
+        if (!state.cancelled) { host.textContent = label; setReady(true) }
       } finally {
         if (mode === 'card') buildQueue.release(id)
       }
@@ -201,7 +233,7 @@ export function PresetPreview({ document: doc, label, mode = 'card', paused = fa
   return (
     <div className="preset-preview-wrap" onMouseEnter={mode === 'card' ? player.playOnce : undefined}>
       <div ref={mount} className="preset-preview" role="img" aria-label={`${label} preview`} />
-      {mode === 'card' && !ready && <span className="preset-skeleton" aria-hidden="true" />}
+      {!ready && <span className="preset-skeleton preview-skeleton-overlay" aria-hidden="true" />}
       {mode === 'card' && !player.playing && !autoplay && <PlayChip label={label} onPlay={player.playOnce} />}
     </div>
   )
@@ -254,8 +286,8 @@ export function TgsPreview({ src, autoplay = false }: { src: string; autoplay?: 
         })
         player.item = item
         item.addEventListener('complete', player.stopToStatic)
-        item.goToAndStop(Math.round(item.totalFrames * STATIC_FRAME), true)
-        if (alive) setReady(true)
+        item.goToAndStop(staticFrame(item.totalFrames), true)
+        if (alive) requestAnimationFrame(() => { if (alive) setReady(true) })
       } catch {
         if (alive) setError('The TGS preview could not be rendered.')
       }

@@ -165,7 +165,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
         item.addEventListener('DOMLoaded', () => resolve())
         window.setTimeout(resolve, 1200)
       })
-      item.goToAndStop(Math.round(item.totalFrames * 0.88), true)
+      item.goToAndStop(Math.min(Math.max(1, item.totalFrames) - 1, Math.floor(item.totalFrames * 0.7)), true)
       const canvas = host.querySelector('canvas')
       const blob = canvas
         ? await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, type, 0.92))
@@ -258,7 +258,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
         
         <div className={`preset-stage checker${previewBusy ? ' is-updating' : ''}`} aria-busy={previewBusy}>
           {doc
-            ? <PresetPreview document={doc} label={preset.name} mode="editor" paused={picker !== null} />
+            ? <PresetPreview document={doc} label={preset.name} presetId={preset.id} mode="editor" paused={picker !== null} />
             : <div className="preset-preview preset-preview-empty" aria-hidden="true" />}
           {previewBusy && (
             <div className="preview-overlay" role="status" aria-live="polite">

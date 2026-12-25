@@ -1,7 +1,7 @@
 /* hallmark · genre: iOS-native utility · tone: Telegram-native, quiet, tactile
    critique: palette pass (themeParams only), hierarchy pass (large title + grouped
    containers), motion pass (contained spring, transform/opacity only)
-   StickerForge v7.1 design system — iOS style.
+   StickerForge v7.1.1 design system — iOS style.
    Palette mapping (Telegram theme): page = secondary_bg_color (iOS grouped
    background), containers = section_bg_color, inset controls = bg_color,
    header = header_bg_color, dock = bottom_bar_bg_color, primary pill =
@@ -266,11 +266,11 @@ button.card.inset-row { padding: 16px 18px; }
   display: inline-flex; align-items: center; gap: 6px;
   background: var(--surface); color: var(--muted);
   font-size: 14px; font-weight: 600; white-space: nowrap;
-  box-shadow: var(--shadow-card);
+  box-shadow: inset 0 0 0 1px var(--separator), var(--shadow-card);
   transition: background .25s var(--ease-out), color .25s var(--ease-out), transform .15s var(--ease-out);
 }
 .chip:active { transform: scale(.96); }
-.chip.is-active { background: var(--accent); color: var(--on-accent); }
+.chip.is-active { background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-card); }
 /* iOS search field: filled pill, no outline */
 .search-field {
   display: flex; align-items: center; gap: 9px; min-height: 48px;
@@ -312,7 +312,7 @@ button.card.inset-row { padding: 16px 18px; }
 .preset-preview-wrap, .tgs-preview-wrap { position: absolute; inset: 0; }
 .preset-stage .preset-preview-wrap, .result-stage .tgs-preview-wrap,
 .feed-thumb .tgs-preview-wrap { position: relative; inset: auto; width: 100%; height: 100%; }
-.preset-preview { position: absolute; inset: 0; }
+.preset-preview { position: absolute; inset: 7px; }
 .preset-preview canvas {
   position: absolute; inset: 0;
   width: 100% !important; height: 100% !important; display: block;
@@ -322,6 +322,7 @@ button.card.inset-row { padding: 16px 18px; }
   background: linear-gradient(100deg, var(--surface-2) 40%, var(--separator) 50%, var(--surface-2) 60%);
   background-size: 200% 100%; animation: skeleton 1.4s ease-in-out infinite;
 }
+.preview-skeleton-overlay { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .screen-skeleton { height: 240px; border-radius: var(--radius-card); }
 @keyframes skeleton { from { background-position: 120% 0; } to { background-position: -80% 0; } }
 .preview-play-chip {
@@ -396,14 +397,15 @@ textarea.editor-text { resize: vertical; line-height: 1.4; }
 .accordion-chevron.is-open { transform: rotate(180deg); }
 .accordion-inner { padding: 2px 18px 18px; display: flex; flex-direction: column; gap: 16px; }
 .font-grid { display: flex; flex-wrap: wrap; gap: 8px; }
-.font-grid .chip { box-shadow: none; background: var(--surface-2); color: var(--text); font-size: 14.5px; }
-.font-grid .chip.is-active { background: var(--accent); color: var(--on-accent); }
+.font-grid .chip { box-shadow: inset 0 0 0 1px var(--separator); background: var(--surface-2); color: var(--text); font-size: 14.5px; }
+.font-grid .chip.is-active { background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-card); }
 .swatch-block { display: flex; flex-direction: column; gap: 9px; }
 .swatch-block .field-label { margin: 0; }
 .swatch-row { display: flex; flex-wrap: wrap; gap: 11px; padding: 2px; }
 .swatch {
   width: 44px; height: 44px; border-radius: var(--radius-chip); flex: none;
   display: grid; place-items: center; color: #fff;
+  box-shadow: inset 0 0 0 1px var(--separator);
   transition: transform .2s var(--spring);
 }
 .swatch:active { transform: scale(.9); }
@@ -417,7 +419,7 @@ textarea.editor-text { resize: vertical; line-height: 1.4; }
   min-height: 58px; padding: 8px 2px;
 }
 .colour-trigger + .colour-trigger { border-top: 1px solid var(--separator); }
-.colour-dot { width: 38px; height: 38px; flex: none; border-radius: var(--radius-chip); }
+.colour-dot { width: 38px; height: 38px; flex: none; border-radius: var(--radius-chip); box-shadow: inset 0 0 0 1px var(--separator); }
 .switch-row {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
   min-height: 54px; font-size: 16px; font-weight: 550;
@@ -534,7 +536,7 @@ textarea.editor-text { resize: vertical; line-height: 1.4; }
 .theme-card {
   display: flex; flex-direction: column; gap: 11px; text-align: left;
   padding: 14px; border-radius: var(--radius-card); background: var(--surface);
-  box-shadow: var(--shadow-card);
+  box-shadow: inset 0 0 0 1px var(--separator), var(--shadow-card);
   transition: transform .15s var(--ease-out);
 }
 .theme-card:active { transform: scale(.98); }
@@ -583,7 +585,7 @@ textarea.editor-text { resize: vertical; line-height: 1.4; }
 .sheet-grabber { width: 40px; height: 5px; border-radius: var(--radius-chip); background: var(--separator); margin: 2px auto 14px; }
 .sheet-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 .sheet-head strong { flex: 1; font-size: 19px; font-weight: 750; letter-spacing: -.01em; }
-.picker-current { width: 36px; height: 36px; border-radius: var(--radius-chip); flex: none; }
+.picker-current { width: 36px; height: 36px; border-radius: var(--radius-chip); flex: none; box-shadow: inset 0 0 0 1px var(--separator); }
 .picker-square { position: relative; height: 210px; border-radius: var(--radius-stage); overflow: clip; touch-action: none; cursor: crosshair; }
 .picker-thumb {
   position: absolute; width: 30px; height: 30px; border-radius: var(--radius-chip);

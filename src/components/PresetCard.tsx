@@ -62,7 +62,7 @@ export function PresetCard({ preset, ctx, onClick, compact }: {
       <button type="button" className="preset-card" onClick={onClick}>
         <span className="preset-card-stage">
           {doc
-            ? <PresetPreview document={doc} label={preset.name} autoplay={ctx.settings.autoplay} />
+            ? <PresetPreview document={doc} label={preset.name} presetId={preset.id} autoplay={ctx.settings.autoplay} />
             : <span className="preset-preview preset-skeleton" role="img" aria-label={`${preset.name} preview loading`} />}
         </span>
         <span className="preset-card-name">{preset.name}</span>
