@@ -26,9 +26,9 @@ describe('static preview frame', () => {
   })
 
   it('every preset card doc has a valid settled frame', () => {
-    expect(PRESETS).toHaveLength(18)
+    expect(PRESETS).toHaveLength(19)
     for (const preset of PRESETS) {
-      const doc = preset.id === 'face-card' || preset.id === 'flag' || preset.id === 'after-dark'
+      const doc = preset.id === 'face-card' || preset.id === 'flag' || preset.id === 'after-dark' || preset.id === 'hello-duck'
         ? buildPreset(preset, [], { accent: preset.defaultAccent })
         : buildPreset(preset, placeholderSlot(preset, preset.defaultColour), { accent: preset.defaultAccent })
       const total = Math.floor(Number(doc.op) - Number(doc.ip))
@@ -36,8 +36,10 @@ describe('static preview frame', () => {
       expect(total, preset.id).toBeGreaterThan(0)
       expect(frame, preset.id).toBeGreaterThanOrEqual(0)
       expect(frame, preset.id).toBeLessThan(total)
-      // Settled, not entrance/exit edges (except the still).
-      if (total > 1) {
+      // Settled, not entrance/exit edges (except the still and
+      // Hello Duck, whose offset loop windows settle at frame ~2).
+      if (preset.id === 'hello-duck') expect(frame).toBeLessThan(5)
+      else if (total > 1) {
         expect(frame / total, preset.id).toBeGreaterThan(0.35)
         expect(frame / total, preset.id).toBeLessThan(0.85)
       }

@@ -20,6 +20,7 @@ import pepeBannerTemplate from './_assets/pepe-banner.json' with { type: 'json' 
 import faceCardTemplate from './_assets/face-card.json' with { type: 'json' }
 import flagTemplate from './_assets/flag.json' with { type: 'json' }
 import afterDarkTemplate from './_assets/after-dark.json' with { type: 'json' }
+import helloDuckTemplate from './_assets/hello-duck.json' with { type: 'json' }
 
 export type Pt = [number, number]
 export type ShapePath = { v: Pt[]; i: Pt[]; o: Pt[]; c: boolean }
@@ -897,6 +898,51 @@ const pepeBanner: PresetDef = {
    'Gentle motion': a parent null at the circle centre carries a
    float/pulse (position-y -7, scale x1.00->1.02) over 120 frames,
    loop-seamless, so matte/logo/card move as one rigid unit. */
+/* ---------- Hello Duck (user-provided TGS) ----------
+   Structure: 512x512, 60fps, 180f loop. Top level is one precomp
+   (comp_0, 30 layers) played in two offset windows (st -156 ip
+   0-84, st 24 ip 84-180) for a seamless loop. The duck writes on
+   paper; the handwritten "hello" is three stroke layers ind 7/8/9
+   (dark blue #3a4772, width 8) parented to NULL CONTROL ind 2,
+   which flips scale-x -100..100 as the paper turns (comp
+   120-145), holds, flips back (220-240); hello opacity fades in
+   at 134 and out 165-210, trim-path erase 158-185. No credit text
+   anywhere. Customisation (slotType both): user words OR logo
+   replace the hello strokes — content layer lives in comp_0
+   parented to ind 2 (inherits flip/move/rotation exactly), ks
+   opacity cloned from ind 9 (same fade), originals hidden, slot
+   authored in parent space at the settled hello bounds
+   (x-4..185, y16..107, centre 91,62). Card/preview AS-IS with the
+   original hello; empty slot exports the exact supplied original. */
+const helloDuck: PresetDef = {
+  id: 'hello-duck', category: 'characters', slotType: 'both', name: 'Hello Duck', sub: 'Duck writing your words or logo on paper',
+  defaultText: '', defaultColour: '#3a4772', defaultAccent: '#3a4772', multiline: true,
+  defaultFontId: 'caveat', maxCharsPerLine: 16, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
+  textLabel: 'Words on the paper',
+  textSwatches: ['#3a4772', '#000000', '#ff4d4d', '#2aabee', '#8d52c1', '#34c759'],
+  slot: { cx: 91, cy: 62, w: 190, h: 95 },
+  build(slot) {
+    const doc = cloneDoc(helloDuckTemplate)
+    if (!slot.length) return doc
+    const comp = (doc.assets as LottieDoc[]).find(a => a.id === 'comp_0')
+    if (!comp) throw new Error('Hello Duck comp not found')
+    const layers = comp.layers as LottieDoc[]
+    const hello = [7, 8, 9].map(ind => layers.find(l => l.ind === ind))
+    if (hello.some(l => !l)) throw new Error('Hello Duck hello layers not found')
+    for (const l of hello) l!.hd = true
+    // Clone-method sync: same parent (paper flip) and the hello
+    // layers' own opacity keyframes (fade in/out), shapes swapped.
+    const content = {
+      ddd: 0, ind: 31, ty: 4, nm: 'Hello Duck content', parent: 2, sr: 1,
+      ks: { o: cloneDoc(hello[2]!.ks.o), p: { a: 0, k: [0, 0, 0] } },
+      ao: 0, shapes: slot.map(g => grp(g.paths, { ...g })),
+      ip: 0, op: 300, st: 0, bm: 0,
+    }
+    layers.splice(layers.indexOf(hello[0]!), 0, content)
+    return doc
+  },
+}
+
 const faceCard: PresetDef = {
   id: 'face-card', category: 'badges-gifts', slotType: 'logo', name: 'Face Card', sub: 'Your logo in the round face card',
   defaultText: '', defaultColour: '#000000', defaultAccent: '#ffffff', multiline: false,
@@ -1027,9 +1073,13 @@ const flag: PresetDef = {
    of ind 10 (identical parent/ks/ip/op/st) converted to a shape
    layer, original hidden, slot shapes authored in comp space at
    the original logo's measured bounds centre (251.2,256.4),
-   486x440. Card/preview AS-IS like Face Card/Flag; empty slot
-   exports the exact supplied original. No animated layer-opacity
-   + group-opacity combo (flag flicker pattern) present. */
+   486x440. v8.7.0: the original logo is removed from the template
+   asset itself — comp_0 now holds a clean "Your logo" placeholder
+   (dashed ring + two-line glyph text, centred on the slot, same
+   black) so card, preview and untouched/default export all show
+   where user branding goes, synced by the same parent motion; a
+   user logo hides ind 10 and replaces it. No animated
+   layer-opacity + group-opacity combo (flag flicker) present. */
 const afterDark: PresetDef = {
   id: 'after-dark', category: 'adult', slotType: 'logo', name: 'Club Dancer', sub: 'Your logo on the club animation',
   defaultText: '', defaultColour: '#000000', defaultAccent: '#000000', multiline: false,
@@ -1056,7 +1106,7 @@ const afterDark: PresetDef = {
   },
 }
 
-export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, verifiedBadge, giftNotebook, flexButton, faceCard, flag, jelly, neon, ribbon, cubeText, button, tag, stamp, balloon, bubble, afterDark]
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, jelly, neon, ribbon, cubeText, button, tag, stamp, balloon, bubble, afterDark]
 
 export function buildPreset(preset: PresetDef, slot: SlotGroup[], opts: PresetOptions): Record<string, unknown> {
   return preset.build(slot, opts)
@@ -1651,7 +1701,7 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
     }
   } else {
     const text = String(params.text ?? preset.defaultText).slice(0, 200)
-    if ((preset.id === 'verified-badge' || preset.id === 'pepe-banner' || preset.id === 'flag') && !text.trim()) {
+    if ((preset.id === 'verified-badge' || preset.id === 'pepe-banner' || preset.id === 'flag' || preset.id === 'hello-duck') && !text.trim()) {
       slot = []
     } else {
       const font = await loadFont()
@@ -1670,7 +1720,7 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
   // the placeholder so the user sees where content goes. Export with
   // no customisation keeps the exact original (badge) / default text.
   // Face Card preview stays as-is (Durov face) so users recognise it.
-  if (params.preview && !slot.length && preset.id !== 'face-card' && preset.id !== 'flag' && preset.id !== 'after-dark') slot = placeholderSlot(preset, style.colour)
+  if (params.preview && !slot.length && preset.id !== 'face-card' && preset.id !== 'flag' && preset.id !== 'after-dark' && preset.id !== 'hello-duck') slot = placeholderSlot(preset, style.colour)
   return buildPreset(preset, slot, {
     accent,
     mode: params.mode === 'push' ? 'push' : 'normal',
@@ -1731,7 +1781,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const preset = PRESETS.find(p => p.id === body.presetId)
     if (!preset) return res.status(404).json({ error: 'Unknown preset.' })
     if (body.action === 'card') {
-      const doc = preset.id === 'face-card' || preset.id === 'flag' || preset.id === 'after-dark'
+      const doc = preset.id === 'face-card' || preset.id === 'flag' || preset.id === 'after-dark' || preset.id === 'hello-duck'
         ? buildPreset(preset, [], { accent: preset.defaultAccent })
         : buildPreset(preset, placeholderSlot(preset, preset.defaultColour), { accent: preset.defaultAccent })
       return res.status(200).json({ doc: stripCardDoc(doc) })

@@ -50,6 +50,7 @@ const STATIC_FRACTIONS: Record<string, number> = {
   'face-card': 0,
   flag: 0.5, // 180f wave loop, settled mid-wave
   'after-dark': 0.5,
+  'hello-duck': 0.01, // offset windows: frame ~2 = comp ~158, hello fully shown
   jelly: 0.5,
 }
 const DEFAULT_STATIC_FRACTION = 0.7
@@ -67,18 +68,27 @@ type PlayerState = {
   setPlaying: (playing: boolean) => void
 }
 
-function usePlayer(presetId?: string): PlayerState & { stopToStatic: () => void; playOnce: () => void } {
+function usePlayer(presetId?: string, onPlayEnd?: () => void): PlayerState & { stopToStatic: () => void; playOnce: () => void } {
   const itemRef = useRef<AnimationItem | null>(null)
   const releaseRef = useRef<(() => void) | null>(null)
-  const [playing, setPlaying] = useState(false)
+  const [playing, setPlayingState] = useState(false)
+  const playingRef = useRef(false)
+  const setPlaying = (next: boolean) => { playingRef.current = next; setPlayingState(next) }
+  const onPlayEndRef = useRef(onPlayEnd)
+  onPlayEndRef.current = onPlayEnd
   const stopTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const stopToStatic = () => {
     if (stopTimer.current) { clearTimeout(stopTimer.current); stopTimer.current = null }
     const item = itemRef.current
     if (item) item.goToAndStop(staticFrame(item.totalFrames, presetId), true)
+    const wasPlaying = playingRef.current
     setPlaying(false)
     releaseRef.current?.()
     releaseRef.current = null
+    // Tap-play finished/stopped (complete, safety timer, another
+    // card claimed the slot, tab hidden): let the card react —
+    // 18+ cards re-blur here (v8.7.0).
+    if (wasPlaying) onPlayEndRef.current?.()
   }
   const playOnce = () => {
     const item = itemRef.current
@@ -143,7 +153,7 @@ function useAutoplay(player: ReturnType<typeof usePlayer>, enabled: boolean, vis
   }, [enabled, visible, ready, active])
 }
 
-export function PresetPreview({ document: doc, label, presetId, mode = 'card', paused = false, autoplay = false, concealed = false, onReveal, onTapOpen }: {
+export function PresetPreview({ document: doc, label, presetId, mode = 'card', paused = false, autoplay = false, concealed = false, onReveal, onTapOpen, onPlayEnd }: {
   document: Record<string, unknown>
   label: string
   presetId?: string
@@ -157,9 +167,11 @@ export function PresetPreview({ document: doc, label, presetId, mode = 'card', p
   /** Revealed 18+ card: preview tap opens the editor instead of
       replaying (second-tap rule). */
   onTapOpen?: () => void
+  /** Card tap-play ended: 18+ cards re-blur when this fires. */
+  onPlayEnd?: () => void
 }) {
   const mount = useRef<HTMLDivElement>(null)
-  const player = usePlayer(presetId)
+  const player = usePlayer(presetId, onPlayEnd)
   const [ready, setReady] = useState(false)
   const visible = useVisibility(mount, '40px')
   const profile = perfProfile()
@@ -273,7 +285,8 @@ export function PresetPreview({ document: doc, label, presetId, mode = 'card', p
   // the editor — the card's name/meta area does that). Editor mode:
   // the preview loops on its own, no tap action.
   // 18+ blurred cards: first tap lifts the blur AND plays once;
-  // once revealed, the next preview tap opens the editor.
+  // when playback stops the card re-blurs (onPlayEnd), and a tap
+  // while still revealed opens the editor.
   const handleTap = (e: React.MouseEvent | React.KeyboardEvent) => {
     if (concealed) { onReveal?.(); e.stopPropagation(); player.playOnce() }
     else if (onTapOpen) { e.stopPropagation(); onTapOpen() }

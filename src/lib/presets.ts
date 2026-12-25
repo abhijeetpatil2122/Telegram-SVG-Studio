@@ -65,9 +65,10 @@ export type PresetDef = {
   fixedFit?: boolean
   /** Both-slot template: user size/offset/tilt placement applies (per mode). */
   placement?: boolean
-  /** 18+ card blur: preview starts blurred with an 18+ badge; first
-      tap lifts the blur and plays once, second tap opens the editor.
-      Set on every adult preset so future 18+ additions inherit it. */
+  /** 18+ blur: card + editor previews start blurred with an 18+
+      badge; card tap lifts the blur and plays once, then re-blurs
+      when playback stops; editor badge toggles. Set on every adult
+      preset so future 18+ additions inherit it. */
   blurred?: boolean
   /** Show our row-count picker (duck tag / flex button). */
   lineSelector?: boolean
@@ -206,6 +207,18 @@ const pepeBanner: PresetDef = {
   slot: { cx: 262.5, cy: 88.6, w: 440, h: 118 },
 }
 
+const helloDuck: PresetDef = {
+  id: 'hello-duck', category: 'characters', slotType: 'both', name: 'Hello Duck', sub: 'Duck writing your words or logo on paper',
+  defaultText: '', defaultColour: '#3a4772', defaultAccent: '#3a4772', multiline: true,
+  defaultFontId: 'caveat', maxCharsPerLine: 16, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
+  textLabel: 'Words on the paper',
+  textSwatches: ['#3a4772', '#000000', '#ff4d4d', '#2aabee', '#8d52c1', '#34c759'],
+  // Handwritten "hello" bounds in its parent (NULL CONTROL) space:
+  // x-4..185, y16..107 settled; slot is that area, content inherits
+  // the paper flip/fade from the parent.
+  slot: { cx: 91, cy: 62, w: 190, h: 95 },
+}
+
 const faceCard: PresetDef = {
   id: 'face-card', category: 'badges-gifts', slotType: 'logo', name: 'Face Card', sub: 'Your logo in the round face card',
   defaultText: '', defaultColour: '#000000', defaultAccent: '#ffffff', multiline: false,
@@ -237,4 +250,4 @@ const afterDark: PresetDef = {
   slot: { cx: 251.2, cy: 256.4, w: 486, h: 440 },
 }
 
-export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, verifiedBadge, giftNotebook, flexButton, faceCard, flag, jelly, neon, ribbon, cubeText, button, tag, stamp, balloon, bubble, afterDark]
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, jelly, neon, ribbon, cubeText, button, tag, stamp, balloon, bubble, afterDark]

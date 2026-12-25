@@ -14,12 +14,13 @@ import { PresetPreview } from './Preview'
 
 const cardDocCache = new Map<string, Promise<Record<string, unknown> | null>>()
 
-/* 18+ blur reveal (v8.6.1): presets flagged `blurred` start with a
-   blurred preview + 18+ badge on home and library cards. First tap
-   lifts the blur and plays once; second preview tap (or the name)
-   opens the editor. Reveal is session-only module state shared by
-   every card instance — revealing on Home stays revealed in the
-   Library, and a fresh app load starts blurred again. Nothing is
+/* 18+ blur reveal (v8.6.1, re-blur v8.7.0): presets flagged
+   `blurred` start with a blurred preview + 18+ badge on home and
+   library cards. First tap lifts the blur and plays once; when the
+   animation stops the blur recovers automatically. A preview tap
+   while still revealed (or the name any time) opens the editor.
+   Reveal is session-only module state shared by every card
+   instance, and a fresh app load starts blurred again. Nothing is
    persisted, so there is no stored "unlocked" state to leak. */
 const revealedBlurred = new Set<string>()
 export function isBlurRevealed(presetId: string): boolean {
@@ -27,6 +28,9 @@ export function isBlurRevealed(presetId: string): boolean {
 }
 export function revealBlurredPreset(presetId: string): void {
   revealedBlurred.add(presetId)
+}
+export function concealBlurredPreset(presetId: string): void {
+  revealedBlurred.delete(presetId)
 }
 
 function fetchCardDoc(ctx: Ctx, preset: PresetDef): Promise<Record<string, unknown> | null> {
@@ -78,17 +82,19 @@ export function PresetCard({ preset, ctx, onClick }: {
   // opens the editor; the heart toggles favourite (never reveals a
   // blurred card). The preview stops its own click from reaching
   // the card. Blurred 18+ cards: first preview tap reveals + plays,
-  // second preview tap opens the editor; autoplay stays off while
-  // concealed so nothing moves behind the blur.
+  // playback stopping re-blurs (onPlayEnd), a tap while revealed
+  // opens the editor; autoplay never runs on blurred presets, so
+  // nothing moves behind the blur and reveal always ends.
   return (
     <div ref={wrapRef} className="preset-card-wrap">
       <div className="preset-card" onClick={onClick}>
         <span className={`preset-card-stage${concealed ? ' is-blurred' : ''}`} onClick={e => e.stopPropagation()}>
           {doc
             ? <PresetPreview document={doc} label={preset.name} presetId={preset.id}
-                autoplay={ctx.settings.autoplay && !concealed}
+                autoplay={ctx.settings.autoplay && !preset.blurred}
                 concealed={concealed}
                 onReveal={() => { revealBlurredPreset(preset.id); setRevealed(true) }}
+                onPlayEnd={() => { if (preset.blurred) { concealBlurredPreset(preset.id); setRevealed(false) } }}
                 onTapOpen={preset.blurred && revealed ? onClick : undefined} />
             : <span className="preset-preview preset-skeleton" role="img" aria-label={`${preset.name} preview loading`} />}
           {concealed && <span className="preset-blur-badge" aria-hidden="true">18+</span>}

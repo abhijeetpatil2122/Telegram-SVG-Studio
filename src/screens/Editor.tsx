@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { MoveHorizontal, MoveVertical, Plus, RotateCw, Shapes, Type } from 'lucide-react'
 import type { Ctx } from '../app/types'
 import { useCta } from '../app/useCta'
-import { PresetPreview } from '../components/Preview'
+import { PresetPreview, staticFrame } from '../components/Preview'
 import { DownloadButtons, SendRow } from '../components/ResultCard'
 import { Accordion, Segmented, SliderRow, Spinner, Switch, UploadZone } from '../components/ui'
 import { formatBytes } from '../lib/format'
@@ -14,6 +14,18 @@ import { haptic } from '../lib/telegram'
 const ColourPicker = lazy(() => import('../components/ColourPicker').then(m => ({ default: m.ColourPicker })))
 
 type EditorResult = { tgs: Blob; png: Blob | null; webp: Blob | null; bytes: number }
+
+/* 18+ editor blur (v8.7.0): blurred presets open with the editor
+   preview blurred too; the 18+ mark on the stage toggles it. State
+   is per-session module state (survives leaving/re-entering the
+   editor, fresh app load starts blurred), never persisted. */
+const editorBlurState = new Map<string, boolean>()
+export function isEditorBlurred(presetId: string): boolean {
+  return editorBlurState.get(presetId) ?? true
+}
+export function setEditorBlurred(presetId: string, blurred: boolean): void {
+  editorBlurState.set(presetId, blurred)
+}
 
 /* Preset editor. Preview and export are built by the same server
    document, so what the user sees is exactly what exports; original
@@ -51,6 +63,12 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   const setDx = (v: number) => setPlacement({ dx: v })
   const setDy = (v: number) => setPlacement({ dy: v })
   const setRotation = (v: number) => setPlacement({ rotation: v })
+  const [editorBlurred, setEditorBlurredState] = useState(() => isEditorBlurred(preset.id))
+  const toggleEditorBlur = () => {
+    const next = !editorBlurred
+    setEditorBlurred(preset.id, next)
+    setEditorBlurredState(next)
+  }
   const [mode, setMode] = useState<AnimMode>('normal')
   const [gentleMotion, setGentleMotion] = useState(false)
   const [previewState, setPreviewState] = useState<'loading' | 'updating' | 'ready'>('loading')
@@ -179,7 +197,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
         item.addEventListener('DOMLoaded', () => resolve())
         window.setTimeout(resolve, 1200)
       })
-      item.goToAndStop(Math.min(Math.max(1, item.totalFrames) - 1, Math.floor(item.totalFrames * 0.7)), true)
+      item.goToAndStop(staticFrame(item.totalFrames, preset.id), true)
       const canvas = host.querySelector('canvas')
       const blob = canvas
         ? await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, type, 0.92))
@@ -273,10 +291,18 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
       <div className="page-head"><p>{preset.sub}</p></div>
       <div className="card editor-card grouped-card">
         
-        <div className={`preset-stage checker${previewBusy ? ' is-updating' : ''}`} aria-busy={previewBusy}>
+        <div className={`preset-stage checker${previewBusy ? ' is-updating' : ''}${preset.blurred && editorBlurred ? ' is-blurred' : ''}`} aria-busy={previewBusy}>
           {doc
             ? <PresetPreview document={doc} label={preset.name} presetId={preset.id} mode="editor" paused={picker !== null} />
             : <div className="preset-preview preset-preview-empty" aria-hidden="true" />}
+          {preset.blurred && (
+            <button type="button"
+              className={`preset-blur-badge editor-blur-toggle${editorBlurred ? '' : ' is-off'}`}
+              aria-pressed={!editorBlurred}
+              aria-label={editorBlurred ? 'Turn off 18+ preview blur' : 'Turn on 18+ preview blur'}
+              title={editorBlurred ? 'Tap to unblur' : 'Tap to blur'}
+              onClick={toggleEditorBlur}>18+</button>
+          )}
           {previewBusy && (
             <div className="preview-overlay" role="status" aria-live="polite">
               <Spinner size={22} />

@@ -1,4 +1,4 @@
-/* StickerForge v8.6.1 design system — Telegram Android grouped style.
+/* StickerForge v8.7.0 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
@@ -1711,21 +1711,30 @@ button.preset-card-meta:active { transform: scale(.97); opacity: .85; }
   .accordion-group .accordion { animation: none; }
 }
 
-/* ---------- v8.6.1: 18+ blurred cards (is_blur flag) ----------
+/* ---------- v8.6.1/v8.7.0: 18+ blur (is_blur flag) ----------
    Presets flagged `blurred` (18+ category) start concealed on home
    and library cards: heavy blur + slight scale so no sharp edge or
    detail reads through, 18+ badge top-left (favourite stays
    top-right and never reveals). First preview tap lifts the blur
-   with a smooth unblur and plays once; second tap opens the
-   editor. Reveal is session-only (PresetCard module state), so a
-   fresh app load starts blurred again. */
-.preset-card-stage .preset-preview {
+   with a smooth unblur and plays once; when playback stops the
+   blur recovers automatically (v8.7.0). The editor preview starts
+   blurred too, with the same 18+ mark as a toggle on the stage.
+   Reveal state is session-only, so a fresh app load starts
+   blurred again. */
+.preset-card-stage .preset-preview, .preset-stage .preset-preview {
   transition: filter .45s var(--ease-out), transform .45s var(--spring-soft);
 }
-.preset-card-stage.is-blurred .preset-preview {
+.preset-card-stage.is-blurred .preset-preview, .preset-stage.is-blurred .preset-preview {
   filter: blur(22px) saturate(.85);
   transform: scale(1.15);
 }
+button.preset-blur-badge.editor-blur-toggle {
+  border: 0; cursor: pointer; pointer-events: auto; z-index: 4;
+  font-family: inherit; min-width: 44px; min-height: 32px;
+  transition: opacity .25s var(--ease-out), transform .3s var(--spring);
+}
+button.preset-blur-badge.editor-blur-toggle:active { transform: scale(.9); }
+button.preset-blur-badge.editor-blur-toggle.is-off { opacity: .5; }
 .preset-blur-badge {
   position: absolute; top: 8px; left: 8px; z-index: 3;
   padding: 4px 9px; border-radius: 999px;
@@ -1734,7 +1743,8 @@ button.preset-card-meta:active { transform: scale(.97); opacity: .85; }
   box-shadow: var(--shadow-card);
   pointer-events: none;
 }
-:root[data-sf-perf="low"] .preset-card-stage .preset-preview { transition: none; }
+:root[data-sf-perf="low"] .preset-card-stage .preset-preview,
+:root[data-sf-perf="low"] .preset-stage .preset-preview { transition: none; }
 @media (prefers-reduced-motion: reduce) {
-  .preset-card-stage .preset-preview { transition: none; }
+  .preset-card-stage .preset-preview, .preset-stage .preset-preview { transition: none; }
 }
