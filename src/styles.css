@@ -1,4 +1,4 @@
-/* StickerForge v8.3.0 design system — Telegram Android grouped style.
+/* StickerForge v8.3.1 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
@@ -1320,4 +1320,47 @@ textarea.editor-text { resize: none; line-height: 1.45; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cta-main { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--accent); }
+}
+
+
+/* ---------- v8.3.1: header contracts into a centred pill ----------
+   Telegram profile reference: the identity shrinks toward the centre
+   and seats under the top controls. So the bar does NOT just shrink
+   in place — both side insets grow symmetrically as --collapse rises
+   (width interpolates full-bar -> pill, centred with left:50%), the
+   radius rounds into a true pill, and it rises to sit just below the
+   notch / Telegram heading controls (safe-area + content-safe-area
+   padding). Scrolling back to the top expands it again. Geometry is
+   pure calc() on the JS-lerped --collapse var: no React rerender. */
+.app-header {
+  --header-w-start: calc(100% - 32px
+    - var(--tg-safe-area-inset-left, 0px) - var(--tg-content-safe-area-inset-left, 0px)
+    - var(--tg-safe-area-inset-right, 0px) - var(--tg-content-safe-area-inset-right, 0px));
+  --header-w-end: min(252px, calc(100% - 156px
+    - var(--tg-safe-area-inset-left, 0px) - var(--tg-content-safe-area-inset-left, 0px)
+    - var(--tg-safe-area-inset-right, 0px) - var(--tg-content-safe-area-inset-right, 0px)));
+  left: 50%; right: auto;
+  transform: translateX(-50%);
+  width: calc(var(--header-w-start)
+    + (var(--header-w-end) - var(--header-w-start)) * var(--collapse));
+  top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)
+    + 14px - var(--collapse) * 10px);
+  min-height: calc(56px - var(--collapse) * 14px);
+  border-radius: calc(24px + var(--collapse) * 40px);
+  will-change: width;
+}
+/* Brand rides toward the centre as the bar contracts (like the
+   profile pic moving into the notch), fading out as the centred
+   title takes over inside the pill. */
+.header-brand {
+  position: absolute; left: calc(16px + var(--collapse) * (50% - 16px));
+  top: 50%;
+  transform: translate(calc(var(--collapse) * -50%),
+      calc(-50% + var(--collapse) * -6px))
+    scale(calc(1 - var(--collapse) * .05));
+  transform-origin: center;
+}
+.header-title { max-width: calc(62% + var(--collapse) * 24%); }
+@media (prefers-reduced-motion: reduce) {
+  .app-header { will-change: auto; }
 }

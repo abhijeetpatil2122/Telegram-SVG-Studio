@@ -151,7 +151,7 @@ describe('v8.3 fixes', () => {
 
   it('header shrinks progressively with --collapse and regrows at top', () => {
     expect(css).toContain('min-height: calc(56px - var(--collapse) * 14px)')
-    expect(css).toContain('14px - var(--collapse) * 8px')
+    expect(css).toContain('14px - var(--collapse) * 10px')
     expect(app).toContain('collapseTarget')
     expect(app).toContain('diff * 0.22')
   })
@@ -166,5 +166,21 @@ describe('v8.3 fixes', () => {
     expect(css).toMatch(/\.action-bar\s*\{[^}]*background:\s*none; border:\s*0/)
     expect(css).toMatch(/\.cta-main\s*\{[^}]*min-height:\s*52px/)
     expect(css).toMatch(/\.cta-main\s*\{[^}]*backdrop-filter:\s*blur\(24px\)/)
+  })
+})
+
+
+describe('v8.3.1 header pill contraction', () => {
+  it('contracts symmetrically from both sides into a centred pill', () => {
+    expect(css).toContain('--header-w-end: min(252px, calc(100% - 156px')
+    expect(css).toMatch(/\.app-header \{[^}]*left: 50%; right: auto;/)
+    expect(css).toContain('(var(--header-w-end) - var(--header-w-start)) * var(--collapse)')
+    expect(css).toContain('border-radius: calc(24px + var(--collapse) * 40px)')
+  })
+  it('seats below notch/TG controls with safe-area padding', () => {
+    expect(css).toContain('var(--tg-content-safe-area-inset-top, 0px)\n    + 14px - var(--collapse) * 10px')
+  })
+  it('brand moves to centre as it contracts', () => {
+    expect(css).toContain('left: calc(16px + var(--collapse) * (50% - 16px))')
   })
 })
