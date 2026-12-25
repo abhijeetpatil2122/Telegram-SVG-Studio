@@ -140,7 +140,15 @@ export function GlideTabs<T extends string>({ options, value, onChange, label }:
           aria-selected={value === option.value}
           data-active={value === option.value ? '1' : undefined}
           className={`chip${value === option.value ? ' is-active' : ''}`}
-          onClick={() => onChange(option.value)}>
+          onClick={e => {
+            // Move the indicator in the same render as the active
+            // class (batched), so the glide starts immediately —
+            // no frame where the tapped label is marked active
+            // while the pill still sits on the previous tab.
+            const el = e.currentTarget
+            setIndicator({ x: el.offsetLeft, w: el.offsetWidth })
+            onChange(option.value)
+          }}>
           {option.label}
         </button>
       ))}

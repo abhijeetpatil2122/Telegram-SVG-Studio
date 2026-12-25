@@ -345,7 +345,7 @@ export default function App() {
           <BrandMark size={26} />
           <strong className="wordmark">StickerForge</strong>
         </span>
-        <span key={headerTitle} className="header-title" aria-hidden="true">{headerTitle}</span>
+        <h1 key={headerTitle} className="header-title">{headerTitle}</h1>
       </header>
       <div className="views">
         <div ref={viewRef} className="view" onScroll={onViewScroll}>

@@ -1,4 +1,4 @@
-/* StickerForge v8.3.2 design system — Telegram Android grouped style.
+/* StickerForge v8.4.0 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
@@ -123,7 +123,7 @@ a { color: var(--link); }
 
 /* ---------- Liquid glass surfaces ---------- */
 .app-header, .glass-bar, .tab-bar, .sheet, .action-bar, .notice,
-.chip.is-active, .back-btn, .glass-btn, .fav-btn, .preview-play-chip {
+.back-btn, .glass-btn, .fav-btn, .preview-play-chip {
   background: var(--glass-bg);
   -webkit-backdrop-filter: blur(24px) saturate(185%);
   backdrop-filter: blur(24px) saturate(185%);
@@ -1365,7 +1365,7 @@ textarea.editor-text { resize: none; line-height: 1.45; }
   .app-header { will-change: auto; }
 }
 
-/* ---------- v8.3.2: dynamic pill width, device-padding seating ----------
+/* ---------- v8.4.0: dynamic pill width, device-padding seating ----------
    Pill width is dynamic: App measures the heading text (canvas, at
    collapsed font size) into --header-pill-w = text + 44px padding;
    CSS clamps it between a small minimum and the space left between
@@ -1396,4 +1396,58 @@ textarea.editor-text { resize: none; line-height: 1.45; }
 .header-title { max-width: calc(100% - 36px); }
 @media (prefers-reduced-motion: reduce) {
   .app-header { transition: none; }
+}
+
+/* ---------- v8.4: single heading, glide outline-flash fix ----------
+   Duplicate heading removed: screens no longer render a large page
+   <h1> under the header pill. The header itself is the page heading
+   (an <h1>): expanded at the top it shows the brand mark + page
+   name big, then contracts into the dynamic pill on scroll.
+   Subtitles stay as page content and no longer fade with collapse. */
+.page-head p {
+  margin-top: 0; opacity: 1; transform: none;
+  font-size: 15.5px; line-height: 1.5; color: var(--muted-strong);
+}
+.wordmark { display: none; }
+.app-header.is-subpage .header-brand {
+  opacity: max(0, calc(1 - var(--collapse) * 2));
+  visibility: visible;
+}
+.header-title {
+  opacity: 1;
+  transform: translate(-50%, -50%);
+  font-size: calc(19px - var(--collapse) * 3.5px);
+  font-weight: 750; letter-spacing: -.02em;
+  max-width: calc(100% - 84px + var(--collapse) * 48px);
+}
+
+/* Category/inventory glide: the indicator is the ONLY active
+   surface. Chips never gain a border, shadow, background or press
+   scale when tapped — previously .chip.is-active picked up the
+   liquid-glass border instantly, showing an outline box around
+   the tapped label while the indicator was still gliding to it.
+   Text colour now transitions over the same .5s as the indicator
+   so it turns on-accent as the pill arrives, not before. */
+.glide-tabs .chip,
+.glide-tabs .chip.is-active,
+.glide-tabs .chip:active {
+  border: 0; box-shadow: none; background: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  transform: none;
+  transition: color .5s var(--spring-soft);
+}
+.glide-tabs .chip.is-active { color: var(--on-accent); }
+.glide-tabs .chip:focus-visible,
+.segmented button:focus-visible,
+.tab-bar button:focus-visible {
+  outline: none; box-shadow: none;
+  text-decoration: underline; text-underline-offset: 4px;
+}
+.segmented button { transition: color .5s var(--spring-soft); }
+.tab-bar button { transition: color .55s var(--spring-soft); }
+.font-grid .chip.is-active { border: 0; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) {
+  .glide-tabs .chip, .segmented button, .tab-bar button {
+    transition-duration: .01ms;
+  }
 }

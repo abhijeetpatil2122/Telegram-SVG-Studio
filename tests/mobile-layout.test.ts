@@ -39,7 +39,10 @@ describe('mobile width layout (360-430px)', () => {
   it('header floats as glass overlay; title/brand never overlap', () => {
     expect(css).toMatch(/\.app-header\s*\{[^}]*position:\s*absolute/)
     expect(css).toMatch(/\.header-brand\s*\{[^}]*opacity:\s*max\(0,\s*calc\(1 - var\(--collapse\) \* 2\)\)/)
-    expect(css).toMatch(/\.header-title\s*\{[^}]*opacity:\s*max\(0,\s*calc\(var\(--collapse\) \* 2 - 1\)\)/)
+    // v8.4: header title is always visible (it IS the page heading);
+    // only the brand mark fades as the bar contracts into the pill.
+    expect(css).toMatch(/\.header-title\s*\{[^}]*opacity:\s*1;/)
+    expect(css).toContain('font-size: calc(19px - var(--collapse) * 3.5px)')
   })
 
   it('segment indicators do not transition on first paint', () => {
@@ -202,5 +205,41 @@ describe('v8.3.2 dynamic pill + device padding', () => {
   })
   it('view content still clears Telegram controls', () => {
     expect(css).toContain('.view {\n  padding-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 86px);')
+  })
+})
+
+describe('v8.4 single heading + glide outline flash', () => {
+  const screens = ['Home', 'Library', 'Inventory', 'Editor', 'Convert', 'Profile']
+    .map(name => readFileSync(new URL(`../src/screens/${name}.tsx`, import.meta.url), 'utf8'))
+  const ui = readFileSync(new URL('../src/components/ui.tsx', import.meta.url), 'utf8')
+
+  it('no screen renders a duplicate large page heading', () => {
+    for (const screen of screens) expect(screen).not.toContain('<h1')
+    // Subtitles stay as page content.
+    expect(screens[0]).toContain('Preset animations with your text or logo inside.')
+    expect(screens[3]).toContain('{preset.sub}')
+  })
+
+  it('header title is the single h1, expanded big then pill-sized', () => {
+    expect(app).toContain('<h1 key={headerTitle} className="header-title">{headerTitle}</h1>')
+    expect(css).toContain('font-size: calc(19px - var(--collapse) * 3.5px)')
+    expect(css).toMatch(/\.page-head p \{[^}]*margin-top: 0; opacity: 1;/)
+  })
+
+  it('active glide chip never gains border/shadow/background', () => {
+    // Root cause: .chip.is-active was in the liquid-glass group and
+    // gained a 1px border instantly on tap, before the indicator
+    // arrived. It must not be in that group any more.
+    expect(css).not.toContain('.chip.is-active, .back-btn')
+    expect(css).toMatch(/\.glide-tabs \.chip,\n\.glide-tabs \.chip\.is-active,\n\.glide-tabs \.chip:active \{[^}]*border: 0; box-shadow: none; background: none;/)
+    expect(css).toMatch(/\.glide-tabs \.chip:focus-visible,[^}]*outline: none; box-shadow: none;/)
+  })
+
+  it('indicator moves in the same render as the active class', () => {
+    const click = ui.slice(ui.indexOf('onClick={e => {'), ui.indexOf('onClick={e => {') + 500)
+    expect(click).toContain('setIndicator({ x: el.offsetLeft, w: el.offsetWidth })')
+    expect(click.indexOf('setIndicator')).toBeLessThan(click.indexOf('onChange(option.value)'))
+    // Text colour syncs with the .5s indicator glide.
+    expect(css).toMatch(/\.glide-tabs \.chip,[\s\S]*?transition: color \.5s var\(--spring-soft\);/)
   })
 })

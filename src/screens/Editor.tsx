@@ -257,7 +257,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   useCta(ctx, { label: busy ? 'Making…' : 'Make TGS sticker', onClick: () => void make(), busy })
   return (
     <section className="page">
-      <div className="page-head"><h1>{preset.name}</h1><p>{preset.sub}</p></div>
+      <div className="page-head"><p>{preset.sub}</p></div>
       <div className="card editor-card grouped-card">
         
         <div className={`preset-stage checker${previewBusy ? ' is-updating' : ''}`} aria-busy={previewBusy}>

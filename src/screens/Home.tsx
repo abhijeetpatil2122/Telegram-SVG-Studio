@@ -54,8 +54,7 @@ export function CreateScreen({ ctx }: { ctx: Ctx }) {
   const activeCat = PRESET_CATEGORIES.find(c => c.id === filter)
   return (
     <section className="page">
-      <div className="home-head page-head">
-        <h1>Create</h1>
+      <div className="page-head">
         <p>Preset animations with your text or logo inside.</p>
       </div>
       <button type="button" className="search-field search-entry search-pill" onClick={() => ctx.go('presets')}>

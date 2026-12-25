@@ -39,7 +39,7 @@ export function SvgToTgsScreen({ ctx }: { ctx: Ctx }) {
   useCta(ctx, { label: busy ? 'Making…' : 'Make TGS', onClick: () => void make(), busy, disabled: !file })
   return (
     <section className="page">
-      <div className="page-head"><h1>SVG to TGS</h1><p>Vector art in, animated Telegram sticker out.</p></div>
+      <div className="page-head"><p>Vector art in, animated Telegram sticker out.</p></div>
       <UploadZone accept=".svg,.xml,image/svg+xml" label="Choose SVG" hint="SVG or XML file" file={file} onFile={setFile} />
       <div className="card grouped-card">
         <p className="field-label">Motion</p>
@@ -103,7 +103,7 @@ export function SvgToolsScreen({ ctx }: { ctx: Ctx }) {
   useCta(ctx, { label: busy ? 'Working…' : mode === 'shrink' ? 'Download shrunk SVG' : 'Download PNG', onClick: () => void make(), busy, disabled: !file })
   return (
     <section className="page">
-      <div className="page-head"><h1>SVG tools</h1><p>Shrink an SVG or export it as PNG.</p></div>
+      <div className="page-head"><p>Shrink an SVG or export it as PNG.</p></div>
       <UploadZone accept=".svg,.xml,image/svg+xml" label="Choose SVG" hint="SVG or XML file" file={file} onFile={f => void pick(f)} />
       <div className="card grouped-card">
         <Segmented columns={2} value={mode} onChange={setMode} options={[{ value: 'shrink', label: 'Shrink' }, { value: 'png', label: 'To PNG' }]} />
@@ -169,7 +169,7 @@ export function ToSvgScreen({ ctx }: { ctx: Ctx }) {
   useCta(ctx, { label: busy ? 'Tracing…' : 'Make SVG', onClick: () => void make(), busy, disabled: !file })
   return (
     <section className="page">
-      <div className="page-head"><h1>PNG to SVG</h1><p>Trace a picture into clean vector paths.</p></div>
+      <div className="page-head"><p>Trace a picture into clean vector paths.</p></div>
       <UploadZone accept="image/png,image/jpeg,image/webp,image/gif" label="Choose picture" hint="PNG, JPG, WebP or GIF" file={file} onFile={setFile} />
       <div className="card grouped-card">
         <p className="field-label">Style</p>

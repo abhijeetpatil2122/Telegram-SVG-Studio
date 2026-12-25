@@ -16,7 +16,6 @@ export function PresetsScreen({ ctx }: { ctx: Ctx }) {
   return (
     <section className="page">
       <div className="page-head">
-        <h1>Preset library</h1>
         <p>Pre-made animations with your text or logo inside. Tap one to customise.</p>
       </div>
       <label className="search-field search-pill">
