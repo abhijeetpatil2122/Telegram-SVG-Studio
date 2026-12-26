@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Heart, Star } from 'lucide-react'
+import { Heart } from 'lucide-react'
 import type { Ctx } from '../app/types'
 import { fetchQueue } from '../lib/perf'
 import type { PresetDef } from '../lib/presets'
 import { PresetPreview } from './Preview'
+import { TelegramStar } from './ui'
 
 /* Card documents come from the authenticated /api/preset endpoint —
    templates never ship in the client bundle. Fetched lazily near the
@@ -101,7 +102,7 @@ export function PresetCard({ preset, ctx, onClick }: {
           {preset.paid && (
             <span className="preset-paid-badge" role="img"
               aria-label={`Paid preset, ${preset.priceStars ?? 50} Telegram Stars`}>
-              <Star size={12} fill="currentColor" aria-hidden="true" />{preset.priceStars ?? 50}
+              <TelegramStar size={14} />{preset.priceStars ?? 50}
             </span>
           )}
         </span>

@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react'
-import { BadgeCheck, BookOpen, ChevronDown, ChevronRight, Package, Palette, Play, Sparkles } from 'lucide-react'
+import { BadgeCheck, BookOpen, ChevronDown, ChevronRight, Package, Palette, Play, ShieldCheck, Sparkles } from 'lucide-react'
 import { THEMES } from '../app/themes'
 import type { Ctx } from '../app/types'
 import { Sheet } from '../components/Sheet'
+import { AdminPanel } from '../components/AdminPanel'
 import { Switch } from '../components/ui'
 
 /* Profile: Telegram-profile layout — centred avatar/name/username,
@@ -45,6 +46,7 @@ export function ProfileScreen({ ctx }: { ctx: Ctx }) {
   const name = user ? [user.first_name, user.last_name].filter(Boolean).join(' ') : 'Guest'
   const [photoOk, setPhotoOk] = useState(true)
   const [guideOpen, setGuideOpen] = useState(false)
+  const [adminOpen, setAdminOpen] = useState(false)
   const appearanceRef = useRef<HTMLDivElement>(null)
   const downloads = Number(window.localStorage.getItem('sf-downloads') || 0)
   const packs = ctx.creations.filter(c => /strip|pack/i.test(c.kind)).length
@@ -92,6 +94,16 @@ export function ProfileScreen({ ctx }: { ctx: Ctx }) {
           </div>
         </div>
         <p className="settings-footnote">Off keeps previews still until you tap one; on plays the visible ones.</p>
+        {ctx.isAdmin && (
+          <div className="card grouped-card settings-card admin-settings-card">
+            <h2 className="group-head">Owner</h2>
+            <button type="button" className="inset-row admin-row-btn" onClick={() => setAdminOpen(true)}>
+              <span className="row-icon tint-violet"><ShieldCheck size={20} /></span>
+              <span className="row-text"><strong>Admin panel</strong><small>Free / Paid, Stars prices and payment stats</small></span>
+              <ChevronRight size={18} className="row-chevron" aria-hidden="true" />
+            </button>
+          </div>
+        )}
       </div>
       <div ref={appearanceRef} className="card grouped-card appearance-card" id="profile-appearance">
         <h2 className="group-head">Appearance</h2>
@@ -120,6 +132,7 @@ export function ProfileScreen({ ctx }: { ctx: Ctx }) {
         </button>
       </div>
       {guideOpen && <GuideSheet onClose={() => setGuideOpen(false)} />}
+      {adminOpen && ctx.isAdmin && <AdminPanel ctx={ctx} onClose={() => setAdminOpen(false)} />}
     </section>
   )
 }

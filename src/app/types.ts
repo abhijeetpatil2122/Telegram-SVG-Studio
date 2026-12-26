@@ -66,6 +66,12 @@ export type Ctx = {
       from the editor restores tab/category/page exactly. */
   browse: BrowseState
   setBrowse: (patch: Partial<BrowseState>) => void
+  /** Presets with owner pricing overrides merged (v8.13.0). */
+  presets: PresetDef[]
+  /** True only when the server verified this Telegram user as an
+      owner/admin (ADMIN_TELEGRAM_IDS). Gates the Settings admin row. */
+  isAdmin: boolean
+  updatePresetPricing: (presetId: string, paid: boolean, priceStars: number) => Promise<void>
   theme: ThemeName
   setTheme: (theme: ThemeName) => void
   settings: AppSettings

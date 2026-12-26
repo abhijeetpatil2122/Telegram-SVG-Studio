@@ -79,7 +79,8 @@ export type PresetDef = {
       with a Stars badge. Tagging only for now — creation is NOT
       locked yet; Stars payment/unlock lands later. */
   paid?: boolean
-  /** Placeholder Stars price shown on the badge until payment. */
+  /** Stars price shown on the badge. Code default; the owner admin
+      panel can override paid/price per preset (Blob, v8.13.0). */
   priceStars?: number
   /** Slot content is tilted by this many degrees (notebook page). */
   slotRotation?: number
@@ -375,3 +376,28 @@ const nokiaPhone: PresetDef = {
 }
 
 export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark]
+
+/** Owner-set pricing override (admin panel, stored server-side in
+    Vercel Blob). Merged over the code defaults at app load so the
+    All | Free | Paid tabs and badges reflect the owner's toggles
+    without a redeploy. */
+export type PresetPricing = { id: string; paid: boolean; priceStars: number }
+
+export function applyPresetPricing(
+  presets: PresetDef[],
+  pricing: PresetPricing[] | undefined,
+): PresetDef[] {
+  if (!pricing?.length) return presets
+  const byId = new Map(pricing.map(p => [p.id, p]))
+  return presets.map(preset => {
+    const override = byId.get(preset.id)
+    if (!override) return preset
+    return {
+      ...preset,
+      paid: Boolean(override.paid),
+      priceStars: override.paid
+        ? Math.max(1, Math.floor(override.priceStars) || preset.priceStars || 50)
+        : Math.max(1, Math.floor(override.priceStars) || preset.priceStars || 50),
+    }
+  })
+}

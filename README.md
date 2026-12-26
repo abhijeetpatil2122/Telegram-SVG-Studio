@@ -1,4 +1,4 @@
-# StickerForge — Preset TGS Sticker Studio (v8.12.2)
+# StickerForge — Preset TGS Sticker Studio (v8.13.0)
 
 StickerForge is a Telegram-only Mini App (@TgsForgeBot) built around
 **preset animated TGS templates**: pick a pre-made animation, drop in your
@@ -18,10 +18,21 @@ valid Telegram launch data when the bot token is configured. (The gate
 stops use of the app; like any web app, the JS bundle itself is still
 fetchable by a determined person.)
 
-Browse separation (v8.12.2): All | Free | Paid tabs, category menu and
-pagination; paid presets carry a Stars badge (tagging only — creation is
-not locked yet). Future: Telegram Stars payments (pay per creation / unlock
-presets) are planned but not implemented yet; the bot commands are /start, /create, /help.
+Browse separation: All | Free | Paid tabs, category menu and pagination;
+paid presets carry the Telegram Stars badge (tagging only — creation is
+not locked yet).
+
+Owner admin (v8.13.0): set `ADMIN_TELEGRAM_IDS` in Vercel to the owner's
+numeric Telegram user ID (comma-separated for more than one). That user —
+server-verified from Mini App initData, everyone else gets 403 and no
+admin row — sees Profile → Settings → Admin panel: toggle each animation
+Free/Paid, set its Stars price, and view sales / Stars / unlocks / recent
+payments. Pricing overrides and payment stats are JSON in the existing
+Vercel Blob store (`stickerforge/admin/preset-overrides.json`,
+`stickerforge/admin/payment-stats.json`), merged over code defaults via
+the existing `/api/preset` endpoint (no new API function). Future:
+Telegram Stars payments (pay per creation / unlock presets) are planned
+but not implemented yet; the bot commands are /start, /create, /help.
 
 ## Settings
 

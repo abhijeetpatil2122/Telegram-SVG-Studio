@@ -7,7 +7,7 @@ import {
   PRICE_TABS, clampPage, filterPresets, pageCount, pageSlice,
   slideDirection, tabIndex, type CategoryFilter, type PriceTab,
 } from '../lib/browse'
-import { PRESETS, PRESET_CATEGORIES } from '../lib/presets'
+import { PRESET_CATEGORIES } from '../lib/presets'
 import { haptic } from '../lib/telegram'
 
 /* Create home (v8.12.0 browse separation): large title, centred
@@ -52,10 +52,10 @@ function CategoryMenu({ ctx }: { ctx: Ctx }) {
     }
   }, [open])
   const options: Array<{ value: CategoryFilter; label: string; count: number }> = [
-    { value: 'all', label: 'All categories', count: PRESETS.length },
+    { value: 'all', label: 'All categories', count: ctx.presets.length },
     ...PRESET_CATEGORIES.map(cat => ({
       value: cat.id as CategoryFilter, label: cat.name,
-      count: PRESETS.filter(p => p.category === cat.id).length,
+      count: ctx.presets.filter(p => p.category === cat.id).length,
     })),
     { value: 'favourites', label: 'Favourites', count: ctx.favourites.length },
   ]
@@ -99,7 +99,7 @@ export function PresetBrowser({ ctx }: { ctx: Ctx }) {
   const { tab, filter, page } = ctx.browse
   const [direction, setDirection] = useState<'from-right' | 'from-left' | 'none'>('none')
   const barRef = useRef<HTMLDivElement>(null)
-  const shown = filterPresets(PRESETS, tab, filter, ctx.favourites)
+  const shown = filterPresets(ctx.presets, tab, filter, ctx.favourites)
   const pages = pageCount(shown.length)
   const safePage = clampPage(page, shown.length)
   const pageItems = pageSlice(shown, safePage)
@@ -144,7 +144,7 @@ export function PresetBrowser({ ctx }: { ctx: Ctx }) {
           <Segmented label="Free and paid presets" columns={3} value={tab} onChange={onTab}
             options={PRICE_TABS.map(t => ({
               value: t.value,
-              label: `${t.label} ${filterPresets(PRESETS, t.value, filter, ctx.favourites).length}`,
+              label: `${t.label} ${filterPresets(ctx.presets, t.value, filter, ctx.favourites).length}`,
             }))} />
         </div>
         <CategoryMenu ctx={ctx} />

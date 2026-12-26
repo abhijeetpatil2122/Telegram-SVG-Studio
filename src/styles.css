@@ -1,4 +1,4 @@
-/* StickerForge v8.12.2 design system — Telegram Android grouped style.
+/* StickerForge v8.13.0 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
@@ -2069,3 +2069,69 @@ button.preset-blur-badge.editor-blur-toggle.is-off { opacity: .5; }
   .dock-indicator, .segmented-indicator, .glide-indicator,
   .preset-card, .preset-card-stage { transition-duration: .01ms; }
 }
+
+/* ---------- v8.13.0: Telegram Star badge + owner admin ---------- */
+.telegram-star { flex: none; display: block; }
+.preset-paid-badge { color: var(--text); gap: 5px; }
+.admin-settings-card { margin-top: 18px; }
+.admin-row-btn { width: 100%; text-align: left; }
+.admin-intro {
+  display: flex; gap: 8px; align-items: flex-start;
+  margin: 0 0 18px; color: var(--muted); font-size: 14px; line-height: 1.45;
+}
+.admin-intro svg { flex: none; margin-top: 1px; color: var(--accent); }
+.admin-loading {
+  display: flex; align-items: center; gap: 10px;
+  padding: 28px 0; color: var(--muted); font-weight: 600;
+}
+.admin-error {
+  margin: 0 0 14px; padding: 12px 14px; border-radius: 14px;
+  background: color-mix(in srgb, #ff4d4d 14%, var(--surface-2));
+  color: var(--text); font-size: 14px; line-height: 1.4;
+}
+.admin-stats {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;
+  margin-bottom: 14px;
+}
+.admin-stats .stat {
+  padding: 14px 10px; border-radius: 16px; background: var(--surface-2);
+  text-align: center;
+}
+.admin-stars-total {
+  display: inline-flex; align-items: center; gap: 5px;
+}
+.admin-empty, .admin-recent {
+  margin: 0 0 18px; padding: 14px; border-radius: 16px;
+  background: var(--surface-2); color: var(--muted); font-size: 14px;
+}
+.admin-recent h3, .admin-list-head {
+  margin: 0 0 10px; font-size: 16px; font-weight: 750; color: var(--text);
+}
+.admin-list-head small { color: var(--muted); font-size: 13px; font-weight: 600; }
+.admin-recent-row {
+  display: flex; justify-content: space-between; gap: 12px;
+  padding: 8px 0; color: var(--text);
+}
+.admin-recent-row + .admin-recent-row { border-top: 1px solid var(--separator); }
+.admin-recent-stars { display: inline-flex; align-items: center; gap: 4px; font-weight: 750; }
+.admin-list { display: flex; flex-direction: column; }
+.admin-row {
+  display: flex; align-items: center; gap: 10px;
+  min-height: 62px; padding: 8px 0;
+}
+.admin-row + .admin-row { border-top: 1px solid var(--separator); }
+.admin-row-text { flex: 1; min-width: 0; }
+.admin-price {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 7px 9px; border-radius: 999px; background: var(--surface-2);
+}
+.admin-price input {
+  width: 48px; border: 0; outline: 0; background: transparent;
+  color: var(--text); font-weight: 750; text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.admin-save {
+  min-height: 38px; padding: 0 14px; border-radius: 999px;
+  background: var(--accent); color: #fff; font-weight: 750;
+}
+.admin-save:disabled { opacity: .45; }

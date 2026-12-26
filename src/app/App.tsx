@@ -6,7 +6,7 @@ import { BrandMark, Spinner } from '../components/ui'
 import { HeaderTgsMark } from '../components/Preview'
 import { CreateScreen } from '../screens/Home'
 import type { ArtworkTarget } from '../lib/image'
-import { PRESETS, type PresetDef } from '../lib/presets'
+import { PRESETS, applyPresetPricing, type PresetDef, type PresetPricing } from '../lib/presets'
 import { DEFAULT_BROWSE, type BrowseState } from '../lib/browse'
 import { loadSettings, readLocalSettings, saveSettings, type AppSettings } from '../lib/settings'
 import { applyTelegramTheme, getTelegramWebApp, haptic, isInsideTelegram } from '../lib/telegram'
@@ -124,6 +124,12 @@ export default function App() {
   }, [notice, noticeSeq])
   const [downloading, setDownloading] = useState('')
   const [presetDef, setPresetDef] = useState<PresetDef>(PRESETS[0])
+  // v8.13.0: owner pricing overrides + admin flag come from the
+  // server catalog (Blob-backed). Code defaults paint instantly;
+  // the catalog merges over them when it resolves. isAdmin is
+  // server-verified from initData — the client never decides it.
+  const [presets, setPresets] = useState<PresetDef[]>(PRESETS)
+  const [isAdmin, setIsAdmin] = useState(false)
   // v8.12.0 browse separation: tab/category/page live in the shell
   // (screens unmount in the editor), and the editor remembers where
   // it was opened from + that scroll position, so Telegram Back
@@ -214,6 +220,33 @@ export default function App() {
     } catch { /* optional */ }
     return headers
   }, [tg])
+  useEffect(() => {
+    if (!insideTelegram && !devBypass) return
+    let alive = true
+    fetch('/api/preset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      body: JSON.stringify({ action: 'catalog' }),
+    }).then(r => r.json()).then((d: { presets?: PresetPricing[]; isAdmin?: boolean }) => {
+      if (!alive) return
+      if (Array.isArray(d.presets)) setPresets(applyPresetPricing(PRESETS, d.presets))
+      setIsAdmin(Boolean(d.isAdmin))
+    }).catch(() => { /* code defaults stay */ })
+    return () => { alive = false }
+  }, [insideTelegram, devBypass, authHeaders])
+  const updatePresetPricing = useCallback(async (presetId: string, paid: boolean, priceStars: number) => {
+    const response = await fetch('/api/preset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      body: JSON.stringify({ action: 'admin-update', presetId, paid, priceStars }),
+    })
+    const data = await response.json().catch(() => ({})) as {
+      error?: string; preset?: PresetPricing; presets?: PresetPricing[]
+    }
+    if (!response.ok) throw new Error(data.error || 'Admin update failed.')
+    if (Array.isArray(data.presets)) setPresets(applyPresetPricing(PRESETS, data.presets))
+    else if (data.preset) setPresets(prev => applyPresetPricing(prev, [data.preset!]))
+  }, [authHeaders])
   // Every screen opens at the top — never inherit the last page's scroll.
   const viewRef = useRef<HTMLDivElement>(null)
   const shellRef = useRef<HTMLElement>(null)
@@ -335,10 +368,11 @@ export default function App() {
     tg, go, download, downloading, setNotice, saveCreation, convert, creations, setCreations,
     theme, setTheme, inside: insideTelegram, canSend, sending, sendToChat, setCta, openPreset,
     favourites, toggleFavourite, authHeaders, settings, settingsReady, updateSettings,
-    browse, setBrowse,
+    browse, setBrowse, presets, isAdmin, updatePresetPricing,
   }), [tg, go, download, downloading, setNotice, saveCreation, convert, creations, setCreations,
     theme, setTheme, insideTelegram, canSend, sending, sendToChat, setCta, openPreset, favourites,
-    toggleFavourite, authHeaders, settings, settingsReady, updateSettings, browse, setBrowse])
+    toggleFavourite, authHeaders, settings, settingsReady, updateSettings, browse, setBrowse,
+    presets, isAdmin, updatePresetPricing])
 
   if ((!insideTelegram || !tg?.initData) && !devBypass) {
     return (

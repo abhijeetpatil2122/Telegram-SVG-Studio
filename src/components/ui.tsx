@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ChevronDown, ImagePlus, LoaderCircle } from 'lucide-react'
 import { formatBytes } from '../lib/format'
 
@@ -13,6 +13,32 @@ export function TelegramPlane({ size = 20 }: { size?: number }) {
   return (
     <svg className="send-plane" width={size} height={size} viewBox="4.2 6.9 13.7 11.5" fill="currentColor" aria-hidden="true">
       <path d="M16.906 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z" />
+    </svg>
+  )
+}
+
+/** Telegram Stars currency mark (v8.13.0): the rounded five-point
+    gold/orange star Telegram uses for Stars balances and prices —
+    not the sharp generic Lucide star. Rounded points (round joins),
+    warm gold gradient and a soft top highlight, matching the
+    in-app Stars icon at badge size. */
+export function TelegramStar({ size = 14 }: { size?: number }) {
+  const gradientId = useId().replace(/[^a-zA-Z0-9_-]/g, '')
+  return (
+    <svg className="telegram-star" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id={gradientId} x1="12" y1="1.5" x2="12" y2="22.5" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#ffd94d" />
+          <stop offset=".55" stopColor="#ffb020" />
+          <stop offset="1" stopColor="#ff8a00" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M12 2.6l2.72 5.72 6.28.78-4.62 4.33 1.19 6.2L12 16.62l-5.57 3.01 1.19-6.2L3 8.1l6.28-.78L12 2.6z"
+        fill={`url(#${gradientId})`} stroke={`url(#${gradientId})`}
+        strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" />
+      <ellipse cx="9.2" cy="7.4" rx="2.5" ry="1.35" fill="#fff7d6" opacity=".45"
+        transform="rotate(-24 9.2 7.4)" />
     </svg>
   )
 }

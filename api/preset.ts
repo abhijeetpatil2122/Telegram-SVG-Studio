@@ -23,7 +23,12 @@
    number only (original style), Flying/Mobile longer lines, Mobile
    alignment + no black outline, Operator two-step words + logo
    step placement/colour, Nokia pixel plane replaced by pixelated
-   user logo/name through the dither morph. */
+   user logo/name through the dither morph.
+   v8.13.0: Bday @DMJ_Stickers credit layer removed completely;
+   owner admin panel (this endpoint, no new API function): catalog
+   merges Blob pricing overrides over code defaults, admin actions
+   are initData-verified against ADMIN_TELEGRAM_IDS (403 otherwise),
+   payment stats read from Blob. No payment lock yet. */
 
 import duckTagTemplate from './_assets/duck-tag.json' with { type: 'json' }
 import angryDuckTemplate from './_assets/angry-duck.json' with { type: 'json' }
@@ -1174,13 +1179,13 @@ const developerSaying: PresetDef = {
 
 /* ---------- Duck set 2 + Nokia Phone (user-provided TGS, v8.11.0) ----------
    Indexed from the zip: Bday / Flying / Mobile / News Paper /
-   Operator Duck + Nokia Phone. All 512x512 60fps, no visible credit
-   text (credits only in doc/layer names, stripped), no flag-style
+   Operator Duck + Nokia Phone. All 512x512 60fps, no flag-style
    animated layer-opacity + group-opacity flicker pattern. Card/
    preview AS-IS; empty slot exports the template exact. Clone-method
    slots:
    - Bday (ip61 op241): "40" candle lettering ind 18 (parent cake
      ind 16), bounds x-139..115 y84..227 local. Content clones ind 18.
+     Faint @DMJ_Stickers credit layer ind 17 removed completely v8.13.0.
    - Flying (120f): white star "sign" ind 43 (parent body ind 44),
      bounds x-30..28 y-25..29, layer scale ~200%. Content clones it;
      mono white like the star.
@@ -2063,7 +2068,8 @@ export function svgToSlotGroups(svg: string, slot: SlotArea, style: SlotStyle, c
 
 
 /* ---------- /api/preset endpoint ----------
-   POST { action: 'card'|'preview'|'export', presetId, text,
+   POST { action: 'card'|'preview'|'export'|'catalog'|'admin-get'|
+          'admin-update', presetId, text,
           secondaryText, content: 'text'|'logo', logoSvg, fontId,
           uploadedFontBase64, accent, mode, style: {...} }
    Auth: X-Telegram-Init-Data (HMAC-validated) or X-Dev-Key
@@ -2074,7 +2080,8 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
 import { gzipSync } from 'node:zlib'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { validateTelegramInitData } from './lib/telegram.js'
+import { validateTelegramInitData, type ValidatedInitData } from './lib/telegram.js'
+import { get as blobGet, put as blobPut } from '@vercel/blob'
 
 const DEV_KEY_HASH = '0e2129614134a7c23f12f22d488445ed8dbcb1e1dfb21a315c3bb15b0a42fdee'
 
@@ -2277,17 +2284,188 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
   })
 }
 
-function isAuthed(req: VercelRequest): boolean {
+function isDevAuthed(req: VercelRequest): boolean {
   const devKey = req.headers['x-dev-key']
-  if (typeof devKey === 'string' && devKey) {
-    const hash = createHash('sha256').update(devKey).digest('hex')
-    const a = Buffer.from(hash), b = Buffer.from(DEV_KEY_HASH)
-    if (a.length === b.length && timingSafeEqual(a, b)) return true
-  }
+  if (typeof devKey !== 'string' || !devKey) return false
+  const hash = createHash('sha256').update(devKey).digest('hex')
+  const a = Buffer.from(hash), b = Buffer.from(DEV_KEY_HASH)
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
+function authenticatedUser(req: VercelRequest): ValidatedInitData | null {
   const token = process.env.TELEGRAM_BOT_TOKEN?.trim()
   const initData = req.headers['x-telegram-init-data']
-  if (!token || typeof initData !== 'string' || !initData) return false
-  try { validateTelegramInitData(initData, token); return true } catch { return false }
+  if (!token || typeof initData !== 'string' || !initData) return null
+  try { return validateTelegramInitData(initData, token) } catch { return null }
+}
+
+function isAuthed(req: VercelRequest): boolean {
+  return isDevAuthed(req) || authenticatedUser(req) !== null
+}
+
+/* ---------- Owner admin + pricing overrides (v8.13.0) ----------
+   Consolidated into this endpoint so the API function count stays
+   at the Vercel Hobby limit of 12. Pricing overrides and payment
+   stats live as JSON in the existing Vercel Blob store
+   (BLOB_READ_WRITE_TOKEN); code defaults apply when Blob is empty
+   or unreachable. Admin identity is ONLY a server-verified
+   initData user id listed in ADMIN_TELEGRAM_IDS (comma-separated);
+   the dev key and client claims never grant admin. No payment
+   lock yet: overrides control Free/Paid tagging + badge price. */
+
+export const PRESET_OVERRIDES_BLOB = 'stickerforge/admin/preset-overrides.json'
+export const PAYMENT_STATS_BLOB = 'stickerforge/admin/payment-stats.json'
+const OVERRIDES_CACHE_MS = 30_000
+
+export type PresetPricingOverride = { paid: boolean; priceStars: number }
+export type PresetPricing = { id: string; paid: boolean; priceStars: number }
+
+export function parseAdminIds(value: string | undefined): Set<number> {
+  const ids = new Set<number>()
+  for (const part of String(value ?? '').split(',')) {
+    const id = Number(part.trim())
+    if (Number.isSafeInteger(id) && id > 0) ids.add(id)
+  }
+  return ids
+}
+
+export function isAdminUserId(
+  userId: number | undefined,
+  adminIds: Set<number> = parseAdminIds(process.env.ADMIN_TELEGRAM_IDS),
+): boolean {
+  return typeof userId === 'number' && adminIds.has(userId)
+}
+
+const validPrice = (value: unknown): number | null => {
+  const price = typeof value === 'number' ? value : Number(value)
+  return Number.isSafeInteger(price) && price >= 1 && price <= 100_000 ? price : null
+}
+
+export function normalizePresetOverrides(value: unknown): Record<string, PresetPricingOverride> {
+  const out: Record<string, PresetPricingOverride> = {}
+  if (!value || typeof value !== 'object') return out
+  const source = (value as { presets?: unknown }).presets ?? value
+  if (!source || typeof source !== 'object') return out
+  const known = new Set(PRESETS.map(p => p.id))
+  for (const [id, raw] of Object.entries(source as Record<string, unknown>)) {
+    if (!known.has(id) || !raw || typeof raw !== 'object') continue
+    const record = raw as Record<string, unknown>
+    const priceStars = validPrice(record.priceStars)
+    if (typeof record.paid !== 'boolean' || priceStars === null) continue
+    out[id] = { paid: record.paid, priceStars }
+  }
+  return out
+}
+
+export function mergedPresetPricing(
+  overrides: Record<string, PresetPricingOverride> = {},
+): PresetPricing[] {
+  return PRESETS.map(preset => {
+    const override = overrides[preset.id]
+    return {
+      id: preset.id,
+      paid: override ? override.paid : Boolean(preset.paid),
+      priceStars: override?.priceStars ?? preset.priceStars ?? 50,
+    }
+  })
+}
+
+export type AdminPaymentStats = {
+  sales: number
+  totalStars: number
+  unlocks: number
+  unlocksByPreset: Record<string, number>
+  recentPayments: Array<{
+    id?: string; presetId?: string; presetName?: string
+    stars?: number; username?: string; createdAt?: string
+  }>
+}
+
+export function normalizePaymentStats(value: unknown): AdminPaymentStats {
+  const empty: AdminPaymentStats = {
+    sales: 0, totalStars: 0, unlocks: 0, unlocksByPreset: {}, recentPayments: [],
+  }
+  if (!value || typeof value !== 'object') return empty
+  const record = value as Record<string, unknown>
+  const recentRaw = Array.isArray(record.recentPayments) ? record.recentPayments
+    : Array.isArray(record.payments) ? record.payments : []
+  const recentPayments = recentRaw
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .slice(0, 50)
+    .map(item => ({
+      id: typeof item.id === 'string' ? item.id : undefined,
+      presetId: typeof item.presetId === 'string' ? item.presetId : undefined,
+      presetName: typeof item.presetName === 'string' ? item.presetName : undefined,
+      stars: validPrice(item.stars) ?? undefined,
+      username: typeof item.username === 'string' ? item.username.replace(/^@/, '') : undefined,
+      createdAt: typeof item.createdAt === 'string' ? item.createdAt : undefined,
+    }))
+  const unlocksByPreset: Record<string, number> = {}
+  if (record.unlocksByPreset && typeof record.unlocksByPreset === 'object') {
+    for (const [id, count] of Object.entries(record.unlocksByPreset as Record<string, unknown>)) {
+      const n = Number(count)
+      if (Number.isSafeInteger(n) && n > 0) unlocksByPreset[id] = n
+    }
+  }
+  const nonNegativeInt = (raw: unknown): number | null => {
+    const n = Number(raw)
+    return Number.isSafeInteger(n) && n >= 0 ? n : null
+  }
+  const derivedStars = recentPayments.reduce((sum, payment) => sum + (payment.stars ?? 0), 0)
+  const derivedUnlocks = Object.values(unlocksByPreset).reduce((sum, n) => sum + n, 0)
+  return {
+    sales: nonNegativeInt(record.sales) ?? recentPayments.length,
+    totalStars: nonNegativeInt(record.totalStars) ?? derivedStars,
+    unlocks: nonNegativeInt(record.unlocks) ?? (derivedUnlocks || recentPayments.length),
+    unlocksByPreset,
+    recentPayments,
+  }
+}
+
+async function readBlobJson(pathname: string): Promise<unknown | null> {
+  if (!process.env.BLOB_READ_WRITE_TOKEN) return null
+  try {
+    const result = await blobGet(pathname, { access: 'public', useCache: false })
+    if (!result || result.statusCode !== 200 || !result.stream) return null
+    const text = await new Response(result.stream).text()
+    return text ? JSON.parse(text) as unknown : null
+  } catch {
+    return null
+  }
+}
+
+let overridesCache: { expires: number; value: Record<string, PresetPricingOverride> } | null = null
+
+async function loadPresetOverrides(fresh = false): Promise<Record<string, PresetPricingOverride>> {
+  if (!fresh && overridesCache && overridesCache.expires > Date.now()) return overridesCache.value
+  const value = normalizePresetOverrides(await readBlobJson(PRESET_OVERRIDES_BLOB))
+  overridesCache = { expires: Date.now() + OVERRIDES_CACHE_MS, value }
+  return value
+}
+
+async function savePresetOverrides(
+  overrides: Record<string, PresetPricingOverride>,
+): Promise<void> {
+  if (!process.env.BLOB_READ_WRITE_TOKEN) {
+    throw new Error('Blob storage is not configured yet.')
+  }
+  await blobPut(PRESET_OVERRIDES_BLOB, JSON.stringify({ presets: overrides }, null, 2), {
+    access: 'public',
+    contentType: 'application/json',
+    addRandomSuffix: false,
+    allowOverwrite: true,
+    cacheControlMaxAge: 60,
+  })
+  overridesCache = { expires: Date.now() + OVERRIDES_CACHE_MS, value: overrides }
+}
+
+function requireAdmin(req: VercelRequest, res: VercelResponse): ValidatedInitData | null {
+  const user = authenticatedUser(req)
+  if (!user || !isAdminUserId(user.user.id)) {
+    res.status(403).json({ error: 'Admin access is owner only.' })
+    return null
+  }
+  return user
 }
 
 
@@ -2320,9 +2498,64 @@ export function stripCardDoc(value: unknown): unknown {
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST.' })
+  let body: PresetParams & { action?: string; paid?: unknown; priceStars?: unknown }
+  try {
+    body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as typeof body
+  } catch {
+    return res.status(400).json({ error: 'Invalid request.' })
+  }
+  // Admin actions check identity themselves and answer 403 for
+  // everyone else (including dev-key and unauthenticated calls).
+  if (body?.action === 'admin-get' || body?.action === 'admin-update') {
+    if (!requireAdmin(req, res)) return
+    try {
+      if (body.action === 'admin-get') {
+        const [overrides, statsRaw] = await Promise.all([
+          loadPresetOverrides(true),
+          readBlobJson(PAYMENT_STATS_BLOB),
+        ])
+        const pricing = new Map(mergedPresetPricing(overrides).map(item => [item.id, item]))
+        return res.status(200).json({
+          presets: PRESETS.map(preset => ({
+            id: preset.id, name: preset.name, category: preset.category,
+            paid: pricing.get(preset.id)!.paid,
+            priceStars: pricing.get(preset.id)!.priceStars,
+          })),
+          stats: normalizePaymentStats(statsRaw),
+        })
+      }
+      const preset = PRESETS.find(item => item.id === body.presetId)
+      if (!preset) return res.status(404).json({ error: 'Unknown preset.' })
+      const priceStars = validPrice(body.priceStars)
+      if (typeof body.paid !== 'boolean' || priceStars === null) {
+        return res.status(400).json({ error: 'Set paid on/off and a Stars price from 1 to 100000.' })
+      }
+      if (!process.env.BLOB_READ_WRITE_TOKEN) {
+        return res.status(503).json({ error: 'Blob storage is not configured yet.' })
+      }
+      const overrides = await loadPresetOverrides(true)
+      overrides[preset.id] = { paid: body.paid, priceStars }
+      await savePresetOverrides(overrides)
+      const presets = mergedPresetPricing(overrides)
+      return res.status(200).json({
+        preset: presets.find(item => item.id === preset.id),
+        presets,
+      })
+    } catch (error) {
+      return res.status(503).json({
+        error: error instanceof Error ? error.message : 'Admin storage could not be reached.',
+      })
+    }
+  }
   if (!isAuthed(req)) return res.status(401).json({ error: 'Open StickerForge inside Telegram.' })
   try {
-    const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as PresetParams & { action?: string }
+    if (body?.action === 'catalog') {
+      const user = authenticatedUser(req)
+      return res.status(200).json({
+        presets: mergedPresetPricing(await loadPresetOverrides()),
+        isAdmin: Boolean(user && isAdminUserId(user.user.id)),
+      })
+    }
     if (!body || typeof body.presetId !== 'string') return res.status(400).json({ error: 'Missing preset.' })
     const preset = PRESETS.find(p => p.id === body.presetId)
     if (!preset) return res.status(404).json({ error: 'Unknown preset.' })
