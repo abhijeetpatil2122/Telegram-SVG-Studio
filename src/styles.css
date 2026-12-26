@@ -1,4 +1,4 @@
-/* StickerForge v8.7.0 design system — Telegram Android grouped style.
+/* StickerForge v8.8.0 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
@@ -511,6 +511,31 @@ button.card.inset-row { min-height: 72px; padding: 16px var(--card-pad); }
 }
 .text-input::placeholder { color: var(--hint); }
 textarea.editor-text { resize: none; line-height: 1.45; }
+/* Multiline words (v8.8.0): stacked line inputs + Add line pill,
+   replacing the Rows 1/2/3 picker. Each input is one row on the
+   artwork; the stack grows with a soft rise, remove is a quiet
+   round button inside the row. */
+.line-stack { display: flex; flex-direction: column; gap: 9px; }
+.line-row { position: relative; animation: line-in .28s var(--spring-soft); }
+@keyframes line-in { from { opacity: 0; transform: translateY(-5px) scale(.99); } }
+.line-input { padding-right: 52px; }
+.line-remove {
+  position: absolute; right: 9px; top: 50%; transform: translateY(-50%);
+  width: 34px; height: 34px; border: 0; border-radius: 50%;
+  display: grid; place-items: center; cursor: pointer;
+  background: var(--surface); color: var(--muted);
+  transition: transform .18s var(--spring-soft), color .18s ease;
+}
+.line-remove:active { transform: translateY(-50%) scale(.9); color: var(--text); }
+.add-line-btn {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 6px;
+  min-height: 42px; padding: 0 18px; border: 0; border-radius: var(--radius-chip);
+  background: var(--surface-2); color: var(--accent);
+  font-size: 15px; font-weight: 600; cursor: pointer;
+  transition: transform .18s var(--spring-soft);
+}
+.add-line-btn:active { transform: scale(.96); }
+@media (prefers-reduced-motion: reduce) { .line-row { animation: none; } }
 .rows-picker { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .rows-label { font-size: 17px; font-weight: 500; }
 .row-chip { min-height: 42px; padding: 0 17px; }
@@ -1142,12 +1167,8 @@ textarea.editor-text { resize: none; line-height: 1.45; }
 .segmented:not(.is-settled) .segmented-indicator,
 .glide-tabs:not(.is-settled) .glide-indicator { transition: none; }
 
-/* Rows on artwork: compact glide segmented, not loose circles. */
-.rows-segmented { flex: none; width: 168px; }
-.rows-segmented .segmented button { min-height: 42px; font-size: 15px; }
 .rows-picker { gap: 16px; }
 .rows-picker .segmented { flex: 1; min-width: 0; }
-.rows-picker .rows-segmented { flex: none; }
 
 /* Profile action pills: equal thirds, breathing room inside. */
 .profile-actions { gap: 10px; }

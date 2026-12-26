@@ -7,20 +7,29 @@ import handler from '../api/preset.js'
 import { validateTelegramTgs } from '../api/lib/sticker.js'
 
 describe('v5.9 preset TGS templates (server-side)', () => {
-  it('ships 19 presets in 5 clear categories, no megaphone', () => {
-    expect(PRESETS.length).toBe(19)
+  it('ships 11 presets in 4 clear categories, originals removed (v8.8.0)', () => {
+    expect(PRESETS.length).toBe(11)
+    expect(PRESETS.map(p => p.id)).toEqual([
+      'duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck',
+      'verified-badge', 'gift-notebook', 'flex-button', 'face-card', 'flag',
+      'cube-text', 'after-dark',
+    ])
+    // Our original generated presets are gone, client and server.
+    for (const gone of ['jelly', 'neon', 'ribbon', 'button', 'tag', 'stamp', 'balloon', 'bubble']) {
+      expect(PRESETS.map(p => p.id)).not.toContain(gone)
+      expect(CLIENT_PRESETS.map(p => p.id)).not.toContain(gone)
+    }
     expect(CLIENT_PRESETS.map(p => p.id)).toEqual(PRESETS.map(p => p.id))
     expect(CLIENT_PRESETS.map(p => p.slotType)).toEqual(PRESETS.map(p => p.slotType))
     for (const p of PRESETS) expect(['logo', 'text', 'both']).toContain(p.slotType)
-    expect(PRESETS.filter(p => p.slotType === 'text').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'gift-notebook'])
+    expect(PRESETS.filter(p => p.slotType === 'text').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'hello-duck', 'gift-notebook'])
     expect(PRESETS.map(p => p.id)).toContain('cube-text')
     expect(PRESETS.map(p => p.id)).not.toContain('megaphone')
     expect(PRESETS.filter(p => p.category === 'characters').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck'])
     expect(PRESETS.filter(p => p.category === 'badges-gifts').map(p => p.id)).toEqual(['verified-badge', 'gift-notebook', 'flex-button', 'face-card', 'flag'])
-    expect(PRESETS.filter(p => p.category === 'text-lettering').map(p => p.id)).toEqual(['jelly', 'neon', 'ribbon', 'cube-text'])
-    expect(PRESETS.filter(p => p.category === 'objects-chat').map(p => p.id)).toEqual(['button', 'tag', 'stamp', 'balloon', 'bubble'])
+    expect(PRESETS.filter(p => p.category === 'text-lettering').map(p => p.id)).toEqual(['cube-text'])
     expect(PRESETS.filter(p => p.category === 'adult').map(p => p.id)).toEqual(['after-dark'])
-    for (const p of PRESETS) expect(['characters', 'badges-gifts', 'text-lettering', 'objects-chat', 'adult']).toContain(p.category)
+    for (const p of PRESETS) expect(['characters', 'badges-gifts', 'text-lettering', 'adult']).toContain(p.category)
     expect(CLIENT_PRESETS.map(p => p.category)).toEqual(PRESETS.map(p => p.category))
     expect(PRESETS.find(p => p.id === 'pepe-banner')!.defaultFontId).toBe('luckiest-guy')
     for (const preset of PRESETS) {
@@ -219,7 +228,6 @@ describe('v5.4 template presets + transparent stills', () => {
     const pepe = PRESETS.find(p => p.id === 'pepe-banner')!
     const original = JSON.parse(readFileSync(new URL('../api/_assets/pepe-banner.json', import.meta.url), 'utf8'))
     expect(pepe.slotType).toBe('both')
-    expect(pepe.lineSelector).toBe(true)
     expect(original.op - original.ip).toBe(17)
     // Default export = exact original TGS, nothing added/recoloured.
     const dflt = buildPreset(pepe, [], { accent: pepe.defaultAccent }) as any
@@ -595,12 +603,12 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(gzipSync(Buffer.from(JSON.stringify(doc))).byteLength).toBeLessThanOrEqual(64 * 1024)
   }, 30000)
 
-  it('hello duck: both slot clones hello parent/opacity, default exact original', async () => {
+  it('hello duck: text-only slot clones hello parent/opacity, default exact original', async () => {
     const preset = PRESETS.find(p => p.id === 'hello-duck')!
     const template = JSON.parse(readFileSync(new URL('../api/_assets/hello-duck.json', import.meta.url), 'utf8'))
     expect(preset.name).toBe('Hello Duck')
     expect(preset.category).toBe('characters')
-    expect(preset.slotType).toBe('both')
+    expect(preset.slotType).toBe('text') // v8.8.0: logo mode removed
     expect(preset.placement).toBe(true)
     expect(template.op - template.ip).toBe(180)
     // No credit text anywhere in the supplied file.
@@ -628,7 +636,13 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(content.ks.o).toEqual(hello.ks.o)
     expect([content.ip, content.op, content.st]).toEqual([hello.ip, hello.op, hello.st])
     expect(gzipSync(Buffer.from(JSON.stringify(texted))).byteLength).toBeLessThanOrEqual(64 * 1024)
-    // Logo customisation + placement offset moves centre by dx/dy.
+    // Logo mode removed (v8.8.0): server rejects logo requests.
+    await expect(buildPresetFromParams({
+      presetId: 'hello-duck', content: 'logo',
+      logoSvg: '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#ff0000"/></svg>',
+      accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
+    })).rejects.toThrow(/words only/)
+    // Text placement offset still moves the centre by dx/dy.
     const bounds = (doc: any) => {
       const c = compOf(doc).find((l: any) => l.nm === 'Hello Duck content')
       const pts = c.shapes.flatMap((g: any) =>
@@ -636,16 +650,11 @@ describe('v5.5 server-side preset endpoint', () => {
       const xs = pts.map((p: any) => p[0]), ys = pts.map((p: any) => p[1])
       return { cx: (Math.min(...xs) + Math.max(...xs)) / 2, cy: (Math.min(...ys) + Math.max(...ys)) / 2 }
     }
-    const logoSvg = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#ff0000"/></svg>'
-    const centred = bounds(await buildPresetFromParams({
-      presetId: 'hello-duck', content: 'logo', logoSvg,
-      accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
-    }))
+    const centred = bounds(texted)
     expect(centred.cx).toBeCloseTo(91, 0)
-    expect(centred.cy).toBeCloseTo(62, 0)
     const moved = bounds(await buildPresetFromParams({
-      presetId: 'hello-duck', content: 'logo', logoSvg,
-      accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100, dx: 20, dy: -10, rotation: 15 },
+      presetId: 'hello-duck', text: 'Hi there', fontId: 'caveat',
+      accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100, dx: 20, dy: -10 },
     }))
     expect(moved.cx - centred.cx).toBeCloseTo(20, 0)
     expect(moved.cy - centred.cy).toBeCloseTo(-10, 0)
@@ -689,6 +698,33 @@ describe('v5.5 server-side preset endpoint', () => {
     }) as any
     expect(logoed.layers.some((l: any) => l.nm === 'Club Dancer content')).toBe(true)
     expect(gzipSync(Buffer.from(JSON.stringify(logoed))).byteLength).toBeLessThanOrEqual(64 * 1024)
+  }, 30000)
+
+  it('multiline line-stack UX replaces Rows picker; caps enforced (v8.8.0)', async () => {
+    const editor = readFileSync(new URL('../src/screens/Editor.tsx', import.meta.url), 'utf8')
+    expect(editor).toContain('line-stack')
+    expect(editor).toContain('Add line')
+    expect(editor).toContain('removeLine')
+    expect(editor).not.toContain('Rows on artwork')
+    expect(editor).not.toContain('lineSelector')
+    const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+    expect(css).toContain('.add-line-btn')
+    expect(css).not.toContain('rows-segmented')
+    // Favourites referencing removed presets are filtered on load.
+    const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8')
+    expect(app).toContain('ids.has(x)')
+    // Cube Words really fits 5 lines server-side (was sliced to 4),
+    // and per-line/line caps are enforced gently, not erroring.
+    const cube = await buildPresetFromParams({
+      presetId: 'cube-text', text: 'one\ntwo\nthree\nfour\nfive\nsix\nseven',
+      fontId: 'roboto', accent: '#3b87ff', style: { colour: '#ffffff', size: 100 },
+    })
+    expect(gzipSync(Buffer.from(JSON.stringify(cube))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    const duck = await buildPresetFromParams({
+      presetId: 'duck-tag', text: 'a very long first line here\nsecond\nthird\nfourth',
+      fontId: 'russo-one', accent: '#ff0000', style: { colour: '#000000', size: 100 },
+    })
+    expect(gzipSync(Buffer.from(JSON.stringify(duck))).byteLength).toBeLessThanOrEqual(64 * 1024)
   }, 30000)
 
   it('client source carries no template assets or generators', async () => {

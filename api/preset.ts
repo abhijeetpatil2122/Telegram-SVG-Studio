@@ -3,12 +3,14 @@
    template JSONs (api/_assets) and generation never ship in the
    public client bundle. Preview documents are returned only to
    authenticated requests (Telegram initData or the dev key).
-   Every preset is authored here as a Lottie generator: original shapes and
-   motion keyframes written in code, with one designated editable "slot"
-   layer whose shapes (text glyph outlines or traced logo paths) are
-   injected at build time. No third-party template files are embedded.
-   Canvas 512x512, 60fps, 120-frame base loop. Presets keep their own
-   animation timing — no speed control in the editor. */
+   Every preset is a supplied template document (api/_assets) with one
+   designated editable "slot" layer whose shapes (text glyph outlines
+   or traced logo paths) are injected at build time, clone-synced to
+   the original layer's transform. Canvas 512x512, 60fps. Presets keep
+   their own animation timing — no speed control in the editor.
+   v8.8.0: our original generated presets (Jelly/Neon/Ribbon/Press
+   Button/Swing Tag/Stamp Slam/Balloon Float/Speech Bubble) removed —
+   11 supplied/creator presets in 4 categories remain. */
 
 import duckTagTemplate from './_assets/duck-tag.json' with { type: 'json' }
 import angryDuckTemplate from './_assets/angry-duck.json' with { type: 'json' }
@@ -47,12 +49,11 @@ export type PresetOptions = {
   /** Face Card: gentle float/pulse motion (off = exact still). */
   gentleMotion?: boolean
 }
-export type PresetCategory = 'characters' | 'badges-gifts' | 'text-lettering' | 'objects-chat' | 'adult'
+export type PresetCategory = 'characters' | 'badges-gifts' | 'text-lettering' | 'adult'
 export const PRESET_CATEGORIES: Array<{ id: PresetCategory; name: string; sub: string }> = [
   { id: 'characters', name: 'Characters', sub: 'Duck and Pepe holding your words' },
   { id: 'badges-gifts', name: 'Badges & Gifts', sub: 'Seals, notebooks, buttons and face cards' },
   { id: 'text-lettering', name: 'Text & Lettering', sub: 'Your words as the artwork' },
-  { id: 'objects-chat', name: 'Objects & Chat', sub: 'Tags, stamps, balloons and bubbles' },
   { id: 'adult', name: '18+', sub: 'Adults-only animations' },
 ]
 export type SlotType = 'logo' | 'text' | 'both'
@@ -86,8 +87,6 @@ export type PresetDef = {
   placement?: boolean
   /** 18+ card blur (client card behaviour; mirrored metadata). */
   blurred?: boolean
-  /** Show our row-count picker (duck tag / flex button). */
-  lineSelector?: boolean
   /** Slot content is tilted by this many degrees (notebook page). */
   slotRotation?: number
   /** Second editable text (notebook pen line). */
@@ -230,264 +229,6 @@ function grp(paths: ShapePath[], paint: Partial<SlotGroup> & { trSpec?: KsSpec }
     ix: ++groupIx, mn: 'ADBE Vector Group', hd: false,
   }
 }
-function layer(name: string, shapes: Record<string, unknown>[], spec: KsSpec = {}) {
-  return {
-    ddd: 0, ind: 0, ty: 4, nm: name, sr: 1, ks: ks(spec), ao: 0,
-    shapes, ip: 0, op: PRESET_BASE_FRAMES, st: 0, bm: 0,
-  }
-}
-
-function slotShapes(slot: SlotGroup[]) {
-  return slot.map(g => grp(g.paths, { ...g }))
-}
-
-function doc(name: string, layers: Record<string, unknown>[]) {
-  groupIx = 0
-  const ordered = layers.map((l, i) => ({ ...l, ind: i + 1 }))
-  const document: Record<string, unknown> = {
-    tgs: 1, v: '5.5.2', fr: 60, ip: 0, op: PRESET_BASE_FRAMES, w: 512, h: 512,
-    nm: name, ddd: 0, assets: [], layers: ordered,
-  }
-  return document
-}
-
-/* ---------- the presets (layers front -> back) ---------- */
-
-const jelly: PresetDef = {
-  id: 'jelly', category: 'text-lettering', slotType: 'both', name: 'Jelly Lettering', sub: 'Squashy pink-and-blue jelly text',
-  defaultText: 'jelly', defaultColour: '#ffffff', defaultAccent: '#e5488f', multiline: true,
-  slot: { cx: 256, cy: 256, w: 360, h: 200 },
-  build(slot, { accent }) {
-    const squash = (phase: number): KsSpec => ({
-      a: [256, 330],
-      s: [[0, [100, 100]], [phase, [114, 84]], [phase + 30, [92, 110]], [phase + 60, [108, 92]], [120, [100, 100]]]
-        .filter(([t], i, arr) => i === 0 || (t as number) > (arr[i - 1][0] as number)) as Frames,
-    })
-    return doc('Jelly Lettering', [
-      layer('Bubbles', [
-        grp([ellipse(118, 196, 15, 15), ellipse(402, 226, 11, 11), ellipse(356, 316, 17, 17), ellipse(146, 322, 9, 9)],
-          { fill: '#ffffff', fillOpacity: 0.5 }),
-        grp([ellipse(150, 178, 52, 17)], { fill: '#ffffff', fillOpacity: 0.55 }),
-      ], squash(20)),
-      layer('Slot', slotShapes(slot), squash(18)),
-      layer('Shine', [grp([ellipse(168, 196, 74, 26)], { fill: '#ffffff', fillOpacity: 0.4 })], squash(24)),
-      layer('Jelly blue', [grp([roundedRect(256, 266, 400, 210, 96)], { fill: '#38bdf8', fillOpacity: 0.55 })],
-        { ...squash(30), p: [[0, [266, 266]], [60, [246, 266]], [120, [266, 266]]] }),
-      layer('Jelly pink', [grp([roundedRect(256, 252, 416, 226, 104)], {
-        gradient: { from: mix(accent, '#ffffff', 0.25), to: accent, start: [256, 140], end: [256, 370] },
-      })], squash(24)),
-     ])
-  },
-}
-
-const button: PresetDef = {
-  id: 'button', category: 'objects-chat', slotType: 'both', name: 'Press Button', sub: 'Logo or text on a 3D button',
-  defaultText: 'PRESS', defaultColour: '#ffffff', defaultAccent: '#2f7bff', multiline: true,
-  slot: { cx: 256, cy: 252, w: 300, h: 150 },
-  build(slot, { accent }) {
-    const press: KsSpec = {
-      p: [[0, [256, 256]], [36, [256, 256]], [48, [256, 272]], [60, [256, 256]], [96, [256, 256]], [108, [256, 272]], [120, [256, 256]]],
-      s: [[0, [100, 100]], [36, [100, 100]], [48, [97, 97]], [60, [100, 100]], [96, [100, 100]], [108, [97, 97]], [120, [100, 100]]],
-    }
-    return doc('Press Button', [
-      layer('Ring', [
-        grp([ellipse(256, 252, 168, 94)], { stroke: '#ffffff', strokeWidth: 4, strokeOpacity: 0.5 }),
-        grp([star(118, 168, 17, 7), star(404, 150, 13, 5)], { fill: '#ffffff', fillOpacity: 0.8 }),
-      ], press),
-      layer('Slot', slotShapes(slot), press),
-      layer('Button top', [
-        grp([ellipse(196, 196, 92, 34)], { fill: '#ffffff', fillOpacity: 0.35 }),
-        grp([ellipse(256, 252, 196, 118)], {
-          gradient: { from: mix(accent, '#ffffff', 0.3), to: accent, start: [256, 134], end: [256, 370] },
-          stroke: shade(accent, 0.72), strokeWidth: 5,
-        }),
-      ], press),
-      layer('Button side', [grp([ellipse(256, 292, 196, 118)], { fill: shade(accent, 0.58) })]),
-      layer('Shadow', [grp([ellipse(256, 428, 180, 24)], { fill: '#000000', fillOpacity: 0.18 })],
-        { s: [[0, [100, 100]], [48, [90, 100]], [60, [100, 100]], [108, [90, 100]], [120, [100, 100]]], a: [256, 428], p: [256, 428] }),
-     ])
-  },
-}
-
-const tag: PresetDef = {
-  id: 'tag', category: 'objects-chat', slotType: 'both', name: 'Swing Tag', sub: 'Your text on a hanging tag',
-  defaultText: 'HELLO!', defaultColour: '#3a2a12', defaultAccent: '#f2c879', multiline: true,
-  slot: { cx: 256, cy: 330, w: 270, h: 170 },
-  build(slot, { accent }) {
-    const swing: KsSpec = { a: [256, 84], p: [256, 84], r: [[0, [-8]], [60, [8]], [120, [-8]]] }
-    return doc('Swing Tag', [
-      layer('Stitching', [
-        grp([poly([[188, 186], [324, 186], [398, 258], [398, 420], [114, 420], [114, 258]])],
-          { stroke: shade(accent, 0.62), strokeWidth: 3.5 }),
-        grp([star(140, 398, 15, 6), star(376, 398, 15, 6)], { fill: shade(accent, 0.72) }),
-      ], swing),
-      layer('Slot', slotShapes(slot), swing),
-      layer('Tag', [
-        grp([ellipse(256, 196, 17, 17)], { fill: '#ffffff', stroke: shade(accent, 0.6), strokeWidth: 5 }),
-        grp([poly([[176, 168], [336, 168], [416, 248], [96, 248]])], { fill: '#ffffff', fillOpacity: 0.22 }),
-        grp([poly([[176, 168], [336, 168], [416, 248], [416, 438], [96, 438], [96, 248]])],
-          { fill: accent, stroke: shade(accent, 0.68), strokeWidth: 6 }),
-      ], swing),
-      layer('String', [
-        grp([curve([[256, 30], [232, 92], [244, 150], [256, 196]])], { stroke: '#8a6d3b', strokeWidth: 7 }),
-        grp([curve([[256, 30], [282, 92], [268, 150], [256, 196]])], { stroke: '#a8854a', strokeWidth: 7 }),
-        grp([ellipse(256, 34, 13, 13)], { fill: '#8a6d3b' }),
-      ], swing),
-     ])
-  },
-}
-
-const bubble: PresetDef = {
-  id: 'bubble', category: 'objects-chat', slotType: 'both', name: 'Speech Bubble', sub: 'Pop-in chat bubble',
-  defaultText: 'Hi there!', defaultColour: '#16202b', defaultAccent: '#ffffff', multiline: true,
-  slot: { cx: 256, cy: 238, w: 320, h: 190 },
-  build(slot, { accent }) {
-    const pop: KsSpec = {
-      a: [150, 392], p: [150, 392],
-      s: [[0, [0, 0]], [16, [112, 112]], [28, [96, 96]], [40, [100, 100]], [104, [100, 100]], [120, [0, 0]]],
-      r: [[0, [-6]], [16, [3]], [40, [0]], [104, [0]], [120, [-6]]],
-    }
-    const slotPop: KsSpec = {
-      a: [256, 238], p: [256, 238],
-      s: [[0, [0, 0]], [22, [110, 110]], [34, [97, 97]], [46, [100, 100]], [104, [100, 100]], [120, [0, 0]]],
-      o: [[0, [0]], [14, [0]], [22, [100]], [104, [100]], [116, [0]], [120, [0]]],
-    }
-    return doc('Speech Bubble', [
-      layer('Dots', [
-        grp([ellipse(392, 142, 13, 13), ellipse(428, 142, 9, 9), ellipse(120, 322, 10, 10)],
-          { fill: '#16202b', fillOpacity: 0.16 }),
-        grp([ellipse(150, 148, 56, 18)], { fill: '#ffffff', fillOpacity: 0.65 }),
-      ], pop),
-      layer('Slot', slotShapes(slot), slotPop),
-      layer('Bubble', [
-        grp([ellipse(150, 160, 16, 16), ellipse(196, 150, 11, 11)], { fill: '#16202b', fillOpacity: 0.12 }),
-        grp([
-          roundedRect(256, 238, 404, 276, 64),
-          poly([[150, 356], [118, 452], [238, 368]]),
-        ], { fill: accent, stroke: '#16202b', strokeWidth: 7 }),
-      ], pop),
-     ])
-  },
-}
-
-const neon: PresetDef = {
-  id: 'neon', category: 'text-lettering', slotType: 'both', name: 'Neon Sign', sub: 'Flickering neon glow sign',
-  defaultText: 'OPEN', defaultColour: '#7df9ff', defaultAccent: '#ff5c9e', multiline: true,
-  slot: { cx: 256, cy: 256, w: 340, h: 180 },
-  build(slot, { accent }) {
-    const flicker: Frames = [[0, [100]], [26, [100]], [30, [35]], [34, [100]], [72, [100]], [76, [45]], [80, [100]], [120, [100]]]
-    const glowSlot = slot.map(g => ({ ...g, fill: undefined, gradient: undefined, stroke: accent, strokeWidth: 16, strokeOpacity: 0.35 }))
-    return doc('Neon Sign', [
-      layer('Slot', slotShapes(slot), { o: flicker }),
-      layer('Slot glow', slotShapes(glowSlot), { o: flicker }),
-      layer('Neon frame', [
-        grp([roundedRect(256, 256, 430, 300, 48)], { stroke: accent, strokeWidth: 7 }),
-        grp([roundedRect(256, 256, 430, 300, 48)], { stroke: accent, strokeWidth: 20, strokeOpacity: 0.22 }),
-      ], { o: flicker }),
-      layer('Mounts', [
-        grp([ellipse(64, 116, 10, 10), ellipse(448, 116, 10, 10), ellipse(64, 396, 10, 10), ellipse(448, 396, 10, 10)],
-          { fill: '#3d4a59' }),
-        grp([curve([[256, 406], [256, 452], [226, 478]])], { stroke: '#3d4a59', strokeWidth: 7 }),
-      ], { o: flicker }),
-      layer('Panel', [grp([roundedRect(256, 256, 452, 322, 56)], { fill: '#101820' })],
-        { r: [[0, [-1.5]], [60, [1.5]], [120, [-1.5]]] }),
-     ])
-  },
-}
-
-const stamp: PresetDef = {
-  id: 'stamp', category: 'objects-chat', slotType: 'both', name: 'Stamp Slam', sub: 'Rubber stamp slam',
-  defaultText: 'APPROVED', defaultColour: '#d92b2b', defaultAccent: '#d92b2b', multiline: true,
-  slot: { cx: 256, cy: 256, w: 300, h: 150 },
-  build(slot, { accent }) {
-    const slam: KsSpec = {
-      a: [256, 256], p: [256, 256],
-      s: [[0, [190, 190]], [18, [96, 96]], [26, [104, 104]], [36, [100, 100]], [104, [100, 100]], [120, [190, 190]]],
-      r: [[0, [-24]], [18, [-8]], [104, [-8]], [120, [-24]]],
-      o: [[0, [0]], [10, [0]], [18, [100]], [104, [100]], [114, [0]], [120, [0]]],
-    }
-    return doc('Stamp Slam', [
-      layer('Slot', slotShapes(slot), slam),
-      layer('Stamp rings', [
-        grp([ellipse(256, 256, 196, 196), ellipse(256, 256, 168, 168)], { fill: accent, fillRule: 2 }),
-        grp([ellipse(256, 256, 150, 150)], { stroke: accent, strokeWidth: 5 }),
-        grp([star(256, 128, 20, 8), star(256, 384, 20, 8),
-          ellipse(150, 190, 7, 7), ellipse(366, 322, 8, 8), ellipse(338, 168, 6, 6), ellipse(168, 338, 6, 6)],
-          { fill: accent, fillOpacity: 0.8 }),
-      ], slam),
-      layer('Dust', [
-        grp([star(84, 120, 26, 10), star(436, 150, 20, 8), star(110, 410, 18, 7), star(420, 396, 28, 11)],
-          { fill: mix(accent, '#ffffff', 0.35) }),
-      ], {
-        a: [256, 256], p: [256, 256],
-        s: [[0, [40, 40]], [18, [40, 40]], [34, [118, 118]], [60, [100, 100]], [104, [100, 100]], [120, [40, 40]]],
-        o: [[0, [0]], [18, [0]], [26, [100]], [70, [0]], [120, [0]]],
-      }),
-     ])
-  },
-}
-
-const balloon: PresetDef = {
-  id: 'balloon', category: 'objects-chat', slotType: 'both', name: 'Balloon Float', sub: 'Text on a floating balloon',
-  defaultText: 'YAY!', defaultColour: '#ffffff', defaultAccent: '#e4572e', multiline: true,
-  slot: { cx: 256, cy: 216, w: 260, h: 180 },
-  build(slot, { accent }) {
-    const float: KsSpec = {
-      a: [256, 470], p: [[0, [256, 470]], [60, [256, 448]], [120, [256, 470]]],
-      r: [[0, [-4]], [60, [4]], [120, [-4]]],
-    }
-    return doc('Balloon Float', [
-      layer('Stripes', [
-        grp([curve([[168, 76], [140, 216], [176, 356]]), curve([[344, 76], [372, 216], [336, 356]])],
-          { stroke: '#ffffff', strokeWidth: 10, strokeOpacity: 0.35 }),
-        grp([star(150, 120, 16, 7), star(368, 300, 13, 5)], { fill: '#ffffff', fillOpacity: 0.75 }),
-      ], float),
-      layer('Slot', slotShapes(slot), float),
-      layer('Balloon', [
-        grp([ellipse(192, 140, 44, 66)], { fill: '#ffffff', fillOpacity: 0.38 }),
-        grp([ellipse(256, 216, 168, 190)], {
-          gradient: { from: mix(accent, '#ffffff', 0.35), to: accent, start: [190, 60], end: [330, 400] },
-        }),
-        grp([poly([[238, 402], [274, 402], [256, 436]])], { fill: shade(accent, 0.7) }),
-      ], float),
-      layer('String', [
-        grp([curve([[256, 436], [232, 466], [278, 486], [256, 508]])], { stroke: '#5b4a3a', strokeWidth: 5 }),
-      ], float),
-     ])
-  },
-}
-
-const ribbon: PresetDef = {
-  id: 'ribbon', category: 'text-lettering', slotType: 'both', name: 'Ribbon Banner', sub: 'Waving ribbon banner',
-  defaultText: "LET'S GO", defaultColour: '#ffffff', defaultAccent: '#1e7a46', multiline: false,
-  slot: { cx: 256, cy: 256, w: 330, h: 120 },
-  build(slot, { accent }) {
-    const wave: KsSpec = {
-      a: [256, 256], p: [[0, [256, 264]], [60, [256, 248]], [120, [256, 264]]],
-      r: [[0, [-2.5]], [60, [2.5]], [120, [-2.5]]],
-      s: [[0, [100, 96]], [60, [100, 105]], [120, [100, 96]]],
-    }
-    return doc('Ribbon Banner', [
-      layer('Stitching', [
-        grp([roundedRect(256, 256, 398, 128, 20)], { stroke: '#ffffff', strokeWidth: 3.5, strokeOpacity: 0.55 }),
-        grp([poly([[118, 196], [150, 256], [118, 316]]), poly([[394, 196], [362, 256], [394, 316]])],
-          { fill: shade(accent, 0.7), fillOpacity: 0.55 }),
-      ], wave),
-      layer('Slot', slotShapes(slot), wave),
-      layer('Ribbon', [
-        grp([star(92, 256, 17, 7), star(420, 256, 17, 7)], { fill: '#ffffff', fillOpacity: 0.85 }),
-        grp([roundedRect(256, 256, 420, 150, 26)], {
-          gradient: { from: mix(accent, '#ffffff', 0.22), to: shade(accent, 0.82), start: [256, 181], end: [256, 331] },
-          stroke: shade(accent, 0.6), strokeWidth: 5,
-        }),
-        grp([poly([[52, 216], [118, 256], [52, 316], [88, 266]])], { fill: shade(accent, 0.66) }),
-        grp([poly([[460, 216], [394, 256], [460, 316], [424, 266]])], { fill: shade(accent, 0.66) }),
-      ], wave),
-     ])
-  },
-}
-
-
 /* ---------- Telegram Duck: real duck templates (user-provided) ----------
    Template documents extracted from the user-provided TGS Creator file
    (friend's mini app; Telegram Duck is a shared sticker character).
@@ -512,7 +253,7 @@ function compLayer(doc: LottieDoc, ind: number): LottieDoc {
 const duckTag: PresetDef = {
   id: 'duck-tag', category: 'characters', slotType: 'text', name: 'Duck Tag', sub: 'Duck holding a tag with your words',
   defaultText: 'HELLO!', defaultColour: '#000000', defaultAccent: '#ff0000', multiline: true,
-  defaultFontId: 'russo-one', maxCharsPerLine: 15, maxLines: 3, fixedFit: true, lineSelector: true,
+  defaultFontId: 'russo-one', maxCharsPerLine: 15, maxLines: 3, fixedFit: true,
   textSwatches: ['#000000', '#ffffff', '#ff4d4d', '#2aabee', '#8d52c1', '#34c759'],
   accentSwatches: ['#ff0000', '#2aabee', '#8e5cf7', '#34c759', '#ff9f1c', '#ff5c9d'],
   accentLabel: 'Tag outline',
@@ -729,7 +470,7 @@ const iso = ([x, y]: Pt): Pt => [Math.round((x * 0.83 - y * 0.80) * 100) / 100, 
 const flexButton: PresetDef = {
   id: 'flex-button', category: 'badges-gifts', slotType: 'both', name: 'Flex Button', sub: 'Your logo or words on a springy button',
   defaultText: 'PRESS ME', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
-  defaultFontId: 'inter', maxCharsPerLine: 15, maxLines: 3, fixedFit: true, placement: true, lineSelector: true,
+  defaultFontId: 'inter', maxCharsPerLine: 15, maxLines: 3, fixedFit: true, placement: true,
   hideAccent: true,
   textSwatches: ['#ffffff', '#000000', '#ff4d4d', '#2aabee', '#8d52c1', '#34c759'],
   slot: { cx: 0, cy: 0, w: 165, h: 140 },
@@ -846,7 +587,7 @@ const verifiedBadge: PresetDef = {
 const pepeBanner: PresetDef = {
   id: 'pepe-banner', category: 'characters', slotType: 'both', name: 'Pepe Banner', sub: 'Pepe holding a banner with your name or logo',
   defaultText: '', defaultColour: '#000000', defaultAccent: '#eae2a7', multiline: true,
-  defaultFontId: 'luckiest-guy', maxCharsPerLine: 16, maxLines: 3, fixedFit: true, placement: true, lineSelector: true,
+  defaultFontId: 'luckiest-guy', maxCharsPerLine: 16, maxLines: 3, fixedFit: true, placement: true,
   textLabel: 'Name on the banner',
   textSwatches: ['#000000', '#ffffff', '#ff4d4d', '#2aabee', '#8d52c1', '#1e7a46'],
   accentSwatches: ['#eae2a7', '#ffffff', '#ffd60a', '#ffb3c7', '#a7e8bd', '#a8d8ff'],
@@ -907,15 +648,15 @@ const pepeBanner: PresetDef = {
    which flips scale-x -100..100 as the paper turns (comp
    120-145), holds, flips back (220-240); hello opacity fades in
    at 134 and out 165-210, trim-path erase 158-185. No credit text
-   anywhere. Customisation (slotType both): user words OR logo
-   replace the hello strokes — content layer lives in comp_0
+   anywhere. Customisation (slotType text, v8.8.0): user words only
+   replace the hello strokes (logo requests are rejected) — content layer lives in comp_0
    parented to ind 2 (inherits flip/move/rotation exactly), ks
    opacity cloned from ind 9 (same fade), originals hidden, slot
    authored in parent space at the settled hello bounds
    (x-4..185, y16..107, centre 91,62). Card/preview AS-IS with the
    original hello; empty slot exports the exact supplied original. */
 const helloDuck: PresetDef = {
-  id: 'hello-duck', category: 'characters', slotType: 'both', name: 'Hello Duck', sub: 'Duck writing your words or logo on paper',
+  id: 'hello-duck', category: 'characters', slotType: 'text', name: 'Hello Duck', sub: 'Duck writing your words on paper',
   defaultText: '', defaultColour: '#3a4772', defaultAccent: '#3a4772', multiline: true,
   defaultFontId: 'caveat', maxCharsPerLine: 16, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
   textLabel: 'Words on the paper',
@@ -1106,7 +847,7 @@ const afterDark: PresetDef = {
   },
 }
 
-export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, jelly, neon, ribbon, cubeText, button, tag, stamp, balloon, bubble, afterDark]
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark]
 
 export function buildPreset(preset: PresetDef, slot: SlotGroup[], opts: PresetOptions): Record<string, unknown> {
   return preset.build(slot, opts)
@@ -1304,9 +1045,10 @@ export function fitShapesToSlot(
 
 export function textToSlotGroups(
   text: string, font: Font, slot: SlotArea, style: SlotStyle, multiline: boolean,
+  maxLines = 4,
 ): SlotGroup[] {
   const lines = (multiline ? text.split('\n') : [text.replace(/\n/g, ' ')])
-    .map(l => l.trim()).filter(Boolean).slice(0, 4)
+    .map(l => l.trim()).filter(Boolean).slice(0, Math.max(1, maxLines))
   const shown = lines.length ? lines : ['Sticker']
   const SZ = 100, LH = 112
   const shapes: ShapePath[] = []
@@ -1676,6 +1418,9 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
     }
     return best > 0 ? `${clean.slice(0, best).trim()}\n${clean.slice(best + 1).trim()}` : clean
   }
+  if (preset.slotType === 'text' && (params.content === 'logo' || params.logoSvg)) {
+    throw new Error(`${preset.name} takes words only — no logo.`)
+  }
   const content = preset.slotType === 'logo' ? 'logo'
     : preset.slotType === 'text' ? 'text'
     : params.content === 'logo' ? 'logo' : 'text'
@@ -1706,7 +1451,11 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
     } else {
       const font = await loadFont()
       const shown = preset.id === 'gift-notebook' ? wrapNote(text || preset.defaultText) : (text || preset.defaultText)
-      slot = textToSlotGroups(shown, font, preset.slot, slotStyle, preset.multiline)
+      const limited = preset.maxCharsPerLine
+        ? shown.split('\n').slice(0, preset.maxLines ?? 4)
+            .map(l => l.slice(0, preset.maxCharsPerLine)).join('\n')
+        : shown
+      slot = textToSlotGroups(limited, font, preset.slot, slotStyle, preset.multiline, preset.maxLines)
     }
   }
   const secondaryText = String(params.secondaryText || '').slice(0, 60)

@@ -11,7 +11,7 @@ import { Switch } from '../components/ui'
    CloudStorage. No debug footer in production help. */
 
 const GUIDE: Array<[string, string]> = [
-  ['Preset stickers', 'Pick a preset on Create — Characters, Badges & Gifts, Text & Lettering or Objects & Chat. Add your words or a logo, open Typeface / Colours / Fit & placement to tune it, then Make TGS sticker. The animation stays, your content goes inside it.'],
+  ['Preset stickers', 'Pick a preset on Create — Characters, Badges & Gifts, Text & Lettering or 18+. Add your words or a logo, open Typeface / Colours / Fit & placement to tune it, then Make TGS sticker. The animation stays, your content goes inside it.'],
   ['Fonts & logo', 'Choose a built-in font or upload your own .ttf / .otf / .woff — it applies instantly. Transparent PNG logos trace cleanest; use PNG to SVG on Create first for a cleaner logo.'],
   ['Send & download', 'Send to chat delivers the sticker to your chat with @TgsForgeBot — tap it there to save or forward. The small download icon saves the .tgs file instead. Everything you make is kept in Inventory.'],
   ['Add to a pack', 'Open @Stickers → /newanimated for TGS stickers or /newemojipack for custom emoji → upload the downloaded .tgs → choose an emoji → /publish. Static WebP/PNG packs use /newpack.'],

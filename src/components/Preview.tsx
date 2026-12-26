@@ -36,10 +36,9 @@ let previewSeq = 0
    - Duck Tag (ip 60, op 240): 0.88 = abs frame 218, inside the
      tag's exit fade (221-224) — scene nearly gone, blank card.
    - Angry Duck: 0.88 is past its title layer's out-point, leaving
-     only clipped placeholder bars; Jelly at 0.88 is mid-squash
-     (transient sliver).
+     only clipped placeholder bars.
    Fractions below sit after each entrance/reveal and before any
-   exit: generated presets settle by ~0.4 and exit from ~0.87. */
+   exit: presets settle by ~0.4 and exit from ~0.87. */
 const STATIC_FRACTIONS: Record<string, number> = {
   'duck-tag': 0.62, // abs ~172: tag reveal (132-141) done, hold to 220
   'angry-duck': 0.55, // title layer alive, duck settled
@@ -51,7 +50,6 @@ const STATIC_FRACTIONS: Record<string, number> = {
   flag: 0.5, // 180f wave loop, settled mid-wave
   'after-dark': 0.5,
   'hello-duck': 0.01, // offset windows: frame ~2 = comp ~158, hello fully shown
-  jelly: 0.5,
 }
 const DEFAULT_STATIC_FRACTION = 0.7
 /** Frame index for a static preview: never past the last frame. */

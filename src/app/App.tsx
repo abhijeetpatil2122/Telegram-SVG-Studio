@@ -99,7 +99,13 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>('create')
   const [theme, setTheme] = useState<ThemeName>(() => themeFromStorage(window.localStorage.getItem('sf-theme')))
   const [favourites, setFavourites] = useState<string[]>(() => {
-    try { return JSON.parse(window.localStorage.getItem('sf-fav-templates') || '[]') as string[] } catch { return [] }
+    // Filter to presets that still exist (v8.8.0 removed 8) so stale
+    // favourite ids never inflate counts or break the favourites tab.
+    try {
+      const saved = JSON.parse(window.localStorage.getItem('sf-fav-templates') || '[]') as unknown
+      const ids = new Set(PRESETS.map(p => p.id))
+      return Array.isArray(saved) ? [...new Set(saved.filter((x): x is string => typeof x === 'string' && ids.has(x)))] : []
+    } catch { return [] }
   })
   const [creations, setCreations] = useState<Creation[]>(loadCreations)
   const [notice, setNoticeState] = useState('')

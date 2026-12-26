@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { MoveHorizontal, MoveVertical, Plus, RotateCw, Shapes, Type } from 'lucide-react'
+import { MoveHorizontal, MoveVertical, Plus, RotateCw, Shapes, Type, X } from 'lucide-react'
 import type { Ctx } from '../app/types'
 import { useCta } from '../app/useCta'
 import { PresetPreview, staticFrame } from '../components/Preview'
@@ -40,7 +40,6 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   const [logoFile, setLogoFile] = useState<File | null>(null)
   const [logoSvg, setLogoSvg] = useState('')
   const [fontId, setFontId] = useState(preset.defaultFontId ?? 'baloo-2')
-  const [lines, setLines] = useState(1)
   const [customFont, setCustomFont] = useState<{ name: string; base64: string } | null>(null)
   const [colour, setColour] = useState(preset.defaultColour)
   const [accent, setAccent] = useState(preset.defaultAccent)
@@ -253,19 +252,37 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   // Offset range scales with the slot so small slots (flex button)
   // can't be pushed clean off their artwork.
   const offsetRange = Math.round(Math.min(90, Math.max(30, preset.slot.w * 0.35)))
-  const rowCount = preset.lineSelector ? lines : (preset.maxLines ?? 4)
+  /* Multiline words (v8.8.0): a stack of line inputs with an
+     "+ Add line" pill — no row-count picker to decode. Each line
+     is one row on the artwork; words auto-fit, so adding a line
+     just makes the stack taller and the type a touch smaller.
+     Enter adds/focuses the next line, Backspace on an empty line
+     removes it, pasting multi-line text spreads across the stack.
+     Per-preset line/character caps are enforced gently (extra
+     lines simply don't get added). */
+  const maxLines = preset.multiline ? (preset.maxLines ?? 4) : 1
   const maxPerLine = preset.maxCharsPerLine ?? 30
-  const cleanText = (value: string, lineCount: number) => {
-    if (!preset.maxCharsPerLine) return value.slice(0, 60)
-    const parts = value.replace(/\r\n?/g, '\n').split('\n')
-    if (lineCount <= 1) return parts.join(' ').slice(0, maxPerLine)
-    if (parts.length > lineCount) {
-      const head = parts.slice(0, lineCount - 1)
-      head.push(parts.slice(lineCount - 1).filter(Boolean).join(' '))
-      return head.map(l => l.slice(0, maxPerLine)).join('\n')
-    }
-    return parts.map(l => l.slice(0, maxPerLine)).join('\n')
+  const textLines = text.split('\n')
+  const lineInputs = useRef<Array<HTMLInputElement | null>>([])
+  const focusLine = (index: number) => {
+    window.setTimeout(() => lineInputs.current[index]?.focus(), 30)
   }
+  const setTextLines = (next: string[]) =>
+    setText(next.slice(0, maxLines).map(l => l.slice(0, maxPerLine)).join('\n'))
+  const addLine = (after = textLines.length - 1) => {
+    if (textLines.length >= maxLines) return
+    const next = [...textLines]
+    next.splice(after + 1, 0, '')
+    setTextLines(next)
+    focusLine(after + 1)
+  }
+  const removeLine = (index: number) => {
+    const next = textLines.filter((_, i) => i !== index)
+    setTextLines(next.length ? next : [''])
+    focusLine(Math.max(0, index - 1))
+  }
+  const cleanText = (value: string) =>
+    value.replace(/\r\n?/g, ' ').replace(/\n/g, ' ').slice(0, maxPerLine)
   const swatchRow = (label: string, swatches: string[] | undefined, value: string,
     apply: (v: string) => void, pickerKey: typeof picker) => swatches ? (
     <div className="swatch-block">
@@ -327,35 +344,76 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
             <div className="words-head">
               <p className="field-label">{preset.textLabel ?? (preset.id === 'gift-notebook' ? 'Note on the page' : 'Your words')}</p>
               {preset.maxCharsPerLine && (
-                <span className="char-count">{text.replace(/\n/g, '').length}/{maxPerLine * rowCount}</span>
+                <span className="char-count">{preset.multiline
+                  ? `${textLines.length}/${maxLines} lines`
+                  : `${text.length}/${maxPerLine}`}</span>
               )}
             </div>
-            {preset.multiline
-              ? <textarea className="text-input editor-text" value={text} rows={preset.lineSelector ? lines : 2}
-                  placeholder={preset.id === 'verified-badge' ? 'Your initials, e.g. AB' : 'Type something short and punchy'} aria-label="Preset text"
-                  onChange={e => setText(cleanText(e.target.value, rowCount))} />
-              : <input className="text-input" value={text} maxLength={maxPerLine}
-                  placeholder={preset.id === 'verified-badge' ? 'Your initials, e.g. AB' : 'Type something short and punchy'} aria-label="Preset text"
-                  onChange={e => setText(cleanText(e.target.value, 1))} />}
+            {preset.multiline ? (
+              <div className="line-stack">
+                {textLines.map((line, index) => (
+                  <div className="line-row" key={index}>
+                    <input className="text-input line-input" value={line} maxLength={maxPerLine}
+                      ref={el => { lineInputs.current[index] = el }}
+                      placeholder={index === 0
+                        ? (preset.id === 'verified-badge' ? 'Your initials, e.g. AB' : 'Type something short and punchy')
+                        : `Line ${index + 1}`}
+                      aria-label={index === 0 ? 'Preset text' : `Preset text line ${index + 1}`}
+                      enterKeyHint={index < maxLines - 1 ? 'next' : 'done'}
+                      onChange={e => {
+                        const next = [...textLines]
+                        next[index] = e.target.value.replace(/\n/g, '')
+                        setTextLines(next)
+                      }}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          if (index < textLines.length - 1) focusLine(index + 1)
+                          else addLine(index)
+                        } else if (e.key === 'Backspace' && !line && textLines.length > 1) {
+                          e.preventDefault()
+                          removeLine(index)
+                        }
+                      }}
+                      onPaste={e => {
+                        const pasted = e.clipboardData.getData('text')
+                        if (!pasted.includes('\n')) return
+                        e.preventDefault()
+                        const parts = pasted.replace(/\r\n?/g, '\n').split('\n')
+                        const next = [...textLines]
+                        next[index] = (next[index] + parts[0]).slice(0, maxPerLine)
+                        next.splice(index + 1, 0, ...parts.slice(1))
+                        setTextLines(next)
+                        focusLine(Math.min(index + parts.length - 1, maxLines - 1))
+                      }} />
+                    {textLines.length > 1 && (
+                      <button type="button" className="line-remove"
+                        aria-label={`Remove line ${index + 1}`}
+                        onClick={() => removeLine(index)}>
+                        <X size={16} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {textLines.length < maxLines && (
+                  <button type="button" className="add-line-btn" onClick={() => addLine()}>
+                    <Plus size={16} /> Add line
+                  </button>
+                )}
+              </div>
+            ) : (
+              <input className="text-input" value={text} maxLength={maxPerLine}
+                placeholder={preset.id === 'verified-badge' ? 'Your initials, e.g. AB' : 'Type something short and punchy'} aria-label="Preset text"
+                onChange={e => setText(cleanText(e.target.value))} />
+            )}
             {preset.maxCharsPerLine && (
               <p className="hint">
-                {preset.lineSelector
-                  ? `Fits ${rowCount} row${rowCount > 1 ? 's' : ''} on the artwork, ${maxPerLine} characters a row.`
-                  : rowCount > 1
-                    ? `Up to ${rowCount} rows, ${maxPerLine} characters a row.`
-                    : `One row, up to ${maxPerLine} characters.`}
+                {preset.multiline
+                  ? textLines.length < maxLines
+                    ? `Each line is a row on the artwork — tap Add line for another, words auto-fit. Up to ${maxPerLine} characters a line.`
+                    : `That's the most lines this artwork fits — ${maxPerLine} characters a line, auto-fitted.`
+                  : `One line, up to ${maxPerLine} characters.`}
               </p>
-            )}
-            {preset.lineSelector && (
-              <div className="rows-picker">
-                <span className="rows-label">Rows on artwork</span>
-                <div className="rows-segmented">
-                  <Segmented columns={3} label="Rows on artwork"
-                    value={String(lines)}
-                    onChange={v => { const n = Number(v); setLines(n); setText(cleanText(text, n)) }}
-                    options={[1, 2, 3].map(n => ({ value: String(n), label: String(n) }))} />
-                </div>
-              </div>
             )}
             {preset.pushOption && (
               <div className="rows-picker">

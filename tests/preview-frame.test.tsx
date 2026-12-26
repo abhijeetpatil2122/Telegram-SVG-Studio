@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { PRESETS, buildPreset, placeholderSlot, stripCardDoc } from '../api/preset.js'
 
 /* v7.1 audit: Duck Tag + Face Card card previews were persistently
-   blank, Angry Duck clipped, Jelly sliver. Root cause was one static
+   blank, Angry Duck clipped. Root cause was one static
    fraction (0.88) for every preset. */
 describe('static preview frame', () => {
   it('never seeks past the last frame (1-frame Face Card still)', () => {
@@ -26,7 +26,7 @@ describe('static preview frame', () => {
   })
 
   it('every preset card doc has a valid settled frame', () => {
-    expect(PRESETS).toHaveLength(19)
+    expect(PRESETS).toHaveLength(11)
     for (const preset of PRESETS) {
       const doc = preset.id === 'face-card' || preset.id === 'flag' || preset.id === 'after-dark' || preset.id === 'hello-duck'
         ? buildPreset(preset, [], { accent: preset.defaultAccent })

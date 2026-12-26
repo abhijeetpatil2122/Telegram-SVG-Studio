@@ -67,7 +67,7 @@ export function CreateScreen({ ctx }: { ctx: Ctx }) {
         ? 'Your starred presets, one tap away.'
         : activeCat
           ? activeCat.sub
-          : 'Every preset, grouped by Characters, Badges & Gifts, Text & Lettering, Objects & Chat.'}</p>
+          : 'Every preset, grouped by Characters, Badges & Gifts, Text & Lettering and 18+.'}</p>
       {shown.length ? (
         <div className="preset-grid">
           {shown.map(p => <PresetCard key={p.id} preset={p} ctx={ctx} onClick={() => ctx.openPreset(p)} />)}

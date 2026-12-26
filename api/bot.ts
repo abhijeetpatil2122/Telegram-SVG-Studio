@@ -64,7 +64,7 @@ export function buildStartReply(update: unknown, url: string): StartReply | null
   if (!['/start', '/create', '/help'].includes(command)) return null
   const text = command === '/help'
     ? '🛠 How StickerForge works\n\n' +
-      '1. Open the studio below and pick a preset animation (cube, jelly, button, tag and more).\n' +
+      '1. Open the studio below and pick a preset animation (ducks, Pepe, badge, flag, cube and more).\n' +
       '2. Add your text or logo, choose a font (or upload your own), colours, size and speed.\n' +
       '3. Tap Make, then Send to chat — your TGS sticker arrives right here.\n\n' +
       'You can also convert PNG to SVG and SVG to TGS inside the studio.'

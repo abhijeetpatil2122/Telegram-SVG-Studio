@@ -28,12 +28,11 @@ export type PresetOptions = {
   gradient?: boolean
   gradientTo?: string
 }
-export type PresetCategory = 'characters' | 'badges-gifts' | 'text-lettering' | 'objects-chat' | 'adult'
+export type PresetCategory = 'characters' | 'badges-gifts' | 'text-lettering' | 'adult'
 export const PRESET_CATEGORIES: Array<{ id: PresetCategory; name: string; sub: string }> = [
   { id: 'characters', name: 'Characters', sub: 'Duck and Pepe holding your words' },
   { id: 'badges-gifts', name: 'Badges & Gifts', sub: 'Seals, notebooks, buttons and face cards' },
   { id: 'text-lettering', name: 'Text & Lettering', sub: 'Your words as the artwork' },
-  { id: 'objects-chat', name: 'Objects & Chat', sub: 'Tags, stamps, balloons and bubbles' },
   { id: 'adult', name: '18+', sub: 'Adults-only animations' },
 ]
 export type SlotType = 'logo' | 'text' | 'both'
@@ -70,8 +69,6 @@ export type PresetDef = {
       when playback stops; editor badge toggles. Set on every adult
       preset so future 18+ additions inherit it. */
   blurred?: boolean
-  /** Show our row-count picker (duck tag / flex button). */
-  lineSelector?: boolean
   /** Slot content is tilted by this many degrees (notebook page). */
   slotRotation?: number
   /** Second editable text (notebook pen line). */
@@ -80,58 +77,10 @@ export type PresetDef = {
 }
 
 
-const jelly: PresetDef = {
-  id: 'jelly', category: 'text-lettering', slotType: 'both', name: 'Jelly Lettering', sub: 'Squashy pink-and-blue jelly text',
-  defaultText: 'jelly', defaultColour: '#ffffff', defaultAccent: '#e5488f', multiline: true,
-  slot: { cx: 256, cy: 256, w: 360, h: 200 }
-}
-
-const button: PresetDef = {
-  id: 'button', category: 'objects-chat', slotType: 'both', name: 'Press Button', sub: 'Logo or text on a 3D button',
-  defaultText: 'PRESS', defaultColour: '#ffffff', defaultAccent: '#2f7bff', multiline: true,
-  slot: { cx: 256, cy: 252, w: 300, h: 150 }
-}
-
-const tag: PresetDef = {
-  id: 'tag', category: 'objects-chat', slotType: 'both', name: 'Swing Tag', sub: 'Your text on a hanging tag',
-  defaultText: 'HELLO!', defaultColour: '#3a2a12', defaultAccent: '#f2c879', multiline: true,
-  slot: { cx: 256, cy: 330, w: 270, h: 170 }
-}
-
-const bubble: PresetDef = {
-  id: 'bubble', category: 'objects-chat', slotType: 'both', name: 'Speech Bubble', sub: 'Pop-in chat bubble',
-  defaultText: 'Hi there!', defaultColour: '#16202b', defaultAccent: '#ffffff', multiline: true,
-  slot: { cx: 256, cy: 238, w: 320, h: 190 }
-}
-
-const neon: PresetDef = {
-  id: 'neon', category: 'text-lettering', slotType: 'both', name: 'Neon Sign', sub: 'Flickering neon glow sign',
-  defaultText: 'OPEN', defaultColour: '#7df9ff', defaultAccent: '#ff5c9e', multiline: true,
-  slot: { cx: 256, cy: 256, w: 340, h: 180 }
-}
-
-const stamp: PresetDef = {
-  id: 'stamp', category: 'objects-chat', slotType: 'both', name: 'Stamp Slam', sub: 'Rubber stamp slam',
-  defaultText: 'APPROVED', defaultColour: '#d92b2b', defaultAccent: '#d92b2b', multiline: true,
-  slot: { cx: 256, cy: 256, w: 300, h: 150 }
-}
-
-const balloon: PresetDef = {
-  id: 'balloon', category: 'objects-chat', slotType: 'both', name: 'Balloon Float', sub: 'Text on a floating balloon',
-  defaultText: 'YAY!', defaultColour: '#ffffff', defaultAccent: '#e4572e', multiline: true,
-  slot: { cx: 256, cy: 216, w: 260, h: 180 }
-}
-
-const ribbon: PresetDef = {
-  id: 'ribbon', category: 'text-lettering', slotType: 'both', name: 'Ribbon Banner', sub: 'Waving ribbon banner',
-  defaultText: "LET'S GO", defaultColour: '#ffffff', defaultAccent: '#1e7a46', multiline: false,
-  slot: { cx: 256, cy: 256, w: 330, h: 120 }
-}
-
 const duckTag: PresetDef = {
   id: 'duck-tag', category: 'characters', slotType: 'text', name: 'Duck Tag', sub: 'Duck holding a tag with your words',
   defaultText: 'HELLO!', defaultColour: '#000000', defaultAccent: '#ff0000', multiline: true,
-  defaultFontId: 'russo-one', maxCharsPerLine: 15, maxLines: 3, fixedFit: true, lineSelector: true,
+  defaultFontId: 'russo-one', maxCharsPerLine: 15, maxLines: 3, fixedFit: true,
   textSwatches: ['#000000', '#ffffff', '#ff4d4d', '#2aabee', '#8d52c1', '#34c759'],
   accentSwatches: ['#ff0000', '#2aabee', '#8e5cf7', '#34c759', '#ff9f1c', '#ff5c9d'],
   accentLabel: 'Tag outline',
@@ -176,7 +125,7 @@ const giftNotebook: PresetDef = {
 const flexButton: PresetDef = {
   id: 'flex-button', category: 'badges-gifts', slotType: 'both', name: 'Flex Button', sub: 'Your logo or words on a springy button',
   defaultText: 'PRESS ME', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
-  defaultFontId: 'inter', maxCharsPerLine: 15, maxLines: 3, fixedFit: true, placement: true, lineSelector: true,
+  defaultFontId: 'inter', maxCharsPerLine: 15, maxLines: 3, fixedFit: true, placement: true,
   hideAccent: true,
   textSwatches: ['#ffffff', '#000000', '#ff4d4d', '#2aabee', '#8d52c1', '#34c759'],
   slot: { cx: 0, cy: 0, w: 165, h: 140 }
@@ -197,7 +146,7 @@ const verifiedBadge: PresetDef = {
 const pepeBanner: PresetDef = {
   id: 'pepe-banner', category: 'characters', slotType: 'both', name: 'Pepe Banner', sub: 'Pepe holding a banner with your name or logo',
   defaultText: '', defaultColour: '#000000', defaultAccent: '#eae2a7', multiline: true,
-  defaultFontId: 'luckiest-guy', maxCharsPerLine: 16, maxLines: 3, fixedFit: true, placement: true, lineSelector: true,
+  defaultFontId: 'luckiest-guy', maxCharsPerLine: 16, maxLines: 3, fixedFit: true, placement: true,
   textLabel: 'Name on the banner',
   textSwatches: ['#000000', '#ffffff', '#ff4d4d', '#2aabee', '#8d52c1', '#1e7a46'],
   accentSwatches: ['#eae2a7', '#ffffff', '#ffd60a', '#ffb3c7', '#a7e8bd', '#a8d8ff'],
@@ -208,7 +157,7 @@ const pepeBanner: PresetDef = {
 }
 
 const helloDuck: PresetDef = {
-  id: 'hello-duck', category: 'characters', slotType: 'both', name: 'Hello Duck', sub: 'Duck writing your words or logo on paper',
+  id: 'hello-duck', category: 'characters', slotType: 'text', name: 'Hello Duck', sub: 'Duck writing your words on paper',
   defaultText: '', defaultColour: '#3a4772', defaultAccent: '#3a4772', multiline: true,
   defaultFontId: 'caveat', maxCharsPerLine: 16, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
   textLabel: 'Words on the paper',
@@ -250,4 +199,4 @@ const afterDark: PresetDef = {
   slot: { cx: 251.2, cy: 256.4, w: 486, h: 440 },
 }
 
-export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, jelly, neon, ribbon, cubeText, button, tag, stamp, balloon, bubble, afterDark]
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark]
