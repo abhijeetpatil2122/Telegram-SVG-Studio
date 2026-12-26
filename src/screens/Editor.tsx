@@ -68,6 +68,15 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     setEditorBlurred(preset.id, next)
     setEditorBlurredState(next)
   }
+  // Shirt branding (Developer Saying): keep the original print, or
+  // replace it with a logo / short name, placed independently.
+  const [shirtContent, setShirtContent] = useState<'keep' | 'logo' | 'text'>('keep')
+  const [shirtText, setShirtText] = useState('')
+  const [shirtLogoFile, setShirtLogoFile] = useState<File | null>(null)
+  const [shirtLogoSvg, setShirtLogoSvg] = useState('')
+  const [shirtLogoBusy, setShirtLogoBusy] = useState(false)
+  const [shirtColour, setShirtColour] = useState(preset.shirt?.defaultColour ?? '#ff57bb')
+  const [shirtPlacement, setShirtPlacement] = useState<Placement>({ ...defaultPlacement })
   const [mode, setMode] = useState<AnimMode>('normal')
   const [gentleMotion, setGentleMotion] = useState(false)
   const [previewState, setPreviewState] = useState<'loading' | 'updating' | 'ready'>('loading')
@@ -92,7 +101,11 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     logoSvg: content === 'logo' ? logoSvg : undefined,
     fontId, uploadedFontBase64: customFont?.base64,
     accent, mode, gentleMotion, style,
+    shirtContent, shirtText,
+    shirtLogoSvg: shirtContent === 'logo' ? shirtLogoSvg : undefined,
+    shirtStyle: { colour: shirtColour, ...shirtPlacement },
   }), [preset, text, secondaryText, content, logoSvg, fontId, customFont, accent, mode, gentleMotion,
+    shirtContent, shirtText, shirtLogoSvg, shirtColour, shirtPlacement,
     colour, gradient, gradientTo, outline, outlineWidth, outlineColour, size, dx, dy, rotation]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Narrow deps (v8.2.1): buildDoc only needs authHeaders (stable in
@@ -140,33 +153,36 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     return () => window.clearTimeout(timer)
   }, [buildDoc, setNotice])
 
-  const pickLogo = async (file: File) => {
-    setLogoFile(file); setResult(null); setLogoSvg(''); setLogoBusy(true)
+  const pickLogo = async (file: File, target: 'main' | 'shirt' = 'main') => {
+    const setFile = target === 'shirt' ? setShirtLogoFile : setLogoFile
+    const setSvg = target === 'shirt' ? setShirtLogoSvg : setLogoSvg
+    const setBusyState = target === 'shirt' ? setShirtLogoBusy : setLogoBusy
+    setFile(file); setResult(null); setSvg(''); setBusyState(true)
     try {
       if (/svg|xml/.test(file.type) || /\.(svg|xml)$/i.test(file.name)) {
         const { shrinkSvgText } = await import('../lib/image')
         const shrunk = shrinkSvgText(await file.text())
         if (shrunk.length <= 2_500_000) {
-          setLogoSvg(shrunk)
+          setSvg(shrunk)
         } else {
           // Very detailed SVG: rasterize + trace it down instead of
           // rejecting the user's logo for its file size.
           ctx.setNotice('Simplifying your logo…')
           const made = await ctx.convert(file, { motion: 'still', target: 'sticker', quality: 'auto' })
           if (!made.svg) throw new Error('That logo could not be read.')
-          setLogoSvg(made.svg)
+          setSvg(made.svg)
           ctx.setNotice('Logo simplified — it is now inside the preset.')
         }
       } else {
         ctx.setNotice('Tracing your logo…')
         const made = await ctx.convert(file, { motion: 'still', target: 'sticker', quality: 'auto' })
         if (!made.svg) throw new Error('That logo could not be traced.')
-        setLogoSvg(made.svg)
+        setSvg(made.svg)
         ctx.setNotice('Logo traced — it is now inside the preset.')
       }
     } catch (error) {
       ctx.setNotice(error instanceof Error ? error.message : 'That logo could not be used.')
-    } finally { setLogoBusy(false) }
+    } finally { setBusyState(false) }
   }
 
   const pickFont = async (file: File) => {
@@ -298,7 +314,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
       </div>
     </div>
   ) : null
-  const previewBusy = previewState !== 'ready' || logoBusy
+  const previewBusy = previewState !== 'ready' || logoBusy || shirtLogoBusy
   const fontName = customFont?.name ?? SLOT_FONTS.find(f => f.id === fontId)?.name ?? 'Font'
   const toggleSection = (id: string) => setOpenSection(prev => (prev === id ? null : id))
 
@@ -443,13 +459,129 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
           <div className="words-block">
             <div className="words-head">
               <p className="field-label">{preset.secondary.label}</p>
-              <span className="char-count">{secondaryText.length}/{preset.secondary.maxChars}</span>
+              <span className="char-count">{preset.secondary.multiline
+                ? `${secondaryText.split('\n').length}/${preset.secondary.maxLines ?? 2} lines`
+                : `${secondaryText.length}/${preset.secondary.maxChars}`}</span>
             </div>
-            <input className="text-input" value={secondaryText} maxLength={preset.secondary.maxChars}
-              placeholder="Signed by…"
-              aria-label={preset.secondary.label}
-              onChange={e => setSecondaryText(e.target.value.replace(/\n/g, ' ').slice(0, preset.secondary!.maxChars))} />
-            <p className="hint">{preset.secondary.hint}. Leave empty to skip it.</p>
+            {preset.secondary.multiline ? (
+              <div className="line-stack">
+                {secondaryText.split('\n').map((line, index) => {
+                  const lines = secondaryText.split('\n')
+                  const maxL = preset.secondary!.maxLines ?? 2
+                  const maxC = preset.secondary!.maxCharsPerLine ?? 10
+                  const setLines = (next: string[]) =>
+                    setSecondaryText(next.slice(0, maxL).map(l => l.slice(0, maxC)).join('\n'))
+                  return (
+                    <div className="line-row" key={index}>
+                      <input className="text-input line-input" value={line} maxLength={maxC}
+                        placeholder={index === 0 ? (preset.secondary!.placeholder ?? 'Line 1') : `Line ${index + 1}`}
+                        aria-label={index === 0 ? preset.secondary!.label : `${preset.secondary!.label} line ${index + 1}`}
+                        enterKeyHint={index < maxL - 1 ? 'next' : 'done'}
+                        onChange={e => {
+                          const next = [...lines]
+                          next[index] = e.target.value.replace(/\n/g, '')
+                          setLines(next)
+                        }}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            if (lines.length < maxL) {
+                              const next = [...lines]
+                              next.splice(index + 1, 0, '')
+                              setLines(next)
+                            }
+                          } else if (e.key === 'Backspace' && !line && lines.length > 1) {
+                            e.preventDefault()
+                            setLines(lines.filter((_, i) => i !== index))
+                          }
+                        }} />
+                      {lines.length > 1 && (
+                        <button type="button" className="line-remove"
+                          aria-label={`Remove ${preset.secondary!.label} line ${index + 1}`}
+                          onClick={() => setLines(lines.filter((_, i) => i !== index))}>
+                          <X size={16} />
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
+                {secondaryText.split('\n').length < (preset.secondary.maxLines ?? 2) && (
+                  <button type="button" className="add-line-btn"
+                    onClick={() => setSecondaryText(secondaryText + '\n')}>
+                    <Plus size={16} /> Add line
+                  </button>
+                )}
+              </div>
+            ) : (
+              <input className="text-input" value={secondaryText} maxLength={preset.secondary.maxChars}
+                placeholder="Signed by…"
+                aria-label={preset.secondary.label}
+                onChange={e => setSecondaryText(e.target.value.replace(/\n/g, ' ').slice(0, preset.secondary!.maxChars))} />
+            )}
+            <p className="hint">{preset.secondary.multiline
+              ? `${preset.secondary.hint} — up to ${preset.secondary.maxCharsPerLine ?? 10} characters a line.`
+              : `${preset.secondary.hint}. Leave empty to skip it.`}</p>
+          </div>
+        )}
+        {preset.shirt && (
+          <div className="words-block">
+            <div className="words-head">
+              <p className="field-label">Shirt branding</p>
+              <span className="char-count">optional</span>
+            </div>
+            <Segmented columns={3} value={shirtContent} onChange={setShirtContent}
+              label="Shirt branding"
+              options={[
+                { value: 'keep', label: 'Keep {FIX}' },
+                { value: 'logo', label: 'Logo' },
+                { value: 'text', label: 'Name' },
+              ]} />
+            {shirtContent === 'logo' && (
+              <div className="logo-upload-box">
+                <UploadZone accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg,.xml"
+                  label={shirtLogoBusy ? 'Tracing logo…' : 'Choose shirt logo'} hint="PNG, JPG, WebP or SVG — traced onto the shirt"
+                  file={shirtLogoFile} onFile={f => void pickLogo(f, 'shirt')} />
+                <p className="hint">Transparent PNG logos work best on the hoodie.</p>
+              </div>
+            )}
+            {shirtContent === 'text' && (<>
+              <input className="text-input" value={shirtText} maxLength={preset.shirt.maxChars}
+                placeholder="e.g. {DEV}" aria-label="Shirt name"
+                onChange={e => setShirtText(e.target.value.replace(/\n/g, '').slice(0, preset.shirt!.maxChars))} />
+              <div className="swatch-block">
+                <p className="field-label">Shirt name colour</p>
+                <div className="swatch-row">
+                  {['#ff57bb', '#ffffff', '#ffd60a', '#000000', '#2aabee', '#34c759'].map(c => (
+                    <button key={c} className={`swatch${shirtColour.toLowerCase() === c ? ' is-active' : ''}`}
+                      style={{ background: c }} aria-label={`Shirt name colour ${c}`} aria-pressed={shirtColour.toLowerCase() === c}
+                      onClick={() => setShirtColour(c)}></button>
+                  ))}
+                </div>
+              </div>
+              <p className="hint">Short name on the hoodie — up to {preset.shirt.maxChars} characters, same typeface as the saying.</p>
+            </>)}
+            {shirtContent !== 'keep' && (<>
+              <SliderRow icon={<Type size={17} />} tint="blue" label="Shirt size" value={shirtPlacement.size}
+                display={`${shirtPlacement.size}%`} min={50} max={160}
+                onChange={v => setShirtPlacement(prev => ({ ...prev, size: v }))} />
+              <SliderRow icon={<MoveHorizontal size={17} />} tint="violet" label="Shirt move left / right" value={shirtPlacement.dx}
+                display={`${shirtPlacement.dx}px`} min={-40} max={40}
+                onChange={v => setShirtPlacement(prev => ({ ...prev, dx: v }))} />
+              <SliderRow icon={<MoveVertical size={17} />} tint="pink" label="Shirt move up / down" value={shirtPlacement.dy}
+                display={`${shirtPlacement.dy}px`} min={-40} max={40}
+                onChange={v => setShirtPlacement(prev => ({ ...prev, dy: v }))} />
+              <SliderRow icon={<RotateCw size={17} />} tint="amber" label="Shirt tilt" value={shirtPlacement.rotation}
+                display={`${shirtPlacement.rotation}°`} min={-45} max={45}
+                onChange={v => setShirtPlacement(prev => ({ ...prev, rotation: v }))} />
+              <div className="placement-reset">
+                <button type="button" className="chip"
+                  disabled={shirtPlacement.size === 100 && !shirtPlacement.dx && !shirtPlacement.dy && !shirtPlacement.rotation}
+                  onClick={() => setShirtPlacement({ ...defaultPlacement })}>
+                  Reset shirt placement
+                </button>
+                <p className="hint">Centred on the shirt by default — nudge it to match your logo's angle.</p>
+              </div>
+            </>)}
           </div>
         )}
       </div>

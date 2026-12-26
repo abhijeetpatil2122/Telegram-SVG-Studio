@@ -7,11 +7,11 @@ import handler from '../api/preset.js'
 import { validateTelegramTgs } from '../api/lib/sticker.js'
 
 describe('v5.9 preset TGS templates (server-side)', () => {
-  it('ships 14 presets in 4 clear categories, originals removed (v8.8.0), duck set added (v8.9.0)', () => {
-    expect(PRESETS.length).toBe(14)
+  it('ships 15 presets in 4 clear categories, originals removed (v8.8.0), duck set (v8.9.0), developer saying (v8.10.0)', () => {
+    expect(PRESETS.length).toBe(15)
     expect(PRESETS.map(p => p.id)).toEqual([
       'duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck',
-      'announcement-duck', 'press-duck', 'store-duck',
+      'announcement-duck', 'press-duck', 'store-duck', 'developer-saying',
       'verified-badge', 'gift-notebook', 'flex-button', 'face-card', 'flag',
       'cube-text', 'after-dark',
     ])
@@ -23,10 +23,10 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     expect(CLIENT_PRESETS.map(p => p.id)).toEqual(PRESETS.map(p => p.id))
     expect(CLIENT_PRESETS.map(p => p.slotType)).toEqual(PRESETS.map(p => p.slotType))
     for (const p of PRESETS) expect(['logo', 'text', 'both']).toContain(p.slotType)
-    expect(PRESETS.filter(p => p.slotType === 'text').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'hello-duck', 'gift-notebook'])
+    expect(PRESETS.filter(p => p.slotType === 'text').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'hello-duck', 'developer-saying', 'gift-notebook'])
     expect(PRESETS.map(p => p.id)).toContain('cube-text')
     expect(PRESETS.map(p => p.id)).not.toContain('megaphone')
-    expect(PRESETS.filter(p => p.category === 'characters').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck'])
+    expect(PRESETS.filter(p => p.category === 'characters').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying'])
     expect(PRESETS.filter(p => p.category === 'badges-gifts').map(p => p.id)).toEqual(['verified-badge', 'gift-notebook', 'flex-button', 'face-card', 'flag'])
     expect(PRESETS.filter(p => p.category === 'text-lettering').map(p => p.id)).toEqual(['cube-text'])
     expect(PRESETS.filter(p => p.category === 'adult').map(p => p.id)).toEqual(['after-dark'])
@@ -36,7 +36,7 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     for (const preset of PRESETS) {
       expect(preset.slot.w).toBeGreaterThanOrEqual(80)
       expect(preset.slot.h).toBeGreaterThanOrEqual(30)
-      if (!['verified-badge', 'pepe-banner', 'face-card', 'flag', 'after-dark', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck'].includes(preset.id)) expect(preset.defaultText.length).toBeGreaterThan(0)
+      if (!['verified-badge', 'pepe-banner', 'face-card', 'flag', 'after-dark', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying'].includes(preset.id)) expect(preset.defaultText.length).toBeGreaterThan(0)
     }
   })
 
@@ -48,7 +48,7 @@ describe('v5.9 preset TGS templates (server-side)', () => {
         fill: '#123abc',
       }]
       const doc = buildPreset(preset, slot, { accent: preset.defaultAccent })
-      if (['duck-tag','angry-duck','cube-text','gift-notebook','flex-button','verified-badge','pepe-banner','face-card','flag','after-dark','hello-duck','announcement-duck','press-duck','store-duck'].includes(preset.id)) {
+      if (['duck-tag','angry-duck','cube-text','gift-notebook','flex-button','verified-badge','pepe-banner','face-card','flag','after-dark','hello-duck','announcement-duck','press-duck','store-duck','developer-saying'].includes(preset.id)) {
         // Real duck templates use precomp assets, which our strict
         // validator rejects; check Telegram headline specs instead.
         expect(doc.tgs).toBe(1); expect(doc.fr).toBe(60)
@@ -74,7 +74,7 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     for (const preset of PRESETS) {
       const doc = buildPreset(preset, placeholderSlot(preset, preset.defaultColour),
         { accent: preset.defaultAccent })
-      if (!['duck-tag','angry-duck','cube-text','gift-notebook','flex-button','verified-badge','pepe-banner','face-card','flag','after-dark','hello-duck','announcement-duck','press-duck','store-duck'].includes(preset.id)) expect(() => validateTelegramTgs(doc)).not.toThrow()
+      if (!['duck-tag','angry-duck','cube-text','gift-notebook','flex-button','verified-badge','pepe-banner','face-card','flag','after-dark','hello-duck','announcement-duck','press-duck','store-duck','developer-saying'].includes(preset.id)) expect(() => validateTelegramTgs(doc)).not.toThrow()
     }
   })
 
@@ -488,7 +488,7 @@ describe('v5.4 template presets + transparent stills', () => {
     expect(flag.placement).toBe(true)
     // Both-slot templates share placement; text-only fixed stay locked.
     expect(PRESETS.filter(p => p.placement).map(p => p.id))
-      .toEqual(['pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'verified-badge', 'flex-button', 'flag', 'cube-text', 'after-dark'])
+      .toEqual(['pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'verified-badge', 'flex-button', 'flag', 'cube-text', 'after-dark'])
     const bounds = (doc: any) => {
       const content = doc.layers.find((l: any) => l.nm === 'Flag content')
       const pts = content.shapes.flatMap((g: any) =>
@@ -911,6 +911,101 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(gzipSync(Buffer.from(JSON.stringify(duck))).byteLength).toBeLessThanOrEqual(64 * 1024)
   }, 30000)
 
+  it('developer saying (v8.10.0): two-part text, shirt branding, exact untouched', async () => {
+    const preset = PRESETS.find(p => p.id === 'developer-saying')!
+    const template = JSON.parse(readFileSync(new URL('../api/_assets/developer-saying.json', import.meta.url), 'utf8'))
+    expect(preset.name).toBe('Developer Saying')
+    expect(preset.category).toBe('characters')
+    expect(preset.slotType).toBe('text')
+    expect(preset.defaultColour).toBe('#0071bc') // original lettering blue
+    expect(preset.defaultFontId).toBe('anton')
+    expect([preset.maxLines, preset.maxCharsPerLine]).toEqual([3, 10])
+    expect(preset.secondary?.multiline).toBe(true)
+    expect([preset.secondary?.maxLines, preset.secondary?.maxCharsPerLine]).toEqual([2, 10])
+    expect(preset.shirt?.maxChars).toBe(8)
+    expect(preset.shirt?.defaultColour).toBe('#ff57bb') // original {FIX} pink
+    expect(template.op - template.ip).toBe(180)
+    // No credit text anywhere; no animated layer opacity (flicker).
+    expect(JSON.stringify(template)).not.toMatch(/@[A-Za-z0-9_]{3,}/)
+    for (const layer of template.layers) expect(layer.ks?.o?.a).not.toBe(1)
+    // Untouched + empty preview = exact supplied original (as-is).
+    expect(buildPreset(preset, [], { accent: preset.defaultAccent })).toEqual(template)
+    const preview = await buildPresetFromParams({
+      presetId: 'developer-saying', text: '', secondaryText: '', shirtContent: 'keep', preview: true,
+      accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
+    })
+    expect(preview).toEqual(template)
+    const bounds = (layer: any) => {
+      const pts = layer.shapes.flatMap((g: any) =>
+        g.it.filter((i: any) => i.ty === 'sh').flatMap((i: any) => i.ks.k.v))
+      const xs = pts.map((p: any) => p[0]), ys = pts.map((p: any) => p[1])
+      return { cx: (Math.min(...xs) + Math.max(...xs)) / 2, cy: (Math.min(...ys) + Math.max(...ys)) / 2,
+        w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }
+    }
+    // Both parts customised: originals hidden, content on the
+    // original pop/hold/shrink timing, centred in each lettering area.
+    const both = await buildPresetFromParams({
+      presetId: 'developer-saying', text: 'IT WORKS\nON MY\nMACHINE', secondaryText: 'SHIP IT',
+      fontId: 'anton', accent: preset.defaultAccent,
+      style: { colour: preset.defaultColour, size: 100 },
+    }) as any
+    for (let ind = 1; ind <= 22; ind++) {
+      expect(both.layers.find((l: any) => l.ind === ind).hd).toBe(true)
+    }
+    const part1 = both.layers.find((l: any) => l.nm === 'Saying part 1')
+    const part2 = both.layers.find((l: any) => l.nm === 'Saying part 2')
+    expect([part1.ip, part1.op, part1.st]).toEqual([21, 106, 21])
+    expect([part2.ip, part2.op, part2.st]).toEqual([104, 177, 104])
+    expect(part1.ks.s.k.map((k: any) => k.t)).toEqual([21, 43, 89, 103])
+    expect(part2.ks.s.k.map((k: any) => k.t)).toEqual([104, 140, 160, 176])
+    expect(bounds(part1).cx).toBeCloseTo(154, 0)
+    expect(bounds(part1).cy).toBeCloseTo(148, 0)
+    expect(bounds(part2).cx).toBeCloseTo(148, 0)
+    expect(bounds(part2).cy).toBeCloseTo(168, 0)
+    // White halo behind the glyph fill, like the original lettering.
+    expect(JSON.stringify(part1.shapes)).toContain('"w":{"a":0,"k":13}')
+    expect(gzipSync(Buffer.from(JSON.stringify(both))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    // Part 2 only: part 1 original stays visible.
+    const part2Only = await buildPresetFromParams({
+      presetId: 'developer-saying', text: '', secondaryText: 'FEATURE!',
+      fontId: 'anton', accent: preset.defaultAccent,
+      style: { colour: preset.defaultColour, size: 100 },
+    }) as any
+    expect(part2Only.layers.find((l: any) => l.ind === 18).hd).toBeUndefined()
+    expect(part2Only.layers.some((l: any) => l.nm === 'Saying part 1')).toBe(false)
+    expect(part2Only.layers.some((l: any) => l.nm === 'Saying part 2')).toBe(true)
+    // Shirt name: {FIX} print removed, content parented to body
+    // (sway sync), centred on the print bounds, pink by default.
+    const shirtName = await buildPresetFromParams({
+      presetId: 'developer-saying', text: '', shirtContent: 'text', shirtText: '{DEV}',
+      fontId: 'anton', accent: preset.defaultAccent,
+      style: { colour: preset.defaultColour, size: 100 },
+    }) as any
+    const body = shirtName.layers.find((l: any) => l.ind === 25)
+    expect(body.shapes.some((g: any) => g.nm === 'fix')).toBe(false)
+    const shirt = shirtName.layers.find((l: any) => l.nm === 'Shirt branding')
+    expect(shirt.parent).toBe(25)
+    expect(bounds(shirt).cx).toBeCloseTo(397, 0)
+    expect(bounds(shirt).cy).toBeCloseTo(422, 0)
+    expect(bounds(shirt).w).toBeLessThanOrEqual(111)
+    // Shirt logo + placement offset applies.
+    const shirtLogo = await buildPresetFromParams({
+      presetId: 'developer-saying', text: '', shirtContent: 'logo',
+      shirtLogoSvg: '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#ff0000"/></svg>',
+      shirtStyle: { size: 100, dx: 15, dy: -10 },
+      accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
+    }) as any
+    const logoLayer = shirtLogo.layers.find((l: any) => l.nm === 'Shirt branding')
+    expect(bounds(logoLayer).cx).toBeCloseTo(412, 0)
+    expect(bounds(logoLayer).cy).toBeCloseTo(412, 0)
+    expect(gzipSync(Buffer.from(JSON.stringify(shirtLogo))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    // Editor UX: part stacks + shirt Keep/Logo/Name, no main logo mode.
+    const editor = readFileSync(new URL('../src/screens/Editor.tsx', import.meta.url), 'utf8')
+    expect(editor).toContain('Shirt branding')
+    expect(editor).toContain('Keep {FIX}')
+    expect(editor).toContain('preset.secondary.multiline')
+  }, 60000)
+
   it('client source carries no template assets or generators', async () => {
     const { readFileSync, existsSync } = await import('node:fs')
     const meta = readFileSync(new URL('../src/lib/presets.ts', import.meta.url), 'utf8')
@@ -932,7 +1027,7 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(meta).not.toContain('after-dark.json')
     expect(existsSync(new URL('../api/_assets/hello-duck.json', import.meta.url))).toBe(true)
     expect(meta).not.toContain('hello-duck.json')
-    for (const id of ['announcement-duck', 'press-duck', 'store-duck']) {
+    for (const id of ['announcement-duck', 'press-duck', 'store-duck', 'developer-saying']) {
       expect(existsSync(new URL(`../api/_assets/${id}.json`, import.meta.url))).toBe(true)
       expect(meta).not.toContain(`${id}.json`)
     }

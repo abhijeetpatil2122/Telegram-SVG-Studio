@@ -11,7 +11,9 @@
    v8.8.0: our original generated presets (Jelly/Neon/Ribbon/Press
    Button/Swing Tag/Stamp Slam/Balloon Float/Speech Bubble) removed.
    v8.9.0: Announcement/Press/Store Duck added — 14 supplied/creator
-   presets in 4 categories. */
+   presets in 4 categories.
+   v8.10.0: Developer Saying added — 15 presets; two-part saying
+   text plus optional shirt branding (logo or short name). */
 
 import duckTagTemplate from './_assets/duck-tag.json' with { type: 'json' }
 import angryDuckTemplate from './_assets/angry-duck.json' with { type: 'json' }
@@ -27,6 +29,7 @@ import helloDuckTemplate from './_assets/hello-duck.json' with { type: 'json' }
 import announcementDuckTemplate from './_assets/announcement-duck.json' with { type: 'json' }
 import pressDuckTemplate from './_assets/press-duck.json' with { type: 'json' }
 import storeDuckTemplate from './_assets/store-duck.json' with { type: 'json' }
+import developerSayingTemplate from './_assets/developer-saying.json' with { type: 'json' }
 
 export type Pt = [number, number]
 export type ShapePath = { v: Pt[]; i: Pt[]; o: Pt[]; c: boolean }
@@ -47,6 +50,10 @@ export type PresetOptions = {
   mode?: AnimMode
   /** Notebook: per-glyph groups for the pen-drawn second text. */
   secondaryGlyphs?: SlotGroup[]
+  /** Developer Saying: part-2 saying groups (whole block). */
+  secondarySlot?: SlotGroup[]
+  /** Developer Saying: shirt branding groups (logo or short name). */
+  shirtSlot?: SlotGroup[]
   /** Cube: gradient face fill (accent -> gradientTo). */
   gradient?: boolean
   gradientTo?: string
@@ -97,8 +104,11 @@ export type PresetDef = {
   blurred?: boolean
   /** Slot content is tilted by this many degrees (notebook page). */
   slotRotation?: number
-  /** Second editable text (notebook pen line). */
-  secondary?: { label: string; hint: string; defaultText: string; maxChars: number; slot: { cx: number; cy: number; w: number; h: number } }
+  /** Second editable text (notebook pen line; Developer Saying part 2). */
+  secondary?: { label: string; hint: string; defaultText: string; maxChars: number; slot: { cx: number; cy: number; w: number; h: number }
+    multiline?: boolean; maxLines?: number; maxCharsPerLine?: number; placeholder?: string }
+  /** Optional shirt branding slot (Developer Saying). */
+  shirt?: { slot: { cx: number; cy: number; w: number; h: number }; maxChars: number; defaultColour: string }
   slot: { cx: number; cy: number; w: number; h: number }
   build: (slot: SlotGroup[], opts: PresetOptions) => Record<string, unknown>
 }
@@ -993,7 +1003,115 @@ const afterDark: PresetDef = {
   },
 }
 
-export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark]
+/* ---------- Developer Saying (user-provided TGS) ----------
+   Structure: 512x512, 60fps, ip 1 op 181 (180f), no precomp, no
+   credit text anywhere, no animated layer-opacity (no flag flicker
+   pattern). A developer in a pink hoodie says "IT'S NOT A BUG"
+   (word layers ind 15-18 blue #0071bc stroke, ind 19-22 white
+   halo stroke behind; words pop in staggered 21-76, shrink out
+   86-103, ip 21 op 106; lettering bounds x34..274 y67..229 incl.
+   halo), then "FEATURE" (letter layers ind 1-7 blue, ind 8-14
+   white halo; pop staggered 104-150, shrink 158-176, ip 104
+   op 177; bounds x14..274 y129..207 incl. halo + layer offset).
+   Head ind 23 / hand ind 24 parented to body ind 25 (rotation
+   sway 0..-8deg, squash scale, anchor 379,482); the hoodie print
+   "{FIX}" is the "fix" group inside body (fill #ff57bb, bounds
+   x340..454 y389..456).
+   Customisation: two-part saying text — part 1 and/or part 2
+   replace their original lettering (empty keeps that part exact),
+   content layer clones the part's pop/hold/shrink scale timing
+   (part 1 from ind 18, hold extended to the last word's exit;
+   part 2 from ind 7, pop/shrink spanning the letter stagger),
+   anchored at the lettering centre, white halo behind the glyph
+   fill like the original stroke lettering. Optional shirt
+   branding: logo or short name replaces the "{FIX}" print —
+   content parented to body ind 25 (rides sway/squash exactly),
+   authored in body local (canvas) space at the print bounds,
+   inserted above the body, below hand/head. Card/preview AS-IS;
+   untouched (both parts empty, shirt kept) is the exact original. */
+const developerSaying: PresetDef = {
+  id: 'developer-saying', category: 'characters', slotType: 'text', name: 'Developer Saying', sub: 'Your two-part saying, optional shirt branding',
+  defaultText: '', defaultColour: '#0071bc', defaultAccent: '#0071bc', multiline: true,
+  defaultFontId: 'anton', maxCharsPerLine: 10, maxLines: 3, fixedFit: true, placement: true, hideAccent: true,
+  textLabel: 'Saying — part 1',
+  textHint: 'Leave empty to keep “IT’S NOT A BUG”. Part 2 below replaces “FEATURE”.',
+  textSwatches: ['#0071bc', '#000000', '#ff4d4d', '#8d52c1', '#34c759', '#ff9f1c'],
+  slot: { cx: 154, cy: 148, w: 235, h: 155 },
+  secondary: {
+    label: 'Saying — part 2', hint: 'Leave empty to keep “FEATURE”',
+    defaultText: '', maxChars: 21, multiline: true, maxLines: 2, maxCharsPerLine: 10,
+    placeholder: 'e.g. FEATURE',
+    slot: { cx: 148, cy: 168, w: 250, h: 80 },
+  },
+  shirt: {
+    slot: { cx: 397, cy: 422, w: 110, h: 62 },
+    maxChars: 8, defaultColour: '#ff57bb',
+  },
+  build(slot, { secondarySlot, shirtSlot }) {
+    const doc = cloneDoc(developerSayingTemplate)
+    if (!slot.length && !secondarySlot?.length && !shirtSlot?.length) return doc
+    const layers = doc.layers as LottieDoc[]
+    // Glyph fill in front, white halo (fill + thick stroke) behind —
+    // matches the original blue-stroke/white-halo lettering.
+    const sayingShapes = (groups: SlotGroup[]) => groups.flatMap(g => [
+      grp(g.paths, { ...g }),
+      grp(g.paths, { fill: '#ffffff', stroke: '#ffffff', strokeWidth: 13, fillRule: g.fillRule }),
+    ])
+    const sayingLayer = (
+      groups: SlotGroup[], ind: number, name: string, centre: Pt,
+      fromInd: number, ip: number, op: number, scaleTimes: number[],
+    ) => {
+      const from = layers.find(l => l.ind === fromInd)
+      if (!from) throw new Error('Developer Saying text layer not found')
+      const content = cloneDoc(from)
+      content.ind = ind
+      content.nm = name
+      delete content.hd
+      content.ip = ip; content.op = op; content.st = ip
+      content.ks.p = { a: 0, k: [centre[0], centre[1], 0] }
+      content.ks.a = { a: 0, k: [centre[0], centre[1], 0] }
+      // Clone the original pop/hold/shrink scale keyframes (same
+      // easing/overshoot), retimed to span the whole saying part.
+      const kfs = content.ks.s.k as LottieDoc[]
+      kfs.forEach((kf, i) => { kf.t = scaleTimes[Math.min(i, scaleTimes.length - 1)] })
+      content.shapes = sayingShapes(groups)
+      return content
+    }
+    if (slot.length) {
+      for (const ind of [15, 16, 17, 18, 19, 20, 21, 22]) {
+        const l = layers.find(x => x.ind === ind)
+        if (l) l.hd = true
+      }
+      const at = layers.findIndex(l => l.ind === 15)
+      layers.splice(at, 0, sayingLayer(slot, 27, 'Saying part 1', [154, 148], 18, 21, 106, [21, 43, 89, 103]))
+    }
+    if (secondarySlot?.length) {
+      for (let ind = 1; ind <= 14; ind++) {
+        const l = layers.find(x => x.ind === ind)
+        if (l) l.hd = true
+      }
+      layers.splice(0, 0, sayingLayer(secondarySlot, 28, 'Saying part 2', [148, 168], 7, 104, 177, [104, 140, 160, 176]))
+    }
+    if (shirtSlot?.length) {
+      const body = layers.find(l => l.ind === 25)
+      if (!body) throw new Error('Developer Saying body layer not found')
+      body.shapes = (body.shapes as LottieDoc[]).filter(g => g.nm !== 'fix')
+      // Parent body ind 25: inherits sway rotation + squash exactly.
+      // Shapes authored in canvas coords with identity ks, the same
+      // space the "{FIX}" print lived in.
+      const content = {
+        ddd: 0, ind: 29, ty: 4, nm: 'Shirt branding', parent: 25, sr: 1,
+        ks: ks({ a: [0, 0], p: [0, 0] }),
+        ao: 0, shapes: shirtSlot.map(g => grp(g.paths, { ...g })),
+        ip: 0, op: 181, st: 0, bm: 0,
+      }
+      layers.splice(layers.indexOf(body), 0, content)
+    }
+    return doc
+  },
+}
+
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark]
 
 export function buildPreset(preset: PresetDef, slot: SlotGroup[], opts: PresetOptions): Record<string, unknown> {
   return preset.build(slot, opts)
@@ -1505,10 +1623,10 @@ const DEV_KEY_HASH = '0e2129614134a7c23f12f22d488445ed8dbcb1e1dfb21a315c3bb15b0a
 
 /** Empty words keep the exact supplied original (no default text). */
 const EMPTY_EXACT = new Set(['verified-badge', 'pepe-banner', 'flag', 'hello-duck', 'after-dark',
-  'announcement-duck', 'press-duck', 'store-duck'])
+  'announcement-duck', 'press-duck', 'store-duck', 'developer-saying'])
 /** Card/preview show the artwork as-is, no placeholder slot. */
 const AS_IS_PREVIEW = new Set(['face-card', 'flag', 'after-dark', 'hello-duck',
-  'announcement-duck', 'press-duck', 'store-duck'])
+  'announcement-duck', 'press-duck', 'store-duck', 'developer-saying'])
 
 export type PresetParams = {
   presetId: string
@@ -1522,6 +1640,11 @@ export type PresetParams = {
   mode?: AnimMode
   gentleMotion?: boolean
   style?: Partial<SlotStyle>
+  /** Developer Saying shirt branding (optional second slot). */
+  shirtContent?: 'keep' | 'logo' | 'text'
+  shirtText?: string
+  shirtLogoSvg?: string
+  shirtStyle?: Partial<SlotStyle>
   /** Preview/card builds may show a clean placeholder slot; export never does. */
   preview?: boolean
 }
@@ -1624,11 +1747,49 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
     }))
   }
   const secondaryText = String(params.secondaryText || '').slice(0, 60)
+  let secondarySlot: SlotGroup[] | undefined
   if (preset.secondary && secondaryText.trim()) {
     const font = await loadFont()
-    secondaryGlyphs = textToGlyphSlotGroups(
-      wrapNote(secondaryText).replace('\n', ' '),
-      font, preset.secondary.slot, slotStyle)
+    if (preset.secondary.multiline) {
+      // Developer Saying part 2: whole-block line stack, same
+      // font/colour/placement as part 1; empty keeps "FEATURE".
+      const limited = secondaryText.split('\n')
+        .slice(0, preset.secondary.maxLines ?? 2)
+        .map(l => l.slice(0, preset.secondary!.maxCharsPerLine ?? 10)).join('\n')
+      secondarySlot = textToSlotGroups(
+        limited, font, preset.secondary.slot, slotStyle, true, preset.secondary.maxLines)
+    } else {
+      secondaryGlyphs = textToGlyphSlotGroups(
+        wrapNote(secondaryText).replace('\n', ' '),
+        font, preset.secondary.slot, slotStyle)
+    }
+  }
+  let shirtSlot: SlotGroup[] | undefined
+  if (preset.shirt && (params.shirtContent === 'logo' || params.shirtContent === 'text')) {
+    const ss = params.shirtStyle ?? {}
+    const shirtStyle: SlotStyle = {
+      colour: hexOr(ss.colour, preset.shirt.defaultColour),
+      gradient: false, gradientTo: '#38bdf8',
+      outline: false, outlineWidth: 6, outlineColour: '#16202b',
+      size: numOr(ss.size, 100, 50, 160),
+      dx: numOr(ss.dx, 0, -60, 60),
+      dy: numOr(ss.dy, 0, -60, 60),
+      rotation: numOr(ss.rotation, 0, -45, 45),
+    }
+    if (params.shirtContent === 'logo') {
+      const svg = String(params.shirtLogoSvg || '')
+      if (svg) {
+        if (svg.length > 4_000_000) throw new Error('That logo could not be read.')
+        shirtSlot = svgToSlotGroups(svg, preset.shirt.slot, shirtStyle)
+      }
+    } else {
+      const shirtText = String(params.shirtText || '').replace(/\n/g, ' ').trim()
+        .slice(0, preset.shirt.maxChars)
+      if (shirtText) {
+        const font = await loadFont()
+        shirtSlot = textToSlotGroups(shirtText, font, preset.shirt.slot, shirtStyle, false, 1)
+      }
+    }
   }
   // Clean default preview (like duck/other presets): empty slot shows
   // the placeholder so the user sees where content goes. Export with
@@ -1640,6 +1801,8 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
     mode: params.mode === 'push' ? 'push' : 'normal',
     gentleMotion: Boolean(params.gentleMotion),
     secondaryGlyphs,
+    secondarySlot,
+    shirtSlot,
     gradient: preset.id === 'cube-text' ? style.gradient : undefined,
     gradientTo: style.gradientTo,
   })

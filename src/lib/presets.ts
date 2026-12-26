@@ -77,8 +77,12 @@ export type PresetDef = {
   blurred?: boolean
   /** Slot content is tilted by this many degrees (notebook page). */
   slotRotation?: number
-  /** Second editable text (notebook pen line). */
-  secondary?: { label: string; hint: string; defaultText: string; maxChars: number; slot: { cx: number; cy: number; w: number; h: number } }
+  /** Second editable text (notebook pen line; Developer Saying part 2). */
+  secondary?: { label: string; hint: string; defaultText: string; maxChars: number; slot: { cx: number; cy: number; w: number; h: number }
+    multiline?: boolean; maxLines?: number; maxCharsPerLine?: number; placeholder?: string }
+  /** Optional shirt branding slot (Developer Saying): keep the
+      original shirt print, or replace it with a logo / short name. */
+  shirt?: { slot: { cx: number; cy: number; w: number; h: number }; maxChars: number; defaultColour: string }
   slot: { cx: number; cy: number; w: number; h: number }
 }
 
@@ -250,4 +254,29 @@ const afterDark: PresetDef = {
   slot: { cx: 251.2, cy: 256.4, w: 486, h: 440 },
 }
 
-export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark]
+const developerSaying: PresetDef = {
+  id: 'developer-saying', category: 'characters', slotType: 'text', name: 'Developer Saying', sub: 'Your two-part saying, optional shirt branding',
+  defaultText: '', defaultColour: '#0071bc', defaultAccent: '#0071bc', multiline: true,
+  defaultFontId: 'anton', maxCharsPerLine: 10, maxLines: 3, fixedFit: true, placement: true, hideAccent: true,
+  textLabel: 'Saying — part 1',
+  textHint: 'Leave empty to keep “IT’S NOT A BUG”. Part 2 below replaces “FEATURE”.',
+  textSwatches: ['#0071bc', '#000000', '#ff4d4d', '#8d52c1', '#34c759', '#ff9f1c'],
+  // Part 1 lettering bounds x34..274 y67..229 (incl. white halo);
+  // slot is that area, content pops/shrinks on the original timing.
+  slot: { cx: 154, cy: 148, w: 235, h: 155 },
+  secondary: {
+    label: 'Saying — part 2', hint: 'Leave empty to keep “FEATURE”',
+    defaultText: '', maxChars: 21, multiline: true, maxLines: 2, maxCharsPerLine: 10,
+    placeholder: 'e.g. FEATURE',
+    // FEATURE bounds x14..274 y129..207 (incl. halo, layer offset applied).
+    slot: { cx: 148, cy: 168, w: 250, h: 80 },
+  },
+  shirt: {
+    // "{FIX}" print bounds x340..454 y389..456 on the hoodie;
+    // content is parented to the body so it rides the sway.
+    slot: { cx: 397, cy: 422, w: 110, h: 62 },
+    maxChars: 8, defaultColour: '#ff57bb',
+  },
+}
+
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark]
