@@ -333,7 +333,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
               setContent(next)
               // Sections that don't exist in the new mode close cleanly
               // instead of leaving an open gap behind.
-              if (next === 'logo' && (openSection === 'typeface' || (openSection === 'colours' && preset.hideAccent))) {
+              if (next === 'logo' && (openSection === 'typeface' || (openSection === 'colours' && preset.hideAccent && !preset.monoSlot))) {
                 setOpenSection(null)
               }
             }}
@@ -473,13 +473,16 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
       </Accordion>
       )}
 
-      {!(preset.hideAccent && content === 'logo') && (
+      {!((preset.hideAccent && !preset.monoSlot) && content === 'logo') && (
       <Accordion key={`colours-${content}`} title="Colours" summarySwatches={[colour, ...(preset.hideAccent ? [] : [accent])]}
         open={openSection === 'colours'} onToggle={() => toggleSection('colours')}>
         {fixed ? (<>
           {content === 'text' && preset.slotType !== 'logo'
             ? swatchRow('Word colour', preset.textSwatches, colour, setColour, 'colour')
-            : <p className="hint">Your logo keeps its own colours here.</p>}
+            : preset.monoSlot
+              ? <>{swatchRow('Logo colour', preset.textSwatches, colour, setColour, 'colour')}
+                  <p className="hint">Your logo takes the emblem colour, like the original artwork.</p></>
+              : <p className="hint">Your logo keeps its own colours here.</p>}
           {!preset.hideAccent && swatchRow(preset.accentLabel ?? 'Artwork colour', preset.accentSwatches, accent, setAccent, 'accent')}
           {preset.id === 'cube-text' && (<>
             <div className="switch-row"><span>Gradient cube face</span>

@@ -1,4 +1,4 @@
-/* StickerForge v8.9.0 design system — Telegram Android grouped style.
+/* StickerForge v8.9.1 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
@@ -1768,4 +1768,28 @@ button.preset-blur-badge.editor-blur-toggle.is-off { opacity: .5; }
 :root[data-sf-perf="low"] .preset-stage .preset-preview { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .preset-card-stage .preset-preview, .preset-stage .preset-preview { transition: none; }
+}
+
+
+/* ---------- v8.9.1: long heading names fit the pill ----------
+   Announcement Duck spilled out of the collapsed pill on device
+   and the pill background read transparent over content. App now
+   caps pill width to shell-132px (between Telegram controls) and
+   shrinks the title font (--header-title-*) so the full name fits
+   centred; pill surface strengthens with collapse so it never
+   disappears over scrolling content. */
+.app-header {
+  --header-w-end: min(var(--header-pill-w, 180px),
+    calc(100% - 132px
+      - var(--tg-safe-area-inset-left, 0px)
+      - var(--tg-safe-area-inset-right, 0px)));
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  background: color-mix(in srgb, var(--surface)
+    calc(42% + var(--collapse) * 46%), transparent);
+}
+.app-header.is-subpage .header-labels .header-title {
+  font-size: calc(var(--header-title-expanded, 19px)
+    + (var(--header-title-collapsed, 15.5px)
+      - var(--header-title-expanded, 19px)) * var(--collapse));
+  max-width: calc(100vw - 176px);
 }

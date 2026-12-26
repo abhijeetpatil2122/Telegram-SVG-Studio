@@ -80,6 +80,8 @@ export type PresetDef = {
   accentSwatches?: string[]
   accentLabel?: string
   hideAccent?: boolean
+  /** Slot content recoloured to chosen/default colour (logo mono). */
+  monoSlot?: boolean
   pushOption?: boolean
   /** Face Card: optional gentle float/pulse motion toggle. */
   motionOption?: boolean
@@ -723,10 +725,10 @@ const helloDuck: PresetDef = {
      board's inner area (centre 1,-206.5, 196x72). */
 const announcementDuck: PresetDef = {
   id: 'announcement-duck', category: 'characters', slotType: 'both', name: 'Announcement Duck', sub: 'Your logo or name on the podium emblem',
-  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
-  defaultFontId: 'anton', maxCharsPerLine: 8, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
+  defaultText: '', defaultColour: '#fdb563', defaultAccent: '#fdb563', multiline: true,
+  defaultFontId: 'anton', maxCharsPerLine: 8, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
   textLabel: 'Name on the podium',
-  textSwatches: ['#ffffff', '#fdb563', '#ffd60a', '#000000', '#2aabee', '#ff4d4d'],
+  textSwatches: ['#fdb563', '#ffffff', '#ffd60a', '#000000', '#2aabee', '#ff4d4d'],
   slot: { cx: -5.5, cy: 127.4, w: 104, h: 104 },
   build(slot) {
     const doc = cloneDoc(announcementDuckTemplate)
@@ -791,10 +793,11 @@ const pressDuck: PresetDef = {
 const storeDuck: PresetDef = {
   id: 'store-duck', category: 'characters', slotType: 'both', name: 'Store Duck', sub: 'Your logo or name on the shop sign',
   defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
-  defaultFontId: 'anton', maxCharsPerLine: 10, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
+  defaultFontId: 'fredoka', maxCharsPerLine: 10, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
   textLabel: 'Name on the sign',
   textSwatches: ['#ffffff', '#ffd60a', '#000000', '#fdb563', '#ff5c9d', '#34c759'],
-  slot: { cx: 1, cy: -206.5, w: 196, h: 72 },
+  // Settled APPS bounds incl. stroke (see client metadata).
+  slot: { cx: 5.5, cy: -195.6, w: 183, h: 72 },
   build(slot) {
     const doc = cloneDoc(storeDuckTemplate)
     if (!slot.length) return doc
@@ -1607,6 +1610,18 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
         : shown
       slot = textToSlotGroups(limited, font, preset.slot, slotStyle, preset.multiline, preset.maxLines)
     }
+  }
+  if (preset.monoSlot && slot.length) {
+    // Announcement emblem: logo/text takes the emblem's default
+    // colour (#fdb563, the original plane) like Press takes its
+    // backdrop colour — a logo's own colours must not recolour the
+    // emblem. User can still pick another swatch deliberately.
+    slot = slot.map(g => ({
+      ...g,
+      fill: g.fill ? style.colour : g.fill,
+      stroke: g.stroke ? style.colour : g.stroke,
+      gradient: undefined,
+    }))
   }
   const secondaryText = String(params.secondaryText || '').slice(0, 60)
   if (preset.secondary && secondaryText.trim()) {

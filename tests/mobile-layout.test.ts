@@ -196,7 +196,7 @@ describe('v8.3.2 dynamic pill + device padding', () => {
     // Name-only pill: wider of name/wordmark on main tabs, name on
     // subpages, +44px padding. No transitioned label-box vars — those
     // clipped "Create" to "C".
-    expect(app).toContain('labelW + 44')
+    expect(app).toContain('labelW * fit + 44')
     expect(app).not.toContain("setProperty('--header-title-w'")
     expect(app).not.toContain("setProperty('--header-brand-w'")
     expect(css).toContain('@property --header-pill-w')
@@ -358,5 +358,19 @@ describe('v8.4.4 subpage heading pill centred + always visible', () => {
     }
     // Name itself: no transform/translate/animation offsets.
     expect(v844).toMatch(/\.app-header\.is-subpage \.header-labels \.header-title \{[^}]*opacity: 1; transform: none; translate: none; animation: none;/)
+  })
+})
+
+
+describe('v8.9.1 long heading pill', () => {
+  it('pill capped to controls space, font shrinks, surface solid collapsed', () => {
+    const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8')
+    expect(app).toContain('shell.clientWidth - 132')
+    expect(app).toContain('--header-title-collapsed')
+    expect(app).toContain("addEventListener('resize', measure)")
+    const v891 = css.slice(css.indexOf('v8.9.1: long heading'))
+    expect(v891).toContain('calc(100% - 132px')
+    expect(v891).toContain('var(--header-title-expanded, 19px)')
+    expect(v891).toContain('calc(42% + var(--collapse) * 46%)')
   })
 })

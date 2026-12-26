@@ -55,6 +55,8 @@ export type PresetDef = {
   accentSwatches?: string[]
   accentLabel?: string
   hideAccent?: boolean
+  /** Slot content recoloured to the chosen/default colour (logo loses own colours). */
+  monoSlot?: boolean
   pushOption?: boolean
   /** Face Card: optional gentle float/pulse motion toggle. */
   motionOption?: boolean
@@ -174,10 +176,10 @@ const helloDuck: PresetDef = {
 
 const announcementDuck: PresetDef = {
   id: 'announcement-duck', category: 'characters', slotType: 'both', name: 'Announcement Duck', sub: 'Your logo or name on the podium emblem',
-  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
-  defaultFontId: 'anton', maxCharsPerLine: 8, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
+  defaultText: '', defaultColour: '#fdb563', defaultAccent: '#fdb563', multiline: true,
+  defaultFontId: 'anton', maxCharsPerLine: 8, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
   textLabel: 'Name on the podium',
-  textSwatches: ['#ffffff', '#fdb563', '#ffd60a', '#000000', '#2aabee', '#ff4d4d'],
+  textSwatches: ['#fdb563', '#ffffff', '#ffd60a', '#000000', '#2aabee', '#ff4d4d'],
   // Podium emblem circle (ind 2 Group 3) centre world ~(250,387),
   // diameter 121; slot is that circle's inner area in the plane
   // layer's (ind 1, scale 97%) local space.
@@ -200,13 +202,13 @@ const pressDuck: PresetDef = {
 const storeDuck: PresetDef = {
   id: 'store-duck', category: 'characters', slotType: 'both', name: 'Store Duck', sub: 'Your logo or name on the shop sign',
   defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
-  defaultFontId: 'anton', maxCharsPerLine: 10, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
+  defaultFontId: 'fredoka', maxCharsPerLine: 10, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
   textLabel: 'Name on the sign',
   textSwatches: ['#ffffff', '#ffd60a', '#000000', '#fdb563', '#ff5c9d', '#34c759'],
-  // "APPS" sign board in the apps layer's local space: board
-  // x-113..115 y-254..-159, letters x-87..89 y-233..-180; slot is
-  // the board's inner area.
-  slot: { cx: 1, cy: -206.5, w: 196, h: 72 },
+  // Settled "APPS" lettering (frame 89-195 values, incl. 7px stroke):
+  // x-85.8..96.9, y-231.3..-159.8 — slot is exactly that area so
+  // name/logo auto-aligns centre/baseline/size like APPS by default.
+  slot: { cx: 5.5, cy: -195.6, w: 183, h: 72 },
 }
 
 const faceCard: PresetDef = {

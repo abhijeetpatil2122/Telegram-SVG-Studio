@@ -549,7 +549,7 @@ describe('v5.4 template presets + transparent stills', () => {
     // Editor: logo mode hides text settings, placement per mode.
     const editor = readFileSync(new URL('../src/screens/Editor.tsx', import.meta.url), 'utf8')
     expect(editor).toContain("preset.slotType !== 'logo' && content === 'text'")
-    expect(editor).toContain("!(preset.hideAccent && content === 'logo')")
+    expect(editor).toContain("!((preset.hideAccent && !preset.monoSlot) && content === 'logo')")
     expect(editor).toContain('placements[content]')
     expect(editor).toContain('Reset placement')
   }, 30000)
@@ -848,6 +848,41 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(compOf(store).find((l: any) => l.ind === 3).shapes).toHaveLength(1) // board only
     expect(compOf(store).find((l: any) => l.nm === 'Store Duck content').parent).toBe(17)
   }, 60000)
+
+  it('v8.9.1: announcement mono emblem colour, store APPS alignment/font', async () => {
+    const ann = PRESETS.find(p => p.id === 'announcement-duck')!
+    expect(ann.defaultColour).toBe('#fdb563') // original plane colour
+    expect(ann.monoSlot).toBe(true)
+    const fillsOf = (doc: any, name: string) => {
+      const layer = doc.assets.find((a: any) => a.id === 'comp_0').layers.find((l: any) => l.nm === name)
+      const fills: any[] = []
+      const walk = (x: any) => { if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === 'object') { if (x.ty === 'fl' || x.ty === 'st') fills.push(x.c.k); Object.values(x).forEach(walk) } }
+      walk(layer.shapes); return fills
+    }
+    // Red logo -> emblem colour, not its own red.
+    const logoed = await buildPresetFromParams({
+      presetId: 'announcement-duck', content: 'logo',
+      logoSvg: '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#ff0000"/></svg>',
+      accent: ann.defaultAccent, style: { colour: ann.defaultColour, size: 100 },
+    })
+    for (const c of fillsOf(logoed, 'Announcement Duck content')) {
+      expect(c[0]).toBeCloseTo(0xfd / 255, 2); expect(c[1]).toBeCloseTo(0xb5 / 255, 2); expect(c[2]).toBeCloseTo(0x63 / 255, 2)
+    }
+    const store = PRESETS.find(p => p.id === 'store-duck')!
+    expect(store.defaultFontId).toBe('fredoka')
+    // Slot = settled APPS bounds incl. stroke: centre (5.5,-195.6).
+    expect(store.slot).toEqual({ cx: 5.5, cy: -195.6, w: 183, h: 72 })
+    const texted = await buildPresetFromParams({
+      presetId: 'store-duck', text: 'APPS',
+      accent: store.defaultAccent, style: { colour: '#ffffff', size: 100 },
+    }) as any
+    const layer = texted.assets.find((a: any) => a.id === 'comp_0').layers.find((l: any) => l.nm === 'Store Duck content')
+    const pts = layer.shapes.flatMap((g: any) => g.it.filter((i: any) => i.ty === 'sh').flatMap((i: any) => i.ks.k.v))
+    const xs = pts.map((p: any) => p[0]), ys = pts.map((p: any) => p[1])
+    expect((Math.min(...xs) + Math.max(...xs)) / 2).toBeCloseTo(5.5, 0)
+    expect((Math.min(...ys) + Math.max(...ys)) / 2).toBeCloseTo(-195.6, 0)
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(150) // fills APPS width
+  }, 30000)
 
   it('multiline line-stack UX replaces Rows picker; caps enforced (v8.8.0)', async () => {
     const editor = readFileSync(new URL('../src/screens/Editor.tsx', import.meta.url), 'utf8')

@@ -336,22 +336,29 @@ export default function App() {
         const canvas = document.createElement('canvas')
         const ctx2d = canvas.getContext('2d')
         if (!ctx2d) return
-        ctx2d.font = '700 15.5px Inter, -apple-system, system-ui, sans-serif'
+        ctx2d.font = '750 15.5px Inter, -apple-system, system-ui, sans-serif'
         const textW = ctx2d.measureText(headerTitle).width
         ctx2d.font = '800 18px Inter, -apple-system, system-ui, sans-serif'
         const brandW = ctx2d.measureText('StickerForge').width
-        // v8.4.3: the collapsed pill carries the NAME ONLY (the TGS
-        // mark belongs to the expanded main-tab brand and shrinks
-        // away with collapse; subpages never show it). Main-tab label
-        // box is as wide as the wordmark (labels stack in one grid
-        // cell), so size the pill for the wider of name/wordmark;
-        // subpages size for the name alone. +44px = 22px each side.
+        // v8.4.3: collapsed pill carries NAME ONLY. v8.9.1: long
+        // names (Announcement Duck) overflowed the pill on device —
+        // pill width is capped to the space between Telegram's
+        // floating controls (shell - 132px) and the title font
+        // shrinks just enough for the full name to fit centred
+        // inside it, expanded and collapsed alike.
         const labelW = isSubPage ? textW : Math.max(textW, brandW)
-        shell.style.setProperty('--header-pill-w', `${Math.ceil(labelW + 44)}px`)
+        const avail = Math.max(120, shell.clientWidth - 132)
+        const fit = Math.min(1, (avail - 44) / Math.max(1, labelW))
+        const collapsedSize = Math.max(11.5, 15.5 * fit)
+        shell.style.setProperty('--header-pill-w', `${Math.ceil(Math.min(avail, labelW * fit + 44))}px`)
+        shell.style.setProperty('--header-title-collapsed', `${collapsedSize.toFixed(2)}px`)
+        shell.style.setProperty('--header-title-expanded', `${(19 * collapsedSize / 15.5).toFixed(2)}px`)
       } catch { /* CSS fallback width applies */ }
     }
     measure()
     document.fonts?.ready.then(measure).catch(() => {})
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
   }, [headerTitle, isSubPage])
   return (
     <main ref={shellRef} className="app-shell" data-collapsed="0">
