@@ -18,7 +18,12 @@
    like the original (was one whole-block scale); longer saying
    capacity (part 1: 4 lines x 14, part 2: 3 lines x 14).
    v8.11.0: Bday/Flying/Mobile/News Paper/Operator Duck + Nokia
-   Phone added — 21 presets. */
+   Phone added — 21 presets.
+   v8.11.1: fixes for those six — News Paper logo-only, Bday candle
+   number only (original style), Flying/Mobile longer lines, Mobile
+   alignment + no black outline, Operator two-step words + logo
+   step placement/colour, Nokia pixel plane replaced by pixelated
+   user logo/name through the dither morph. */
 
 import duckTagTemplate from './_assets/duck-tag.json' with { type: 'json' }
 import angryDuckTemplate from './_assets/angry-duck.json' with { type: 'json' }
@@ -70,6 +75,8 @@ export type PresetOptions = {
   gradientTo?: string
   /** Face Card: gentle float/pulse motion (off = exact still). */
   gentleMotion?: boolean
+  /** Which slot content was built (Operator logo step vs words). */
+  content?: 'text' | 'logo'
 }
 export type PresetCategory = 'characters' | 'badges-gifts' | 'text-lettering' | 'adult'
 export const PRESET_CATEGORIES: Array<{ id: PresetCategory; name: string; sub: string }> = [
@@ -115,6 +122,10 @@ export type PresetDef = {
   blurred?: boolean
   /** Slot content is tilted by this many degrees (notebook page). */
   slotRotation?: number
+  /** Number-only slot (Bday candle): digits, locked typeface. */
+  numeric?: boolean
+  /** Logo mode fits this area instead of slot (Operator logo step). */
+  logoSlot?: { cx: number; cy: number; w: number; h: number }
   /** Second editable text (notebook pen line; Developer Saying part 2). */
   secondary?: { label: string; hint: string; defaultText: string; maxChars: number; slot: { cx: number; cy: number; w: number; h: number }
     multiline?: boolean; maxLines?: number; maxCharsPerLine?: number; placeholder?: string }
@@ -1176,15 +1187,14 @@ const developerSaying: PresetDef = {
    - News Paper (ip60 op240): white plane ind 11 (parent paper
      ind 12), bounds 65x45. Content clones ind 11; mono white.
    - Operator (180f): board lettering Big Update ind 31 / Coming
-     Soon ind 32 / TG logo ind 33 rotate in windows. Custom content
-     hides all three and sits centred on the board (visible area
-     right of the duck) for the whole loop, Fredoka blue #30a3e6
-     like the original lettering.
+     Soon ind 32 / TG logo ind 33 rotate in windows (comp time;
+     root st -60). v8.11.1 two-step words + logo step, Fredoka
+     blue #30a3e6 like the original lettering.
    - Nokia Phone (144f): orange Nokia screen, dithered plane morph
      (comp_0..6 windows), Menu/Back + signal/battery layer ind 27.
      Junk/credit link layers removed and numbers rounded (62.8KB ->
-     ~56.9KB gzip) so customisation stays under 64KB; slot is the
-     carrier-name area top-centre of the screen, mono black. */
+     ~56.9KB gzip). v8.11.1: pixel plane replaced by pixelated
+     user logo/name per morph stage, mono black. */
 const translateSlot = (slot: SlotGroup[], tx: number, ty: number, sx = 1, sy = sx) =>
   slot.map(g => grp(g.paths.map(path => ({
     v: path.v.map(([x, y]) => [r2(x * sx + tx), r2(y * sy + ty)] as Pt),
@@ -1194,13 +1204,17 @@ const translateSlot = (slot: SlotGroup[], tx: number, ty: number, sx = 1, sy = s
   })), { ...g }))
 
 const bdayDuck: PresetDef = {
-  id: 'bday-duck', category: 'characters', slotType: 'both', name: 'Bday Duck', sub: 'Your age, name or logo on the birthday cake',
-  defaultText: '', defaultColour: '#0090ce', defaultAccent: '#0090ce', multiline: true,
-  defaultFontId: 'fredoka', maxCharsPerLine: 8, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
-  textLabel: 'Age / name on the cake',
+  // v8.11.1: candle number only — no logo, no words. Digits keep the
+  // original "40" style: blue fill, white outline, white halo copy
+  // offset behind (front bounds x-134.8..114.5 y87.9..227, halo
+  // centre 4.3px up-left, strokes 4/8 pre-scale = ~7/15 local).
+  id: 'bday-duck', category: 'characters', slotType: 'text', name: 'Bday Duck', sub: 'Change the candle number on the birthday cake',
+  defaultText: '', defaultColour: '#0090ce', defaultAccent: '#0090ce', multiline: false,
+  defaultFontId: 'fredoka', maxCharsPerLine: 3, maxLines: 1, fixedFit: true, hideAccent: true, numeric: true,
+  textLabel: 'Candle number',
+  textHint: 'Up to 3 digits, in the same candle style as the original 40.',
   textSwatches: ['#0090ce', '#ffffff', '#ff5c9d', '#ffd60a', '#8d52c1', '#34c759'],
-  // "40" bounds in ind 18 local space (parent cake scale 75%):
-  slot: { cx: -12, cy: 155, w: 240, h: 135 },
+  slot: { cx: -10, cy: 157, w: 236, h: 132 },
   build(slot) {
     const doc = cloneDoc(bdayDuckTemplate)
     if (!slot.length) return doc
@@ -1212,7 +1226,13 @@ const bdayDuck: PresetDef = {
     content.ind = 26
     content.nm = 'Bday Duck content'
     delete content.hd
-    content.shapes = slot.map(g => grp(g.paths, { ...g }))
+    const front = slot.map(g => grp(g.paths, {
+      fill: g.fill ?? '#0090ce', stroke: '#ffffff', strokeWidth: 7, fillRule: g.fillRule,
+    }))
+    const halo = translateSlot(
+      slot.map(g => ({ ...g, fill: '#ffffff', stroke: '#ffffff', strokeWidth: 15, gradient: undefined })),
+      -4.3, -4.3)
+    content.shapes = [...front, ...halo]
     layers.splice(layers.indexOf(forty), 0, content)
     return doc
   },
@@ -1221,11 +1241,13 @@ const bdayDuck: PresetDef = {
 const flyingDuck: PresetDef = {
   id: 'flying-duck', category: 'characters', slotType: 'both', name: 'Flying Duck', sub: 'Your logo or name on the flying cape',
   defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
-  defaultFontId: 'fredoka', maxCharsPerLine: 8, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
+  // v8.11.1: 8 -> 11 chars/line (slot widened a touch past the star;
+  // cape chest has the room, cap height stays ~10px world).
+  defaultFontId: 'fredoka', maxCharsPerLine: 11, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
   textLabel: 'Name on the cape',
   textSwatches: ['#ffffff', '#ffd60a', '#000000', '#fdb563', '#ff5c9d', '#34c759'],
   // Star bounds in sign layer local space (layer scale ~200%):
-  slot: { cx: -1, cy: 2, w: 56, h: 52 },
+  slot: { cx: -1, cy: 2, w: 62, h: 54 },
   build(slot) {
     const doc = cloneDoc(flyingDuckTemplate)
     if (!slot.length) return doc
@@ -1248,31 +1270,39 @@ const flyingDuck: PresetDef = {
 const mobileDuck: PresetDef = {
   id: 'mobile-duck', category: 'characters', slotType: 'both', name: 'Mobile Duck', sub: 'Your logo or name on every device screen',
   defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
-  defaultFontId: 'fredoka', maxCharsPerLine: 7, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
+  // v8.11.1: 7 -> 10 chars/line; alignment centred on each plane;
+  // black outline removed — a soft offset shadow keeps white content
+  // readable over the screens' gloss instead.
+  defaultFontId: 'fredoka', maxCharsPerLine: 10, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
   textLabel: 'Name on the screens',
   textHint: 'Shown on the phone, computer and laptop as they cycle.',
   textSwatches: ['#ffffff', '#ffd60a', '#000000', '#fdb563', '#ff5c9d', '#34c759'],
-  slot: { cx: 0, cy: 0, w: 100, h: 84 },
+  // Slot = phone/computer plane size; laptop scales down to its plane.
+  slot: { cx: 0, cy: 0, w: 112, h: 93 },
   build(slot) {
     const doc = cloneDoc(mobileDuckTemplate)
     if (!slot.length) return doc
     const comp = (doc.assets as LottieDoc[]).find(a => a.id === 'comp_0')
     if (!comp) throw new Error('Mobile Duck comp not found')
-    // Plane (shapes[0]) centre/size per device layer local space.
+    // Plane (shapes[0] group transform) centre + plane size per
+    // device layer local space, measured from the animated path
+    // bounds at rest (phone x-56..56 y-46..47 around its centre).
     const devices: Array<[number, number, number, number, number]> = [
-      [2, 116.9, 245.1, 112, 93],
-      [3, 335.9, 269, 112, 93],
-      [4, 40.7, 269, 85, 72],
+      [2, 116.85, 244.9, 112, 93],
+      [3, 335.9, 268.83, 112, 93],
+      [4, 40.66, 268.83, 85, 72],
     ]
     for (const [ind, cx, cy, w, h] of devices) {
       const device = (comp.layers as LottieDoc[]).find(l => l.ind === ind)
       if (!device) throw new Error('Mobile Duck device layer not found')
-      // White content gets a dark outline so it stays readable
-      // over the screens' white gloss diagonal.
-      const outlined = slot.map(g => g.fill && !g.stroke
-        ? { ...g, stroke: '#003f5b', strokeWidth: 2.5 } : g)
+      const sx = w / 112, sy = h / 93
+      const clean = slot.map(g => ({ ...g, stroke: undefined, strokeWidth: undefined }))
+      const shadow = clean.map(g => ({
+        ...g, fill: '#003f5b', fillOpacity: 0.35, gradient: undefined,
+      }))
       device.shapes = [
-        ...translateSlot(outlined, cx, cy, w / 100, h / 84),
+        ...translateSlot(clean, cx, cy, sx, sy),
+        ...translateSlot(shadow, cx + 2.5 * sx, cy + 2.5 * sy, sx, sy),
         ...(device.shapes as LottieDoc[]).slice(1),
       ]
     }
@@ -1281,11 +1311,10 @@ const mobileDuck: PresetDef = {
 }
 
 const newspaperDuck: PresetDef = {
-  id: 'newspaper-duck', category: 'characters', slotType: 'both', name: 'News Paper Duck', sub: 'Your logo or name on the newspaper',
-  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
-  defaultFontId: 'fredoka', maxCharsPerLine: 6, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
-  textLabel: 'Name on the paper',
-  textHint: 'Small spot — a short name reads best.',
+  // v8.11.1: logo only — text editing removed (spot too small).
+  id: 'newspaper-duck', category: 'characters', slotType: 'logo', name: 'News Paper Duck', sub: 'Your logo on the newspaper',
+  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: false,
+  fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
   textSwatches: ['#ffffff', '#ffd60a', '#000000', '#fdb563', '#ff5c9d', '#34c759'],
   // Plane bounds in ind 11 local space (parent paper):
   slot: { cx: 0, cy: 2, w: 62, h: 42 },
@@ -1307,56 +1336,201 @@ const newspaperDuck: PresetDef = {
 }
 
 const operatorDuck: PresetDef = {
-  id: 'operator-duck', category: 'characters', slotType: 'both', name: 'Operator Duck', sub: 'Your words or logo on the operator board',
+  // v8.11.1: two-step words following the original rotation —
+  // step 1 replaces Big Update (comp ip0-99 and again 220-240),
+  // step 2 replaces Coming Soon (99-160), logo replaces the TG logo
+  // step (160-220, drift keyframes kept). Empty step keeps that
+  // original. Lettering fill is #30a3e6; logo mono-takes it too.
+  id: 'operator-duck', category: 'characters', slotType: 'both', name: 'Operator Duck', sub: 'Two-step words or your logo on the operator board',
   defaultText: '', defaultColour: '#30a3e6', defaultAccent: '#30a3e6', multiline: true,
-  defaultFontId: 'fredoka', maxCharsPerLine: 12, maxLines: 3, fixedFit: true, placement: true, hideAccent: true,
-  textLabel: 'Words on the board',
+  defaultFontId: 'fredoka', maxCharsPerLine: 12, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
+  textLabel: 'Board words — step 1',
+  textHint: 'Leave empty to keep “Big Update”. Step 2 below replaces “Coming Soon”, then your logo step follows.',
   textSwatches: ['#30a3e6', '#000000', '#ff4d4d', '#8d52c1', '#34c759', '#ff9f1c'],
-  // Board visible area right of the duck, comp space:
-  slot: { cx: 340, cy: 138, w: 260, h: 165 },
-  build(slot) {
+  // Step lettering world bounds x120..487 y28..100 (board top).
+  slot: { cx: 304, cy: 65, w: 350, h: 76 },
+  secondary: {
+    label: 'Board words — step 2', hint: 'Leave empty to keep “Coming Soon”',
+    defaultText: '', maxChars: 26, multiline: true, maxLines: 2, maxCharsPerLine: 12,
+    placeholder: 'e.g. Coming Soon',
+    slot: { cx: 304, cy: 65, w: 350, h: 76 },
+  },
+  // TG logo step world bounds x152..409 y84..293.
+  logoSlot: { cx: 280, cy: 188, w: 250, h: 205 },
+  build(slot, { secondarySlot, content }) {
     const doc = cloneDoc(operatorDuckTemplate)
-    if (!slot.length) return doc
+    if (!slot.length && !secondarySlot?.length) return doc
     const comp = (doc.assets as LottieDoc[]).find(a => a.id === 'comp_0')
     if (!comp) throw new Error('Operator Duck comp not found')
     const layers = comp.layers as LottieDoc[]
-    for (const ind of [30, 31, 32, 33]) {
+    const hide = (ind: number) => {
       const l = layers.find(x => x.ind === ind)
       if (l) l.hd = true
+      return l
     }
-    const content = {
-      ddd: 0, ind: 35, ty: 4, nm: 'Operator Duck content', sr: 1,
+    const at = layers.findIndex(l => l.ind === 30)
+    const stepLayer = (groups: SlotGroup[], name: string, ind: number, ip: number, op: number) => ({
+      ddd: 0, ind, ty: 4, nm: name, sr: 1,
       ks: ks({ a: [0, 0], p: [0, 0] }),
-      ao: 0, shapes: slot.map(g => grp(g.paths, { ...g })),
-      ip: 0, op: 300, st: 0, bm: 0,
+      ao: 0, shapes: groups.map(g => grp(g.paths, { ...g })),
+      ip, op, st: 0, bm: 0,
+    })
+    if (content === 'logo' && slot.length) {
+      const logo = hide(33)
+      if (!logo) throw new Error('Operator Duck logo layer not found')
+      // Keep the original drift: logo position keyframes shifted so
+      // the content (authored in comp coords at the logo bounds)
+      // rides the same few-px float.
+      const drift = cloneDoc(logo.ks.p) as LottieDoc
+      if (drift.a === 1) {
+        for (const kf of drift.k as LottieDoc[]) {
+          if (Array.isArray(kf.s)) kf.s = [r2(kf.s[0] - 301), r2(kf.s[1] - 168), 0]
+          if (Array.isArray(kf.e)) kf.e = [r2(kf.e[0] - 301), r2(kf.e[1] - 168), 0]
+        }
+      }
+      const layer = stepLayer(slot, 'Operator Duck content', 35, 160, 220)
+      layer.ks = { ...ks({ a: [0, 0], p: [0, 0] }), p: drift } as typeof layer.ks
+      layers.splice(at, 0, layer)
+      return doc
     }
-    layers.splice(layers.findIndex(l => l.ind === 30), 0, content)
+    const made: LottieDoc[] = []
+    if (slot.length) {
+      hide(30); hide(31)
+      made.push(stepLayer(slot, 'Operator Duck step 1', 35, 0, 99))
+      made.push(stepLayer(slot, 'Operator Duck step 1', 36, 220, 240))
+    }
+    if (secondarySlot?.length) {
+      hide(32)
+      made.push(stepLayer(secondarySlot, 'Operator Duck step 2', 37, 99, 160))
+    }
+    layers.splice(at, 0, ...made)
     return doc
   },
 }
 
+/* Nokia pixelation: flatten slot shapes, sample coverage on a grid,
+   merge horizontal runs into rect paths. Each morph stage gets a
+   coarser/finer pitch + inset so the user logo/name dithers into a
+   solid silhouette (comp_2) and back, on the original windows. */
+function flattenShapePath(path: ShapePath): Pt[] {
+  const pts: Pt[] = []
+  const n = path.v.length
+  for (let i = 0; i < n; i++) {
+    const p0 = path.v[i]
+    pts.push(p0)
+    const next = path.c ? path.v[(i + 1) % n] : path.v[i + 1]
+    if (!next) break
+    const c1: Pt = [p0[0] + path.o[i][0], p0[1] + path.o[i][1]]
+    const ni = path.c ? (i + 1) % n : i + 1
+    const c2: Pt = [next[0] + path.i[ni][0], next[1] + path.i[ni][1]]
+    if (Math.abs(c1[0] - p0[0]) + Math.abs(c1[1] - p0[1]) + Math.abs(c2[0] - next[0]) + Math.abs(c2[1] - next[1]) < 0.01) continue
+    for (let t = 1; t < 8; t++) {
+      const u = t / 8, w = 1 - u
+      pts.push([
+        w * w * w * p0[0] + 3 * w * w * u * c1[0] + 3 * w * u * u * c2[0] + u * u * u * next[0],
+        w * w * w * p0[1] + 3 * w * w * u * c1[1] + 3 * w * u * u * c2[1] + u * u * u * next[1],
+      ])
+    }
+  }
+  return pts
+}
+function pixelateSlot(slot: SlotGroup[], pitch: number, inset: number, threshold: number): SlotGroup[] {
+  const groups = slot.map(g => ({
+    polys: g.paths.map(flattenShapePath),
+    strokeWidth: g.stroke && !g.fill ? (g.strokeWidth ?? 2) : 0,
+  }))
+  const all = groups.flatMap(g => g.polys.flat())
+  if (!all.length) return []
+  const minX = Math.min(...all.map(p => p[0])), maxX = Math.max(...all.map(p => p[0]))
+  const minY = Math.min(...all.map(p => p[1])), maxY = Math.max(...all.map(p => p[1]))
+  const covers = (x: number, y: number): boolean => {
+    for (const g of groups) {
+      if (g.strokeWidth) {
+        const half = g.strokeWidth / 2
+        for (const polyPts of g.polys) {
+          for (let i = 0; i + 1 < polyPts.length; i++) {
+            const [ax, ay] = polyPts[i], [bx, by] = polyPts[i + 1]
+            const dx = bx - ax, dy = by - ay
+            const len2 = dx * dx + dy * dy || 1
+            const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2))
+            if (Math.hypot(x - (ax + t * dx), y - (ay + t * dy)) <= half) return true
+          }
+        }
+        continue
+      }
+      let crossings = 0
+      for (const polyPts of g.polys) {
+        for (let i = 0, j = polyPts.length - 1; i < polyPts.length; j = i++) {
+          const [xi, yi] = polyPts[i], [xj, yj] = polyPts[j]
+          if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) crossings++
+        }
+      }
+      if (crossings % 2 === 1) return true
+    }
+    return false
+  }
+  const cell = pitch * inset
+  const paths: ShapePath[] = []
+  const x0 = Math.floor(minX / pitch) * pitch, y0 = Math.floor(minY / pitch) * pitch
+  for (let gy = y0; gy < maxY; gy += pitch) {
+    let runStart: number | null = null
+    const flush = (endX: number) => {
+      if (runStart === null) return
+      const rx = runStart + (pitch - cell) / 2, ry = gy + (pitch - cell) / 2
+      const rw = (endX - runStart) - (pitch - cell)
+      paths.push(poly([[r2(rx), r2(ry)], [r2(rx + rw), r2(ry)], [r2(rx + rw), r2(ry + cell)], [r2(rx), r2(ry + cell)]]))
+      runStart = null
+    }
+    for (let gx = x0; gx < maxX + pitch; gx += pitch) {
+      let hit = 0
+      if (gx < maxX) {
+        for (const fy of [0.25, 0.5, 0.75]) for (const fx of [0.25, 0.5, 0.75]) {
+          if (covers(gx + pitch * fx, gy + pitch * fy)) hit++
+        }
+      }
+      const on = hit / 9 >= threshold
+      if (on && runStart === null) runStart = gx
+      if (!on) flush(gx)
+    }
+    flush(maxX + pitch)
+  }
+  const fill = slot.find(g => g.fill)?.fill ?? '#000000'
+  return paths.length ? [{ paths, fill, fillRule: 1 }] : []
+}
+
 const nokiaPhone: PresetDef = {
-  id: 'nokia-phone', category: 'characters', slotType: 'both', name: 'Nokia Phone', sub: 'Your name or logo on the Nokia screen',
-  defaultText: '', defaultColour: '#000000', defaultAccent: '#000000', multiline: false,
-  defaultFontId: 'jetbrains-mono', maxCharsPerLine: 12, maxLines: 1, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
-  textLabel: 'Name on the screen',
-  textHint: 'Carrier-name spot at the top of the screen — keep it short.',
+  // v8.11.1: the pixel plane is the slot. Morph stages comp_3/0
+  // (dithered) -> comp_4/5 -> comp_6/1 (near solid) -> comp_2
+  // (solid) play in 12f windows; each stage's artwork is replaced
+  // with the user logo/name pixelated at that stage's coarseness,
+  // mono black like the screen, windows/placement untouched.
+  id: 'nokia-phone', category: 'characters', slotType: 'both', name: 'Nokia Phone', sub: 'Your logo or name as the pixel plane',
+  defaultText: '', defaultColour: '#000000', defaultAccent: '#000000', multiline: true,
+  defaultFontId: 'jetbrains-mono', maxCharsPerLine: 8, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
+  textLabel: 'Pixel name',
+  textHint: 'Replaces the pixel plane — a short name reads best in pixels.',
   textSwatches: ['#000000', '#ffffff', '#7d0909', '#004ba5', '#1e7a46', '#8d52c1'],
-  // Carrier area between signal/envelope (left) and battery (right):
-  slot: { cx: 256, cy: 112, w: 220, h: 44 },
+  slot: { cx: 240, cy: 270, w: 300, h: 258 },
   build(slot) {
     const doc = cloneDoc(nokiaPhoneTemplate)
     if (!slot.length) return doc
-    const comp = (doc.assets as LottieDoc[]).find(a => a.id === 'poop')
-    if (!comp) throw new Error('Nokia Phone comp not found')
-    const layers = comp.layers as LottieDoc[]
-    const content = {
-      ddd: 0, ind: 38, ty: 4, nm: 'Nokia Phone content', sr: 1,
-      ks: { ...ks({ a: [0, 0], p: [0, 0] }), o: stat(80) },
-      ao: 0, shapes: slot.map(g => grp(g.paths, { ...g })),
-      ip: 0, op: 180, st: 0, bm: 0,
+    const stages: Record<string, [number, number, number] | null> = {
+      comp_3: [14, 0.62, 0.4],
+      comp_0: [12, 0.7, 0.38],
+      comp_4: [11, 0.74, 0.36],
+      comp_5: [9, 0.82, 0.34],
+      comp_6: [7, 0.9, 0.32],
+      comp_1: [6, 0.96, 0.3],
+      comp_2: null, // solid stage: clean silhouette
     }
-    layers.splice(0, 0, content)
+    for (const [id, stage] of Object.entries(stages)) {
+      const comp = (doc.assets as LottieDoc[]).find(a => a.id === id)
+      if (!comp) throw new Error('Nokia Phone morph comp not found')
+      const layer = (comp.layers as LottieDoc[])[0]
+      const groups = stage ? pixelateSlot(slot, stage[0], stage[1], stage[2]) : slot
+      layer.shapes = groups.map(g => grp(g.paths, { ...g }))
+      layer.nm = 'Nokia Phone pixel content'
+    }
     return doc
   },
 }
@@ -1999,14 +2173,19 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
     if (!svg) slot = []
     else {
       if (svg.length > 4_000_000) throw new Error('That logo could not be read.')
-      slot = svgToSlotGroups(svg, preset.slot, slotStyle)
+      slot = svgToSlotGroups(svg, preset.logoSlot ?? preset.slot, slotStyle)
     }
   } else {
-    const text = String(params.text ?? preset.defaultText).slice(0, 200)
+    // Bday candle number: digits only, locked original-style font.
+    const text = preset.numeric
+      ? String(params.text ?? '').replace(/\D/g, '').slice(0, preset.maxCharsPerLine ?? 3)
+      : String(params.text ?? preset.defaultText).slice(0, 200)
     if (EMPTY_EXACT.has(preset.id) && !text.trim()) {
       slot = []
     } else {
-      const font = await loadFont()
+      const font = preset.numeric
+        ? await loadSlotFont(preset.defaultFontId ?? 'fredoka')
+        : await loadFont()
       const shown = preset.id === 'gift-notebook' ? wrapNote(text || preset.defaultText) : (text || preset.defaultText)
       const limited = preset.maxCharsPerLine
         ? shown.split('\n').slice(0, preset.maxLines ?? 4)
@@ -2032,7 +2211,7 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
   }
   const secondaryText = String(params.secondaryText || '').slice(0, 60)
   let secondarySlot: SlotGroup[] | undefined
-  if (preset.secondary && secondaryText.trim()) {
+  if (preset.secondary && content === 'text' && secondaryText.trim()) {
     const font = await loadFont()
     if (preset.secondary.multiline) {
       // Developer Saying part 2: whole-block line stack, same
@@ -2083,6 +2262,7 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
   if (params.preview && !slot.length && !AS_IS_PREVIEW.has(preset.id)) slot = placeholderSlot(preset, style.colour)
   return buildPreset(preset, slot, {
     accent,
+    content,
     mode: params.mode === 'push' ? 'push' : 'normal',
     gentleMotion: Boolean(params.gentleMotion),
     secondaryGlyphs,

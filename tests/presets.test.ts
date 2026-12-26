@@ -24,7 +24,7 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     expect(CLIENT_PRESETS.map(p => p.id)).toEqual(PRESETS.map(p => p.id))
     expect(CLIENT_PRESETS.map(p => p.slotType)).toEqual(PRESETS.map(p => p.slotType))
     for (const p of PRESETS) expect(['logo', 'text', 'both']).toContain(p.slotType)
-    expect(PRESETS.filter(p => p.slotType === 'text').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'hello-duck', 'developer-saying', 'gift-notebook'])
+    expect(PRESETS.filter(p => p.slotType === 'text').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'hello-duck', 'developer-saying', 'bday-duck', 'gift-notebook'])
     expect(PRESETS.map(p => p.id)).toContain('cube-text')
     expect(PRESETS.map(p => p.id)).not.toContain('megaphone')
     expect(PRESETS.filter(p => p.category === 'characters').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone'])
@@ -489,7 +489,7 @@ describe('v5.4 template presets + transparent stills', () => {
     expect(flag.placement).toBe(true)
     // Both-slot templates share placement; text-only fixed stay locked.
     expect(PRESETS.filter(p => p.placement).map(p => p.id))
-      .toEqual(['pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'verified-badge', 'flex-button', 'flag', 'cube-text', 'after-dark'])
+      .toEqual(['pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'verified-badge', 'flex-button', 'flag', 'cube-text', 'after-dark'])
     const bounds = (doc: any) => {
       const content = doc.layers.find((l: any) => l.nm === 'Flag content')
       const pts = content.shapes.flatMap((g: any) =>
@@ -1071,14 +1071,27 @@ describe('v5.5 server-side preset endpoint', () => {
   })
 })
 
-describe('v8.11.0 duck set 2 + Nokia Phone', () => {
+describe('v8.11.0 duck set 2 + Nokia Phone, v8.11.1 fixes', () => {
   const ids = ['bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone']
-  it('all six are both-slot Characters with placement, exact untouched, as-is preview', async () => {
+  const logoSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#ff0000"/></svg>'
+  const bounds = (layer: any) => {
+    const pts = layer.shapes.flatMap((g: any) =>
+      g.it.filter((i: any) => i.ty === 'sh').flatMap((i: any) => i.ks.k.v))
+    const xs = pts.map((p: any) => p[0]), ys = pts.map((p: any) => p[1])
+    return { cx: (Math.min(...xs) + Math.max(...xs)) / 2, cy: (Math.min(...ys) + Math.max(...ys)) / 2,
+      w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }
+  }
+  const compLayers = (doc: any, id = 'comp_0') => doc.assets.find((a: any) => a.id === id).layers
+
+  it('slot types per v8.11.1: newspaper logo-only, bday number-only, rest both', async () => {
+    const want: Record<string, string> = {
+      'bday-duck': 'text', 'flying-duck': 'both', 'mobile-duck': 'both',
+      'newspaper-duck': 'logo', 'operator-duck': 'both', 'nokia-phone': 'both',
+    }
     for (const id of ids) {
       const preset = PRESETS.find(p => p.id === id)!
       expect(preset.category).toBe('characters')
-      expect(preset.slotType).toBe('both')
-      expect(preset.placement).toBe(true)
+      expect(preset.slotType).toBe(want[id])
       const template = JSON.parse(readFileSync(new URL(`../api/_assets/${id}.json`, import.meta.url), 'utf8'))
       expect(buildPreset(preset, [], { accent: preset.defaultAccent })).toEqual(template)
       const preview = await buildPresetFromParams({
@@ -1086,54 +1099,182 @@ describe('v8.11.0 duck set 2 + Nokia Phone', () => {
         accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
       })
       expect(preview).toEqual(template)
-      // No credit names anywhere in the template.
       expect(JSON.stringify(template)).not.toMatch(/DMJ|fraxport|fraxframe|fraxmotion/)
     }
-  })
-
-  it('text and logo customise every slot and stay under 64 KB', async () => {
-    const logoSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#ff0000"/></svg>'
-    for (const id of ids) {
-      const preset = PRESETS.find(p => p.id === id)!
-      const texted = await buildPresetFromParams({
-        presetId: id, text: 'VIP', fontId: preset.defaultFontId,
-        accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
-      })
-      expect(gzipSync(Buffer.from(JSON.stringify(texted))).byteLength).toBeLessThanOrEqual(64 * 1024)
-      const logoed = await buildPresetFromParams({
-        presetId: id, content: 'logo', logoSvg,
-        accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
-      })
-      expect(gzipSync(Buffer.from(JSON.stringify(logoed))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    expect(PRESETS.find(p => p.id === 'bday-duck')!.placement).toBeUndefined()
+    for (const id of ids.filter(i => i !== 'bday-duck')) {
+      expect(PRESETS.find(p => p.id === id)!.placement).toBe(true)
     }
+    // Longer lines where readable (v8.11.1).
+    expect(PRESETS.find(p => p.id === 'flying-duck')!.maxCharsPerLine).toBe(11)
+    expect(PRESETS.find(p => p.id === 'mobile-duck')!.maxCharsPerLine).toBe(10)
   })
 
-  it('clone sync: originals hidden, content inherits parent/ks', () => {
-    const slot = [{ paths: [roundedRect(0, 0, 40, 40, 10)], fill: '#123abc' }]
-    const bday = buildPreset(PRESETS.find(p => p.id === 'bday-duck')!, slot, { accent: '#0090ce' }) as any
-    expect(bday.layers.find((l: any) => l.ind === 18).hd).toBe(true)
-    const bdayContent = bday.layers.find((l: any) => l.ind === 26)
-    expect(bdayContent.parent).toBe(16)
-    expect(bdayContent.ks).toEqual(bday.layers.find((l: any) => l.ind === 18).ks)
-    const op = buildPreset(PRESETS.find(p => p.id === 'operator-duck')!, slot, { accent: '#30a3e6' }) as any
-    const comp = op.assets.find((a: any) => a.id === 'comp_0')
-    for (const ind of [30, 31, 32, 33]) expect(comp.layers.find((l: any) => l.ind === ind).hd).toBe(true)
-    const mobile = buildPreset(PRESETS.find(p => p.id === 'mobile-duck')!, slot, { accent: '#ffffff' }) as any
-    const mcomp = mobile.assets.find((a: any) => a.id === 'comp_0')
+  it('bday: digits only in original candle style, logo/words rejected', async () => {
+    const preset = PRESETS.find(p => p.id === 'bday-duck')!
+    expect(preset.numeric).toBe(true)
+    expect([preset.maxLines, preset.maxCharsPerLine]).toEqual([1, 3])
+    await expect(buildPresetFromParams({
+      presetId: 'bday-duck', content: 'logo', logoSvg,
+      accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
+    })).rejects.toThrow(/words only/)
+    // Letters stripped, locked font (anton request ignored), blue
+    // fill + white outline + white halo like the original "40"
+    // (all-bounds centre -12.3,155.3).
+    const doc = await buildPresetFromParams({
+      presetId: 'bday-duck', text: 'a2b5!', fontId: 'anton',
+      accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
+    }) as any
+    expect(doc.layers.find((l: any) => l.ind === 18).hd).toBe(true)
+    const content = doc.layers.find((l: any) => l.nm === 'Bday Duck content')
+    expect(content.parent).toBe(16)
+    expect(content.ks).toEqual(doc.layers.find((l: any) => l.ind === 18).ks)
+    const b = bounds(content)
+    expect(b.cx).toBeCloseTo(-12.3, 0)
+    expect(b.cy).toBeCloseTo(155.3, 0)
+    const json = JSON.stringify(content.shapes)
+    expect(json).toContain('"w":{"a":0,"k":7}') // white outline
+    expect(json).toContain('"w":{"a":0,"k":15}') // white halo
+    expect(gzipSync(Buffer.from(JSON.stringify(doc))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    const three = await buildPresetFromParams({
+      presetId: 'bday-duck', text: '1000',
+      accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
+    })
+    expect(gzipSync(Buffer.from(JSON.stringify(three))).byteLength).toBeLessThanOrEqual(64 * 1024)
+  })
+
+  it('newspaper logo-only; flying/mobile longer text fits', async () => {
+    const news = await buildPresetFromParams({
+      presetId: 'newspaper-duck', content: 'logo', logoSvg,
+      accent: '#ffffff', style: { colour: '#ffffff', size: 100 },
+    }) as any
+    expect(news.layers.find((l: any) => l.ind === 11).hd).toBe(true)
+    const nb = bounds(news.layers.find((l: any) => l.nm === 'News Paper Duck content'))
+    expect(nb.cx).toBeCloseTo(0, 0); expect(nb.cy).toBeCloseTo(2, 0)
+    const fly = await buildPresetFromParams({
+      presetId: 'flying-duck', text: 'ABCDEFGHIJK\nABCDEFGHIJK',
+      accent: '#ffffff', style: { colour: '#ffffff', size: 100 },
+    }) as any
+    const fb = bounds(compLayers(fly).find((l: any) => l.nm === 'Flying Duck content'))
+    expect(fb.w).toBeLessThanOrEqual(63)
+    expect(gzipSync(Buffer.from(JSON.stringify(fly))).byteLength).toBeLessThanOrEqual(64 * 1024)
+  })
+
+  it('mobile: centred on each plane, no black outline (soft shadow)', async () => {
+    const doc = await buildPresetFromParams({
+      presetId: 'mobile-duck', text: 'ABCDEFGHIJ\nABCDEFGHIJ',
+      accent: '#ffffff', style: { colour: '#ffffff', size: 100 },
+    }) as any
+    const centres: Record<number, [number, number]> = { 2: [116.85, 244.9], 3: [335.9, 268.83], 4: [40.66, 268.83] }
     for (const ind of [2, 3, 4]) {
-      const device = mcomp.layers.find((l: any) => l.ind === ind)
-      expect(JSON.stringify(device.shapes[0])).toContain('0.07')
+      const device = compLayers(doc).find((l: any) => l.ind === ind)
+      const b = bounds({ shapes: device.shapes.slice(0, 1) })
+      expect(b.cx).toBeCloseTo(centres[ind][0], 0)
+      expect(b.cy).toBeCloseTo(centres[ind][1], 0)
+      // No stroke anywhere in content + shadow groups.
+      expect(JSON.stringify(device.shapes.slice(0, 2))).not.toContain('"ty":"st"')
+      // Shadow is offset down-right, behind the content.
+      const sb = bounds({ shapes: device.shapes.slice(1, 2) })
+      expect(sb.cx).toBeGreaterThan(b.cx)
+      expect(sb.cy).toBeGreaterThan(b.cy)
     }
+    expect(gzipSync(Buffer.from(JSON.stringify(doc))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    const logoed = await buildPresetFromParams({
+      presetId: 'mobile-duck', content: 'logo', logoSvg,
+      accent: '#ffffff', style: { colour: '#ffffff', size: 100 },
+    }) as any
+    const lb = bounds({ shapes: compLayers(logoed).find((l: any) => l.ind === 2).shapes.slice(0, 1) })
+    expect(lb.cx).toBeCloseTo(116.85, 0)
+    expect(JSON.stringify(compLayers(logoed).find((l: any) => l.ind === 2).shapes.slice(0, 2))).not.toContain('"ty":"st"')
   })
 
-  it('nokia template is cleaned and customised export fits', async () => {
+  it('operator: two-step words on original windows, logo step placement/colour', async () => {
+    const preset = PRESETS.find(p => p.id === 'operator-duck')!
+    expect(preset.defaultColour).toBe('#30a3e6') // original lettering/logo blue
+    expect(preset.monoSlot).toBe(true)
+    expect([preset.maxLines, preset.maxCharsPerLine]).toEqual([2, 12])
+    expect([preset.secondary?.maxLines, preset.secondary?.maxCharsPerLine]).toEqual([2, 12])
+    const doc = await buildPresetFromParams({
+      presetId: 'operator-duck', text: 'Big News', secondaryText: 'Coming Soon',
+      accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
+    }) as any
+    const layers = compLayers(doc)
+    for (const ind of [30, 31, 32]) expect(layers.find((l: any) => l.ind === ind).hd).toBe(true)
+    expect(layers.find((l: any) => l.ind === 33).hd).toBeUndefined() // logo step kept
+    const steps = layers.filter((l: any) => l.nm?.startsWith('Operator Duck step'))
+    expect(steps.map((l: any) => [l.ip, l.op])).toEqual([[0, 99], [220, 240], [99, 160]])
+    for (const step of steps) {
+      const b = bounds(step)
+      expect(b.cx).toBeCloseTo(304, 0)
+      expect(b.cy).toBeCloseTo(65, 0)
+      expect(b.w).toBeLessThanOrEqual(351)
+    }
+    expect(gzipSync(Buffer.from(JSON.stringify(doc))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    // Step 1 only: Coming Soon original stays.
+    const one = await buildPresetFromParams({
+      presetId: 'operator-duck', text: 'Big News',
+      accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
+    }) as any
+    expect(compLayers(one).find((l: any) => l.ind === 32).hd).toBeUndefined()
+    // Logo: replaces TG logo step only, centred on its bounds
+    // (280,188), mono blue by default, drift keyframes kept.
+    const logoed = await buildPresetFromParams({
+      presetId: 'operator-duck', content: 'logo', logoSvg, secondaryText: 'ignored',
+      accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
+    }) as any
+    const ll = compLayers(logoed)
+    expect(ll.find((l: any) => l.ind === 33).hd).toBe(true)
+    expect(ll.find((l: any) => l.ind === 31).hd).toBeUndefined()
+    expect(ll.find((l: any) => l.ind === 32).hd).toBeUndefined()
+    const content = ll.find((l: any) => l.nm === 'Operator Duck content')
+    expect([content.ip, content.op]).toEqual([160, 220])
+    const lb = bounds(content)
+    expect(lb.cx).toBeCloseTo(280, 0)
+    expect(lb.cy).toBeCloseTo(188, 0)
+    expect(content.ks.p.a).toBe(1) // drift animation preserved
+    const fill = content.shapes[0].it.find((i: any) => i.ty === 'fl').c.k
+    expect(fill[0]).toBeCloseTo(0x30 / 255, 2)
+    expect(fill[1]).toBeCloseTo(0xa3 / 255, 2)
+    expect(fill[2]).toBeCloseTo(0xe6 / 255, 2)
+    expect(gzipSync(Buffer.from(JSON.stringify(logoed))).byteLength).toBeLessThanOrEqual(64 * 1024)
+  })
+
+  it('nokia: pixel plane replaced per morph stage, no carrier slot', async () => {
     const preset = PRESETS.find(p => p.id === 'nokia-phone')!
+    expect([preset.maxLines, preset.maxCharsPerLine]).toEqual([2, 8])
+    expect(preset.slot).toEqual({ cx: 240, cy: 270, w: 300, h: 258 })
     const template = buildPreset(preset, [], { accent: preset.defaultAccent }) as any
     expect(gzipSync(Buffer.from(JSON.stringify(template))).byteLength).toBeLessThan(60 * 1024)
-    const texted = await buildPresetFromParams({
-      presetId: 'nokia-phone', text: 'PARADOX', fontId: 'jetbrains-mono',
-      accent: preset.defaultAccent, style: { colour: '#000000', size: 100 },
-    })
-    expect(gzipSync(Buffer.from(JSON.stringify(texted))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    for (const [label, params] of [
+      ['text', { presetId: 'nokia-phone', text: 'PARADOX', style: { colour: '#000000', size: 100 } }],
+      ['logo', { presetId: 'nokia-phone', content: 'logo' as const, logoSvg, style: { colour: '#000000', size: 100 } }],
+      ['long', { presetId: 'nokia-phone', text: 'ABCDEFGH\nABCDEFGH', style: { colour: '#000000', size: 100 } }],
+    ] as const) {
+      const doc = await buildPresetFromParams({ accent: preset.defaultAccent, ...params }) as any
+      expect(gzipSync(Buffer.from(JSON.stringify(doc))).byteLength, label).toBeLessThanOrEqual(64 * 1024)
+      // Every morph stage carries pixel content centred on the plane
+      // area; solid stage comp_2 is the clean silhouette.
+      for (const id of ['comp_0', 'comp_1', 'comp_2', 'comp_3', 'comp_4', 'comp_5', 'comp_6']) {
+        const layer = compLayers(doc, id)[0]
+        expect(layer.nm, `${label} ${id}`).toBe('Nokia Phone pixel content')
+        const b = bounds(layer)
+        expect(b.cx, `${label} ${id}`).toBeGreaterThan(200)
+        expect(b.cx, `${label} ${id}`).toBeLessThan(280)
+        expect(b.cy, `${label} ${id}`).toBeGreaterThan(230)
+        expect(b.cy, `${label} ${id}`).toBeLessThan(310)
+        // Mono black like the screen.
+        expect(JSON.stringify(layer.shapes)).toContain('"k":[0,0,0,1]')
+      }
+      // Dithered stage is rect pixels, not the original plane paths:
+      // many small axis-aligned rects in one group.
+      const dither = compLayers(doc, 'comp_3')[0]
+      const rects = dither.shapes[0].it.filter((i: any) => i.ty === 'sh')
+      expect(rects.length, label).toBeGreaterThan(8)
+      for (const r of rects) expect(r.ks.k.v).toHaveLength(4)
+      // No separate carrier-name layer was added to the screen comp.
+      const poop = compLayers(doc, 'poop')
+      expect(poop.some((l: any) => l.nm === 'Nokia Phone content')).toBe(false)
+      expect(poop).toHaveLength(14)
+    }
   })
 })

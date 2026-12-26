@@ -77,6 +77,11 @@ export type PresetDef = {
   blurred?: boolean
   /** Slot content is tilted by this many degrees (notebook page). */
   slotRotation?: number
+  /** Number-only slot (Bday candle): digits input, locked typeface. */
+  numeric?: boolean
+  /** Logo mode fits this area instead of slot (Operator board logo
+      sits lower/larger than the step lettering). */
+  logoSlot?: { cx: number; cy: number; w: number; h: number }
   /** Second editable text (notebook pen line; Developer Saying part 2). */
   secondary?: { label: string; hint: string; defaultText: string; maxChars: number; slot: { cx: number; cy: number; w: number; h: number }
     multiline?: boolean; maxLines?: number; maxCharsPerLine?: number; placeholder?: string }
@@ -280,65 +285,87 @@ const developerSaying: PresetDef = {
 }
 
 const bdayDuck: PresetDef = {
-  id: 'bday-duck', category: 'characters', slotType: 'both', name: 'Bday Duck', sub: 'Your age, name or logo on the birthday cake',
-  defaultText: '', defaultColour: '#0090ce', defaultAccent: '#0090ce', multiline: true,
-  defaultFontId: 'fredoka', maxCharsPerLine: 8, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
-  textLabel: 'Age / name on the cake',
+  // v8.11.1: candle number only — no logo, no words. Digits are set
+  // in the original "40" style (blue fill, white outline + halo).
+  id: 'bday-duck', category: 'characters', slotType: 'text', name: 'Bday Duck', sub: 'Change the candle number on the birthday cake',
+  defaultText: '', defaultColour: '#0090ce', defaultAccent: '#0090ce', multiline: false,
+  defaultFontId: 'fredoka', maxCharsPerLine: 3, maxLines: 1, fixedFit: true, hideAccent: true, numeric: true,
+  textLabel: 'Candle number',
+  textHint: 'Up to 3 digits, in the same candle style as the original 40.',
   textSwatches: ['#0090ce', '#ffffff', '#ff5c9d', '#ffd60a', '#8d52c1', '#34c759'],
-  // "40" bounds in ind 18 local space (parent cake scale 75%):
-  slot: { cx: -12, cy: 155, w: 240, h: 135 },
+  // "40" front bounds in ind 18 local space: x-134.8..114.5,
+  // y87.9..227 (parent cake scale 75%).
+  slot: { cx: -10, cy: 157, w: 236, h: 132 },
 }
 
 const flyingDuck: PresetDef = {
   id: 'flying-duck', category: 'characters', slotType: 'both', name: 'Flying Duck', sub: 'Your logo or name on the flying cape',
   defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
-  defaultFontId: 'fredoka', maxCharsPerLine: 8, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
+  defaultFontId: 'fredoka', maxCharsPerLine: 11, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
   textLabel: 'Name on the cape',
   textSwatches: ['#ffffff', '#ffd60a', '#000000', '#fdb563', '#ff5c9d', '#34c759'],
   // Star bounds in sign layer local space (layer scale ~200%):
-  slot: { cx: -1, cy: 2, w: 56, h: 52 },
+  slot: { cx: -1, cy: 2, w: 62, h: 54 },
 }
 
 const mobileDuck: PresetDef = {
   id: 'mobile-duck', category: 'characters', slotType: 'both', name: 'Mobile Duck', sub: 'Your logo or name on every device screen',
   defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
-  defaultFontId: 'fredoka', maxCharsPerLine: 7, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
+  defaultFontId: 'fredoka', maxCharsPerLine: 10, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
   textLabel: 'Name on the screens',
   textHint: 'Shown on the phone, computer and laptop as they cycle.',
   textSwatches: ['#ffffff', '#ffd60a', '#000000', '#fdb563', '#ff5c9d', '#34c759'],
-  slot: { cx: 0, cy: 0, w: 100, h: 84 },
+  // Slot = the phone/computer plane size (112x93); each device
+  // scales it to its own plane, centred on the plane centre.
+  slot: { cx: 0, cy: 0, w: 112, h: 93 },
 }
 
 const newspaperDuck: PresetDef = {
-  id: 'newspaper-duck', category: 'characters', slotType: 'both', name: 'News Paper Duck', sub: 'Your logo or name on the newspaper',
-  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
-  defaultFontId: 'fredoka', maxCharsPerLine: 6, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
-  textLabel: 'Name on the paper',
-  textHint: 'Small spot — a short name reads best.',
+  // v8.11.1: logo only — text editing removed (too small to read).
+  id: 'newspaper-duck', category: 'characters', slotType: 'logo', name: 'News Paper Duck', sub: 'Your logo on the newspaper',
+  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: false,
+  fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
   textSwatches: ['#ffffff', '#ffd60a', '#000000', '#fdb563', '#ff5c9d', '#34c759'],
   // Plane bounds in ind 11 local space (parent paper):
   slot: { cx: 0, cy: 2, w: 62, h: 42 },
 }
 
 const operatorDuck: PresetDef = {
-  id: 'operator-duck', category: 'characters', slotType: 'both', name: 'Operator Duck', sub: 'Your words or logo on the operator board',
+  // v8.11.1: two-step words like the original rotation (Big Update
+  // -> Coming Soon -> logo), logo replaces the TG logo step.
+  id: 'operator-duck', category: 'characters', slotType: 'both', name: 'Operator Duck', sub: 'Two-step words or your logo on the operator board',
   defaultText: '', defaultColour: '#30a3e6', defaultAccent: '#30a3e6', multiline: true,
-  defaultFontId: 'fredoka', maxCharsPerLine: 12, maxLines: 3, fixedFit: true, placement: true, hideAccent: true,
-  textLabel: 'Words on the board',
+  defaultFontId: 'fredoka', maxCharsPerLine: 12, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
+  textLabel: 'Board words — step 1',
+  textHint: 'Leave empty to keep “Big Update”. Step 2 below replaces “Coming Soon”, then your logo step follows.',
   textSwatches: ['#30a3e6', '#000000', '#ff4d4d', '#8d52c1', '#34c759', '#ff9f1c'],
-  // Board visible area right of the duck, comp space:
-  slot: { cx: 340, cy: 138, w: 260, h: 165 },
+  // Step lettering world bounds: Big Update x136..475 y28..100,
+  // Coming Soon x120..487 y30..100 — slot is that board-top area.
+  slot: { cx: 304, cy: 65, w: 350, h: 76 },
+  secondary: {
+    label: 'Board words — step 2', hint: 'Leave empty to keep “Coming Soon”',
+    defaultText: '', maxChars: 26, multiline: true, maxLines: 2, maxCharsPerLine: 12,
+    placeholder: 'e.g. Coming Soon',
+    slot: { cx: 304, cy: 65, w: 350, h: 76 },
+  },
+  // TG logo step world bounds x152..409 y84..293 (drift animated).
+  logoSlot: { cx: 280, cy: 188, w: 250, h: 205 },
 }
 
 const nokiaPhone: PresetDef = {
-  id: 'nokia-phone', category: 'characters', slotType: 'both', name: 'Nokia Phone', sub: 'Your name or logo on the Nokia screen',
-  defaultText: '', defaultColour: '#000000', defaultAccent: '#000000', multiline: false,
-  defaultFontId: 'jetbrains-mono', maxCharsPerLine: 12, maxLines: 1, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
-  textLabel: 'Name on the screen',
-  textHint: 'Carrier-name spot at the top of the screen — keep it short.',
+  // v8.11.1: the pixel plane itself is replaced — user logo/name is
+  // pixelated through the original dither morph stages, mono black
+  // like the screen. No separate carrier-name placement.
+  id: 'nokia-phone', category: 'characters', slotType: 'both', name: 'Nokia Phone', sub: 'Your logo or name as the pixel plane',
+  defaultText: '', defaultColour: '#000000', defaultAccent: '#000000', multiline: true,
+  defaultFontId: 'jetbrains-mono', maxCharsPerLine: 8, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
+  textLabel: 'Pixel name',
+  textHint: 'Replaces the pixel plane — a short name reads best in pixels.',
   textSwatches: ['#000000', '#ffffff', '#7d0909', '#004ba5', '#1e7a46', '#8d52c1'],
-  // Carrier area between signal/envelope (left) and battery (right):
-  slot: { cx: 256, cy: 112, w: 220, h: 44 },
+  // Pixel plane area in morph-comp local space (comp bounds
+  // x60..392 y104..440 across stages; settled plane ~x88..392
+  // y148..396).
+  slot: { cx: 240, cy: 270, w: 300, h: 258 },
 }
 
 export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark]

@@ -419,8 +419,13 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
               </div>
             ) : (
               <input className="text-input" value={text} maxLength={maxPerLine}
-                placeholder={preset.id === 'verified-badge' ? 'Your initials, e.g. AB' : 'Type something short and punchy'} aria-label="Preset text"
-                onChange={e => setText(cleanText(e.target.value))} />
+                inputMode={preset.numeric ? 'numeric' : undefined}
+                pattern={preset.numeric ? '[0-9]*' : undefined}
+                placeholder={preset.numeric ? 'e.g. 40' : preset.id === 'verified-badge' ? 'Your initials, e.g. AB' : 'Type something short and punchy'}
+                aria-label={preset.numeric ? 'Candle number' : 'Preset text'}
+                onChange={e => setText(preset.numeric
+                  ? e.target.value.replace(/\D/g, '').slice(0, maxPerLine)
+                  : cleanText(e.target.value))} />
             )}
             {preset.textHint && <p className="hint">{preset.textHint}</p>}
             {preset.maxCharsPerLine && !preset.textHint && (
@@ -455,7 +460,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
             <Switch checked={gentleMotion} label="Gentle motion" onChange={setGentleMotion} />
           </div>
         )}
-        {preset.secondary && (
+        {preset.secondary && content === 'text' && preset.slotType !== 'logo' && (
           <div className="words-block">
             <div className="words-head">
               <p className="field-label">{preset.secondary.label}</p>
@@ -587,7 +592,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
       </div>
 
       <div className="card accordion-group">
-      {preset.slotType !== 'logo' && content === 'text' && (
+      {preset.slotType !== 'logo' && content === 'text' && !preset.numeric && (
       <Accordion key={`typeface-${content}`} title="Typeface" summary={[fontName]}
         open={openSection === 'typeface'} onToggle={() => toggleSection('typeface')}>
         <div className="font-grid">
