@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react'
 import type { ArtworkTarget } from '../lib/image'
+import type { BrowseState } from '../lib/browse'
 import type { PresetDef } from '../lib/presets'
 import type { AppSettings } from '../lib/settings'
 import type { TelegramWebApp } from '../lib/telegram'
@@ -61,6 +62,10 @@ export type Ctx = {
   setCreations: Dispatch<SetStateAction<Creation[]>>
   favourites: string[]
   toggleFavourite: (id: string) => void
+  /** v8.12.0 browse separation state, owned by the shell so back
+      from the editor restores tab/category/page exactly. */
+  browse: BrowseState
+  setBrowse: (patch: Partial<BrowseState>) => void
   theme: ThemeName
   setTheme: (theme: ThemeName) => void
   settings: AppSettings

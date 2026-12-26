@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Heart } from 'lucide-react'
+import { Heart, Star } from 'lucide-react'
 import type { Ctx } from '../app/types'
 import { fetchQueue } from '../lib/perf'
 import type { PresetDef } from '../lib/presets'
@@ -98,6 +98,12 @@ export function PresetCard({ preset, ctx, onClick }: {
                 onTapOpen={preset.blurred && revealed ? onClick : undefined} />
             : <span className="preset-preview preset-skeleton" role="img" aria-label={`${preset.name} preview loading`} />}
           {concealed && <span className="preset-blur-badge" aria-hidden="true">18+</span>}
+          {preset.paid && (
+            <span className="preset-paid-badge" role="img"
+              aria-label={`Paid preset, ${preset.priceStars ?? 50} Telegram Stars`}>
+              <Star size={12} fill="currentColor" aria-hidden="true" />{preset.priceStars ?? 50}
+            </span>
+          )}
         </span>
         <button type="button" className="preset-card-meta" onClick={onClick}
           aria-label={`Open ${preset.name} editor`}>

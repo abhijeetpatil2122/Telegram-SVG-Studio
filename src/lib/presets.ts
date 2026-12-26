@@ -75,6 +75,12 @@ export type PresetDef = {
       when playback stops; editor badge toggles. Set on every adult
       preset so future 18+ additions inherit it. */
   blurred?: boolean
+  /** Paid preset (v8.12.0 UI separation): shown in the Paid tab
+      with a Stars badge. Tagging only for now — creation is NOT
+      locked yet; Stars payment/unlock lands later. */
+  paid?: boolean
+  /** Placeholder Stars price shown on the badge until payment. */
+  priceStars?: number
   /** Slot content is tilted by this many degrees (notebook page). */
   slotRotation?: number
   /** Number-only slot (Bday candle): digits input, locked typeface. */
@@ -230,7 +236,7 @@ const faceCard: PresetDef = {
 }
 
 const flag: PresetDef = {
-  id: 'flag', category: 'badges-gifts', slotType: 'both', name: 'Flag', sub: 'Your logo or name waving on a flag',
+  id: 'flag', category: 'badges-gifts', slotType: 'both', paid: true, priceStars: 50, name: 'Flag', sub: 'Your logo or name waving on a flag',
   defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
   defaultFontId: 'inter', maxCharsPerLine: 16, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
   textLabel: 'Name on the flag',
@@ -244,7 +250,7 @@ const flag: PresetDef = {
 const afterDark: PresetDef = {
   // Display name Club Dancer; id stays 'after-dark' so favourites
   // and inventory entries saved under it keep working.
-  id: 'after-dark', category: 'adult', slotType: 'both', name: 'Club Dancer', sub: 'Your logo or short name on the club animation',
+  id: 'after-dark', category: 'adult', slotType: 'both', paid: true, priceStars: 50, name: 'Club Dancer', sub: 'Your logo or short name on the club animation',
   defaultText: '', defaultColour: '#ffffff', defaultAccent: '#000000', multiline: true,
   // The slot is tiny in world space (486x440 comp at ~11% layer
   // scale = ~54x50px on the 512 canvas), so words are capped hard
@@ -333,7 +339,7 @@ const newspaperDuck: PresetDef = {
 const operatorDuck: PresetDef = {
   // v8.11.1: two-step words like the original rotation (Big Update
   // -> Coming Soon -> logo), logo replaces the TG logo step.
-  id: 'operator-duck', category: 'characters', slotType: 'both', name: 'Operator Duck', sub: 'Two-step words or your logo on the operator board',
+  id: 'operator-duck', category: 'characters', slotType: 'both', paid: true, priceStars: 50, name: 'Operator Duck', sub: 'Two-step words or your logo on the operator board',
   defaultText: '', defaultColour: '#30a3e6', defaultAccent: '#30a3e6', multiline: true,
   defaultFontId: 'fredoka', maxCharsPerLine: 12, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
   textLabel: 'Board words — step 1',
@@ -356,7 +362,7 @@ const nokiaPhone: PresetDef = {
   // v8.11.1: the pixel plane itself is replaced — user logo/name is
   // pixelated through the original dither morph stages, mono black
   // like the screen. No separate carrier-name placement.
-  id: 'nokia-phone', category: 'characters', slotType: 'both', name: 'Nokia Phone', sub: 'Your logo or name as the pixel plane',
+  id: 'nokia-phone', category: 'characters', slotType: 'both', paid: true, priceStars: 50, name: 'Nokia Phone', sub: 'Your logo or name as the pixel plane',
   defaultText: '', defaultColour: '#000000', defaultAccent: '#000000', multiline: true,
   defaultFontId: 'jetbrains-mono', maxCharsPerLine: 8, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
   textLabel: 'Pixel name',

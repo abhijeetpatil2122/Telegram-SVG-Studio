@@ -120,6 +120,10 @@ export type PresetDef = {
   placement?: boolean
   /** 18+ card blur (client card behaviour; mirrored metadata). */
   blurred?: boolean
+  /** Paid preset (v8.12.0, mirrored): Stars badge/tab tagging only,
+      no payment lock yet. Server copy is where enforcement will live. */
+  paid?: boolean
+  priceStars?: number
   /** Slot content is tilted by this many degrees (notebook page). */
   slotRotation?: number
   /** Number-only slot (Bday candle): digits, locked typeface. */
@@ -942,7 +946,7 @@ const faceCard: PresetDef = {
    at ip/op in preview (top-left flick frames 21/101, v8.5.1);
    Telegram rlottie fades them either way, product unchanged. */
 const flag: PresetDef = {
-  id: 'flag', category: 'badges-gifts', slotType: 'both', name: 'Flag', sub: 'Your logo or name waving on a flag',
+  id: 'flag', category: 'badges-gifts', slotType: 'both', paid: true, priceStars: 50, name: 'Flag', sub: 'Your logo or name waving on a flag',
   defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
   defaultFontId: 'inter', maxCharsPerLine: 16, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
   textLabel: 'Name on the flag',
@@ -996,7 +1000,7 @@ const flag: PresetDef = {
    Editor opens in logo mode (placeholder); empty words keep the
    placeholder default. */
 const afterDark: PresetDef = {
-  id: 'after-dark', category: 'adult', slotType: 'both', name: 'Club Dancer', sub: 'Your logo or short name on the club animation',
+  id: 'after-dark', category: 'adult', slotType: 'both', paid: true, priceStars: 50, name: 'Club Dancer', sub: 'Your logo or short name on the club animation',
   defaultText: '', defaultColour: '#ffffff', defaultAccent: '#000000', multiline: true,
   defaultFontId: 'anton', maxCharsPerLine: 5, maxLines: 2,
   fixedFit: true, placement: true, hideAccent: true, blurred: true,
@@ -1341,7 +1345,7 @@ const operatorDuck: PresetDef = {
   // step 2 replaces Coming Soon (99-160), logo replaces the TG logo
   // step (160-220, drift keyframes kept). Empty step keeps that
   // original. Lettering fill is #30a3e6; logo mono-takes it too.
-  id: 'operator-duck', category: 'characters', slotType: 'both', name: 'Operator Duck', sub: 'Two-step words or your logo on the operator board',
+  id: 'operator-duck', category: 'characters', slotType: 'both', paid: true, priceStars: 50, name: 'Operator Duck', sub: 'Two-step words or your logo on the operator board',
   defaultText: '', defaultColour: '#30a3e6', defaultAccent: '#30a3e6', multiline: true,
   defaultFontId: 'fredoka', maxCharsPerLine: 12, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
   textLabel: 'Board words — step 1',
@@ -1504,7 +1508,7 @@ const nokiaPhone: PresetDef = {
   // (solid) play in 12f windows; each stage's artwork is replaced
   // with the user logo/name pixelated at that stage's coarseness,
   // mono black like the screen, windows/placement untouched.
-  id: 'nokia-phone', category: 'characters', slotType: 'both', name: 'Nokia Phone', sub: 'Your logo or name as the pixel plane',
+  id: 'nokia-phone', category: 'characters', slotType: 'both', paid: true, priceStars: 50, name: 'Nokia Phone', sub: 'Your logo or name as the pixel plane',
   defaultText: '', defaultColour: '#000000', defaultAccent: '#000000', multiline: true,
   defaultFontId: 'jetbrains-mono', maxCharsPerLine: 8, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
   textLabel: 'Pixel name',

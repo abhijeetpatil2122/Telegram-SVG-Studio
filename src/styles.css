@@ -1,4 +1,4 @@
-/* StickerForge v8.10.1 design system — Telegram Android grouped style.
+/* StickerForge v8.12.0 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
@@ -1821,4 +1821,110 @@ button.preset-blur-badge.editor-blur-toggle.is-off { opacity: .5; }
 .app-header .header-labels .wordmark {
   width: max-content;
   max-width: none;
+}
+
+/* ---------- v8.12.0: browse separation ----------
+   Centred All | Free | Paid pill (segmented spring glide) with a
+   3-dot Categories menu at the right edge (spacer keeps the pill
+   truly centred), directional content slide on tab/page change,
+   pagination pill, Stars badge on paid cards. Transform/opacity
+   motion only; low-end + reduced-motion get no slide. */
+.browse-bar {
+  display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center; gap: 8px; width: 100%; min-width: 0;
+  scroll-margin-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 86px);
+}
+.browse-tabs { width: min(100%, 340px); margin-inline: auto; min-width: 0; }
+.browse-tabs .segmented button { min-height: 44px; font-size: 14.5px; white-space: nowrap; }
+.category-menu-wrap { position: relative; justify-self: end; }
+.category-menu-btn {
+  position: relative; width: 44px; height: 44px; border-radius: var(--radius-chip);
+  display: grid; place-items: center; color: var(--muted-strong);
+  transition: transform .3s var(--spring), color .25s var(--ease-out);
+}
+.category-menu-btn:active { transform: scale(.88); }
+.category-menu-btn.is-filtered { color: var(--accent-text, var(--accent)); }
+.category-menu-dot {
+  position: absolute; top: 7px; right: 7px; width: 8px; height: 8px;
+  border-radius: 50%; background: var(--accent);
+}
+.category-menu {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 30;
+  width: min(264px, calc(100vw - 32px)); padding: 6px;
+  border-radius: 22px; background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--separator), 0 18px 44px rgba(0, 0, 0, .28);
+  display: flex; flex-direction: column;
+  animation: category-menu-in .28s var(--spring-soft);
+  transform-origin: top right;
+}
+@keyframes category-menu-in {
+  from { opacity: 0; transform: translateY(-6px) scale(.96); }
+}
+.category-menu button {
+  display: flex; align-items: center; gap: 10px; min-height: 48px;
+  padding: 10px 14px; border-radius: 16px; text-align: left;
+  font-size: 16px; font-weight: 550; color: var(--text);
+  transition: background .2s var(--ease-out), transform .2s var(--spring-soft);
+}
+.category-menu button:active { transform: scale(.98); }
+.category-menu button.is-active { color: var(--accent-text, var(--accent)); font-weight: 650; }
+.category-menu-label { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 7px; }
+.category-menu-count { color: var(--hint); font-size: 14px; font-variant-numeric: tabular-nums; }
+.browse-grid.slide-from-right { animation: browse-slide-right .38s var(--spring-soft); }
+.browse-grid.slide-from-left { animation: browse-slide-left .38s var(--spring-soft); }
+@keyframes browse-slide-right {
+  from { opacity: 0; transform: translateX(34px); }
+}
+@keyframes browse-slide-left {
+  from { opacity: 0; transform: translateX(-34px); }
+}
+.pagination {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  width: 100%; padding: 4px 0 2px;
+}
+.pagination-btn {
+  width: 44px; height: 44px; border-radius: var(--radius-chip); flex: none;
+  display: grid; place-items: center; color: var(--muted-strong);
+  transition: transform .3s var(--spring), opacity .25s var(--ease-out);
+}
+.pagination-btn:active { transform: scale(.88); }
+.pagination-btn:disabled { opacity: .35; pointer-events: none; }
+.pagination-pages {
+  display: inline-flex; align-items: center; gap: 4px; padding: 5px;
+  border-radius: var(--radius-chip); background: var(--surface-2);
+}
+.pagination-page {
+  min-width: 38px; min-height: 38px; padding: 0 10px; border-radius: var(--radius-chip);
+  font-size: 15px; font-weight: 600; color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  transition: background .3s var(--spring-soft), color .25s var(--ease-out), transform .2s var(--spring-soft);
+}
+.pagination-page:active { transform: scale(.92); }
+.pagination-page.is-active {
+  background: var(--surface); color: var(--text); font-weight: 700;
+  box-shadow: var(--glass-highlight), 0 3px 10px rgba(0, 0, 0, .16);
+}
+.pagination-count {
+  color: var(--hint); font-size: 13.5px; font-variant-numeric: tabular-nums;
+  min-width: 34px; text-align: center;
+}
+.preset-paid-badge {
+  position: absolute; left: 8px; bottom: 8px; z-index: 3;
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 9px; border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+  color: #f5a623; font-size: 12.5px; font-weight: 800; line-height: 1.2;
+  box-shadow: inset 0 0 0 1px var(--separator), var(--shadow-card);
+  pointer-events: none;
+}
+:root[data-sf-perf="low"] .browse-grid,
+:root[data-sf-perf="low"] .category-menu { animation: none; }
+:root[data-sf-perf="low"] .preset-paid-badge {
+  background: var(--surface);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .browse-grid, .category-menu { animation: none; }
 }

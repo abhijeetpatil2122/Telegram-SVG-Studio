@@ -7,6 +7,7 @@ import { HeaderTgsMark } from '../components/Preview'
 import { CreateScreen } from '../screens/Home'
 import type { ArtworkTarget } from '../lib/image'
 import { PRESETS, type PresetDef } from '../lib/presets'
+import { DEFAULT_BROWSE, type BrowseState } from '../lib/browse'
 import { loadSettings, readLocalSettings, saveSettings, type AppSettings } from '../lib/settings'
 import { applyTelegramTheme, getTelegramWebApp, haptic, isInsideTelegram } from '../lib/telegram'
 
@@ -123,6 +124,16 @@ export default function App() {
   }, [notice, noticeSeq])
   const [downloading, setDownloading] = useState('')
   const [presetDef, setPresetDef] = useState<PresetDef>(PRESETS[0])
+  // v8.12.0 browse separation: tab/category/page live in the shell
+  // (screens unmount in the editor), and the editor remembers where
+  // it was opened from + that scroll position, so Telegram Back
+  // returns to the exact place the user entered from.
+  const [browse, setBrowseState] = useState<BrowseState>(DEFAULT_BROWSE)
+  const setBrowse = useCallback((patch: Partial<BrowseState>) => {
+    setBrowseState(prev => ({ ...prev, ...patch }))
+  }, [])
+  const editorOrigin = useRef<{ screen: Screen; scrollTop: number }>({ screen: 'create', scrollTop: 0 })
+  const pendingRestore = useRef<{ screen: Screen; scrollTop: number } | null>(null)
   const [cta, setCta] = useState<CtaState | null>(null)
   const [sendConfigured, setSendConfigured] = useState(false)
   const [sending, setSending] = useState('')
@@ -234,6 +245,17 @@ export default function App() {
   }, [applyCollapse])
   useEffect(() => () => { if (collapseRaf.current) window.cancelAnimationFrame(collapseRaf.current) }, [])
   useEffect(() => {
+    const restore = pendingRestore.current
+    if (restore && restore.screen === screen) {
+      pendingRestore.current = null
+      // Double rAF: the paginated grid must lay out before the
+      // saved offset is reachable.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        viewRef.current?.scrollTo({ top: restore.scrollTop, left: 0 })
+        applyCollapse(restore.scrollTop, true)
+      }))
+      return
+    }
     viewRef.current?.scrollTo({ top: 0, left: 0 })
     applyCollapse(0, true)
   }, [screen, presetDef.id, applyCollapse])
@@ -243,7 +265,12 @@ export default function App() {
     const back = tg?.BackButton
     if (!insideTelegram || !back) return
     if (!isSubPage) { try { back.hide() } catch { /* optional */ } return }
-    const onBack = () => go(screen === 'editor' ? 'presets' : 'create')
+    const onBack = () => {
+      if (screen === 'editor') {
+        pendingRestore.current = { ...editorOrigin.current }
+        go(editorOrigin.current.screen)
+      } else go('create')
+    }
     try { back.onClick(onBack); back.show() } catch { /* optional */ }
     return () => { try { back.offClick(onBack) } catch { /* optional */ } }
   }, [tg, insideTelegram, isSubPage, screen, go])
@@ -298,7 +325,13 @@ export default function App() {
     return { svg: String(data.svg || ''), tgsBlob, webpBlob, pngBlob, tgsBytes: Number(data.tgsBytes || tgsBlob?.size || 0), paths: Number(data.paths || 0), profile: String(data.profile || 'Auto'), note: String(data.tgsError || prepared.sourceNote || '') }
   }, [authHeaders])
 
-  const openPreset = useCallback((preset: PresetDef) => { setPresetDef(preset); go('editor') }, [go])
+  const openPreset = useCallback((preset: PresetDef) => {
+    editorOrigin.current = {
+      screen: screen === 'presets' ? 'presets' : 'create',
+      scrollTop: viewRef.current?.scrollTop ?? 0,
+    }
+    setPresetDef(preset); go('editor')
+  }, [go, screen])
   // Memoized (v8.2.1): a fresh ctx object every render made the
   // editor preview rebuild on unrelated state (notice, CTA). Notice
   // and CTA themselves are deliberately not ctx fields.
@@ -306,9 +339,10 @@ export default function App() {
     tg, go, download, downloading, setNotice, saveCreation, convert, creations, setCreations,
     theme, setTheme, inside: insideTelegram, canSend, sending, sendToChat, setCta, openPreset,
     favourites, toggleFavourite, authHeaders, settings, settingsReady, updateSettings,
+    browse, setBrowse,
   }), [tg, go, download, downloading, setNotice, saveCreation, convert, creations, setCreations,
     theme, setTheme, insideTelegram, canSend, sending, sendToChat, setCta, openPreset, favourites,
-    toggleFavourite, authHeaders, settings, settingsReady, updateSettings])
+    toggleFavourite, authHeaders, settings, settingsReady, updateSettings, browse, setBrowse])
 
   if ((!insideTelegram || !tg?.initData) && !devBypass) {
     return (
