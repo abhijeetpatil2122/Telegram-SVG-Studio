@@ -7,11 +7,12 @@ import handler from '../api/preset.js'
 import { validateTelegramTgs } from '../api/lib/sticker.js'
 
 describe('v5.9 preset TGS templates (server-side)', () => {
-  it('ships 15 presets in 4 clear categories, originals removed (v8.8.0), duck set (v8.9.0), developer saying (v8.10.0)', () => {
-    expect(PRESETS.length).toBe(15)
+  it('ships 21 presets in 4 clear categories, originals removed (v8.8.0), duck sets (v8.9.0/v8.11.0), developer saying (v8.10.0), nokia phone (v8.11.0)', () => {
+    expect(PRESETS.length).toBe(21)
     expect(PRESETS.map(p => p.id)).toEqual([
       'duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck',
       'announcement-duck', 'press-duck', 'store-duck', 'developer-saying',
+      'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone',
       'verified-badge', 'gift-notebook', 'flex-button', 'face-card', 'flag',
       'cube-text', 'after-dark',
     ])
@@ -26,7 +27,7 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     expect(PRESETS.filter(p => p.slotType === 'text').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'hello-duck', 'developer-saying', 'gift-notebook'])
     expect(PRESETS.map(p => p.id)).toContain('cube-text')
     expect(PRESETS.map(p => p.id)).not.toContain('megaphone')
-    expect(PRESETS.filter(p => p.category === 'characters').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying'])
+    expect(PRESETS.filter(p => p.category === 'characters').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone'])
     expect(PRESETS.filter(p => p.category === 'badges-gifts').map(p => p.id)).toEqual(['verified-badge', 'gift-notebook', 'flex-button', 'face-card', 'flag'])
     expect(PRESETS.filter(p => p.category === 'text-lettering').map(p => p.id)).toEqual(['cube-text'])
     expect(PRESETS.filter(p => p.category === 'adult').map(p => p.id)).toEqual(['after-dark'])
@@ -34,9 +35,9 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     expect(CLIENT_PRESETS.map(p => p.category)).toEqual(PRESETS.map(p => p.category))
     expect(PRESETS.find(p => p.id === 'pepe-banner')!.defaultFontId).toBe('luckiest-guy')
     for (const preset of PRESETS) {
-      expect(preset.slot.w).toBeGreaterThanOrEqual(80)
+      expect(preset.slot.w).toBeGreaterThanOrEqual(50)
       expect(preset.slot.h).toBeGreaterThanOrEqual(30)
-      if (!['verified-badge', 'pepe-banner', 'face-card', 'flag', 'after-dark', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying'].includes(preset.id)) expect(preset.defaultText.length).toBeGreaterThan(0)
+      if (!['verified-badge', 'pepe-banner', 'face-card', 'flag', 'after-dark', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying','bday-duck','flying-duck','mobile-duck','newspaper-duck','operator-duck','nokia-phone'].includes(preset.id)) expect(preset.defaultText.length).toBeGreaterThan(0)
     }
   })
 
@@ -48,7 +49,7 @@ describe('v5.9 preset TGS templates (server-side)', () => {
         fill: '#123abc',
       }]
       const doc = buildPreset(preset, slot, { accent: preset.defaultAccent })
-      if (['duck-tag','angry-duck','cube-text','gift-notebook','flex-button','verified-badge','pepe-banner','face-card','flag','after-dark','hello-duck','announcement-duck','press-duck','store-duck','developer-saying'].includes(preset.id)) {
+      if (['duck-tag','angry-duck','cube-text','gift-notebook','flex-button','verified-badge','pepe-banner','face-card','flag','after-dark','hello-duck','announcement-duck','press-duck','store-duck','developer-saying','bday-duck','flying-duck','mobile-duck','newspaper-duck','operator-duck','nokia-phone'].includes(preset.id)) {
         // Real duck templates use precomp assets, which our strict
         // validator rejects; check Telegram headline specs instead.
         expect(doc.tgs).toBe(1); expect(doc.fr).toBe(60)
@@ -74,7 +75,7 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     for (const preset of PRESETS) {
       const doc = buildPreset(preset, placeholderSlot(preset, preset.defaultColour),
         { accent: preset.defaultAccent })
-      if (!['duck-tag','angry-duck','cube-text','gift-notebook','flex-button','verified-badge','pepe-banner','face-card','flag','after-dark','hello-duck','announcement-duck','press-duck','store-duck','developer-saying'].includes(preset.id)) expect(() => validateTelegramTgs(doc)).not.toThrow()
+      if (!['duck-tag','angry-duck','cube-text','gift-notebook','flex-button','verified-badge','pepe-banner','face-card','flag','after-dark','hello-duck','announcement-duck','press-duck','store-duck','developer-saying','bday-duck','flying-duck','mobile-duck','newspaper-duck','operator-duck','nokia-phone'].includes(preset.id)) expect(() => validateTelegramTgs(doc)).not.toThrow()
     }
   })
 
@@ -488,7 +489,7 @@ describe('v5.4 template presets + transparent stills', () => {
     expect(flag.placement).toBe(true)
     // Both-slot templates share placement; text-only fixed stay locked.
     expect(PRESETS.filter(p => p.placement).map(p => p.id))
-      .toEqual(['pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'verified-badge', 'flex-button', 'flag', 'cube-text', 'after-dark'])
+      .toEqual(['pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'verified-badge', 'flex-button', 'flag', 'cube-text', 'after-dark'])
     const bounds = (doc: any) => {
       const content = doc.layers.find((l: any) => l.nm === 'Flag content')
       const pts = content.shapes.flatMap((g: any) =>
@@ -1067,5 +1068,72 @@ describe('v5.5 server-side preset endpoint', () => {
       expect(existsSync(new URL(`../api/_assets/${id}.json`, import.meta.url))).toBe(true)
       expect(meta).not.toContain(`${id}.json`)
     }
+  })
+})
+
+describe('v8.11.0 duck set 2 + Nokia Phone', () => {
+  const ids = ['bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone']
+  it('all six are both-slot Characters with placement, exact untouched, as-is preview', async () => {
+    for (const id of ids) {
+      const preset = PRESETS.find(p => p.id === id)!
+      expect(preset.category).toBe('characters')
+      expect(preset.slotType).toBe('both')
+      expect(preset.placement).toBe(true)
+      const template = JSON.parse(readFileSync(new URL(`../api/_assets/${id}.json`, import.meta.url), 'utf8'))
+      expect(buildPreset(preset, [], { accent: preset.defaultAccent })).toEqual(template)
+      const preview = await buildPresetFromParams({
+        presetId: id, text: '', preview: true,
+        accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
+      })
+      expect(preview).toEqual(template)
+      // No credit names anywhere in the template.
+      expect(JSON.stringify(template)).not.toMatch(/DMJ|fraxport|fraxframe|fraxmotion/)
+    }
+  })
+
+  it('text and logo customise every slot and stay under 64 KB', async () => {
+    const logoSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#ff0000"/></svg>'
+    for (const id of ids) {
+      const preset = PRESETS.find(p => p.id === id)!
+      const texted = await buildPresetFromParams({
+        presetId: id, text: 'VIP', fontId: preset.defaultFontId,
+        accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
+      })
+      expect(gzipSync(Buffer.from(JSON.stringify(texted))).byteLength).toBeLessThanOrEqual(64 * 1024)
+      const logoed = await buildPresetFromParams({
+        presetId: id, content: 'logo', logoSvg,
+        accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
+      })
+      expect(gzipSync(Buffer.from(JSON.stringify(logoed))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    }
+  })
+
+  it('clone sync: originals hidden, content inherits parent/ks', () => {
+    const slot = [{ paths: [roundedRect(0, 0, 40, 40, 10)], fill: '#123abc' }]
+    const bday = buildPreset(PRESETS.find(p => p.id === 'bday-duck')!, slot, { accent: '#0090ce' }) as any
+    expect(bday.layers.find((l: any) => l.ind === 18).hd).toBe(true)
+    const bdayContent = bday.layers.find((l: any) => l.ind === 26)
+    expect(bdayContent.parent).toBe(16)
+    expect(bdayContent.ks).toEqual(bday.layers.find((l: any) => l.ind === 18).ks)
+    const op = buildPreset(PRESETS.find(p => p.id === 'operator-duck')!, slot, { accent: '#30a3e6' }) as any
+    const comp = op.assets.find((a: any) => a.id === 'comp_0')
+    for (const ind of [30, 31, 32, 33]) expect(comp.layers.find((l: any) => l.ind === ind).hd).toBe(true)
+    const mobile = buildPreset(PRESETS.find(p => p.id === 'mobile-duck')!, slot, { accent: '#ffffff' }) as any
+    const mcomp = mobile.assets.find((a: any) => a.id === 'comp_0')
+    for (const ind of [2, 3, 4]) {
+      const device = mcomp.layers.find((l: any) => l.ind === ind)
+      expect(JSON.stringify(device.shapes[0])).toContain('0.07')
+    }
+  })
+
+  it('nokia template is cleaned and customised export fits', async () => {
+    const preset = PRESETS.find(p => p.id === 'nokia-phone')!
+    const template = buildPreset(preset, [], { accent: preset.defaultAccent }) as any
+    expect(gzipSync(Buffer.from(JSON.stringify(template))).byteLength).toBeLessThan(60 * 1024)
+    const texted = await buildPresetFromParams({
+      presetId: 'nokia-phone', text: 'PARADOX', fontId: 'jetbrains-mono',
+      accent: preset.defaultAccent, style: { colour: '#000000', size: 100 },
+    })
+    expect(gzipSync(Buffer.from(JSON.stringify(texted))).byteLength).toBeLessThanOrEqual(64 * 1024)
   })
 })

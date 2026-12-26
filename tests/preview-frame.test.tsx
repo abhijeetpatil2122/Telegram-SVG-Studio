@@ -26,9 +26,9 @@ describe('static preview frame', () => {
   })
 
   it('every preset card doc has a valid settled frame', () => {
-    expect(PRESETS).toHaveLength(15)
+    expect(PRESETS).toHaveLength(21)
     for (const preset of PRESETS) {
-      const doc = ['face-card','flag','after-dark','hello-duck','announcement-duck','press-duck','store-duck','developer-saying'].includes(preset.id)
+      const doc = ['face-card','flag','after-dark','hello-duck','announcement-duck','press-duck','store-duck','developer-saying','bday-duck','flying-duck','mobile-duck','newspaper-duck','operator-duck','nokia-phone'].includes(preset.id)
         ? buildPreset(preset, [], { accent: preset.defaultAccent })
         : buildPreset(preset, placeholderSlot(preset, preset.defaultColour), { accent: preset.defaultAccent })
       const total = Math.floor(Number(doc.op) - Number(doc.ip))

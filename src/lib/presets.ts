@@ -279,4 +279,66 @@ const developerSaying: PresetDef = {
   },
 }
 
-export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark]
+const bdayDuck: PresetDef = {
+  id: 'bday-duck', category: 'characters', slotType: 'both', name: 'Bday Duck', sub: 'Your age, name or logo on the birthday cake',
+  defaultText: '', defaultColour: '#0090ce', defaultAccent: '#0090ce', multiline: true,
+  defaultFontId: 'fredoka', maxCharsPerLine: 8, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
+  textLabel: 'Age / name on the cake',
+  textSwatches: ['#0090ce', '#ffffff', '#ff5c9d', '#ffd60a', '#8d52c1', '#34c759'],
+  // "40" bounds in ind 18 local space (parent cake scale 75%):
+  slot: { cx: -12, cy: 155, w: 240, h: 135 },
+}
+
+const flyingDuck: PresetDef = {
+  id: 'flying-duck', category: 'characters', slotType: 'both', name: 'Flying Duck', sub: 'Your logo or name on the flying cape',
+  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
+  defaultFontId: 'fredoka', maxCharsPerLine: 8, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
+  textLabel: 'Name on the cape',
+  textSwatches: ['#ffffff', '#ffd60a', '#000000', '#fdb563', '#ff5c9d', '#34c759'],
+  // Star bounds in sign layer local space (layer scale ~200%):
+  slot: { cx: -1, cy: 2, w: 56, h: 52 },
+}
+
+const mobileDuck: PresetDef = {
+  id: 'mobile-duck', category: 'characters', slotType: 'both', name: 'Mobile Duck', sub: 'Your logo or name on every device screen',
+  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
+  defaultFontId: 'fredoka', maxCharsPerLine: 7, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
+  textLabel: 'Name on the screens',
+  textHint: 'Shown on the phone, computer and laptop as they cycle.',
+  textSwatches: ['#ffffff', '#ffd60a', '#000000', '#fdb563', '#ff5c9d', '#34c759'],
+  slot: { cx: 0, cy: 0, w: 100, h: 84 },
+}
+
+const newspaperDuck: PresetDef = {
+  id: 'newspaper-duck', category: 'characters', slotType: 'both', name: 'News Paper Duck', sub: 'Your logo or name on the newspaper',
+  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
+  defaultFontId: 'fredoka', maxCharsPerLine: 6, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
+  textLabel: 'Name on the paper',
+  textHint: 'Small spot — a short name reads best.',
+  textSwatches: ['#ffffff', '#ffd60a', '#000000', '#fdb563', '#ff5c9d', '#34c759'],
+  // Plane bounds in ind 11 local space (parent paper):
+  slot: { cx: 0, cy: 2, w: 62, h: 42 },
+}
+
+const operatorDuck: PresetDef = {
+  id: 'operator-duck', category: 'characters', slotType: 'both', name: 'Operator Duck', sub: 'Your words or logo on the operator board',
+  defaultText: '', defaultColour: '#30a3e6', defaultAccent: '#30a3e6', multiline: true,
+  defaultFontId: 'fredoka', maxCharsPerLine: 12, maxLines: 3, fixedFit: true, placement: true, hideAccent: true,
+  textLabel: 'Words on the board',
+  textSwatches: ['#30a3e6', '#000000', '#ff4d4d', '#8d52c1', '#34c759', '#ff9f1c'],
+  // Board visible area right of the duck, comp space:
+  slot: { cx: 340, cy: 138, w: 260, h: 165 },
+}
+
+const nokiaPhone: PresetDef = {
+  id: 'nokia-phone', category: 'characters', slotType: 'both', name: 'Nokia Phone', sub: 'Your name or logo on the Nokia screen',
+  defaultText: '', defaultColour: '#000000', defaultAccent: '#000000', multiline: false,
+  defaultFontId: 'jetbrains-mono', maxCharsPerLine: 12, maxLines: 1, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
+  textLabel: 'Name on the screen',
+  textHint: 'Carrier-name spot at the top of the screen — keep it short.',
+  textSwatches: ['#000000', '#ffffff', '#7d0909', '#004ba5', '#1e7a46', '#8d52c1'],
+  // Carrier area between signal/envelope (left) and battery (right):
+  slot: { cx: 256, cy: 112, w: 220, h: 44 },
+}
+
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark]

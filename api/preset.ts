@@ -16,7 +16,9 @@
    text plus optional shirt branding (logo or short name).
    v8.10.1: Developer Saying custom text pops word-by-word staggered
    like the original (was one whole-block scale); longer saying
-   capacity (part 1: 4 lines x 14, part 2: 3 lines x 14). */
+   capacity (part 1: 4 lines x 14, part 2: 3 lines x 14).
+   v8.11.0: Bday/Flying/Mobile/News Paper/Operator Duck + Nokia
+   Phone added — 21 presets. */
 
 import duckTagTemplate from './_assets/duck-tag.json' with { type: 'json' }
 import angryDuckTemplate from './_assets/angry-duck.json' with { type: 'json' }
@@ -33,6 +35,12 @@ import announcementDuckTemplate from './_assets/announcement-duck.json' with { t
 import pressDuckTemplate from './_assets/press-duck.json' with { type: 'json' }
 import storeDuckTemplate from './_assets/store-duck.json' with { type: 'json' }
 import developerSayingTemplate from './_assets/developer-saying.json' with { type: 'json' }
+import bdayDuckTemplate from './_assets/bday-duck.json' with { type: 'json' }
+import flyingDuckTemplate from './_assets/flying-duck.json' with { type: 'json' }
+import mobileDuckTemplate from './_assets/mobile-duck.json' with { type: 'json' }
+import newspaperDuckTemplate from './_assets/newspaper-duck.json' with { type: 'json' }
+import operatorDuckTemplate from './_assets/operator-duck.json' with { type: 'json' }
+import nokiaPhoneTemplate from './_assets/nokia-phone.json' with { type: 'json' }
 
 export type Pt = [number, number]
 export type ShapePath = { v: Pt[]; i: Pt[]; o: Pt[]; c: boolean }
@@ -1149,7 +1157,211 @@ const developerSaying: PresetDef = {
   },
 }
 
-export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark]
+/* ---------- Duck set 2 + Nokia Phone (user-provided TGS, v8.11.0) ----------
+   Indexed from the zip: Bday / Flying / Mobile / News Paper /
+   Operator Duck + Nokia Phone. All 512x512 60fps, no visible credit
+   text (credits only in doc/layer names, stripped), no flag-style
+   animated layer-opacity + group-opacity flicker pattern. Card/
+   preview AS-IS; empty slot exports the template exact. Clone-method
+   slots:
+   - Bday (ip61 op241): "40" candle lettering ind 18 (parent cake
+     ind 16), bounds x-139..115 y84..227 local. Content clones ind 18.
+   - Flying (120f): white star "sign" ind 43 (parent body ind 44),
+     bounds x-30..28 y-25..29, layer scale ~200%. Content clones it;
+     mono white like the star.
+   - Mobile (180f): three devices (ind 2/3/4) cycle, each with a
+     white plane as shapes[0]. Slot replaces that group inside each
+     device layer (translated/scaled to each plane centre), so it
+     rides every device's slide/scale exactly; mono white.
+   - News Paper (ip60 op240): white plane ind 11 (parent paper
+     ind 12), bounds 65x45. Content clones ind 11; mono white.
+   - Operator (180f): board lettering Big Update ind 31 / Coming
+     Soon ind 32 / TG logo ind 33 rotate in windows. Custom content
+     hides all three and sits centred on the board (visible area
+     right of the duck) for the whole loop, Fredoka blue #30a3e6
+     like the original lettering.
+   - Nokia Phone (144f): orange Nokia screen, dithered plane morph
+     (comp_0..6 windows), Menu/Back + signal/battery layer ind 27.
+     Junk/credit link layers removed and numbers rounded (62.8KB ->
+     ~56.9KB gzip) so customisation stays under 64KB; slot is the
+     carrier-name area top-centre of the screen, mono black. */
+const translateSlot = (slot: SlotGroup[], tx: number, ty: number, sx = 1, sy = sx) =>
+  slot.map(g => grp(g.paths.map(path => ({
+    v: path.v.map(([x, y]) => [r2(x * sx + tx), r2(y * sy + ty)] as Pt),
+    i: path.i.map(([x, y]) => [r2(x * sx), r2(y * sy)] as Pt),
+    o: path.o.map(([x, y]) => [r2(x * sx), r2(y * sy)] as Pt),
+    c: path.c,
+  })), { ...g }))
+
+const bdayDuck: PresetDef = {
+  id: 'bday-duck', category: 'characters', slotType: 'both', name: 'Bday Duck', sub: 'Your age, name or logo on the birthday cake',
+  defaultText: '', defaultColour: '#0090ce', defaultAccent: '#0090ce', multiline: true,
+  defaultFontId: 'fredoka', maxCharsPerLine: 8, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
+  textLabel: 'Age / name on the cake',
+  textSwatches: ['#0090ce', '#ffffff', '#ff5c9d', '#ffd60a', '#8d52c1', '#34c759'],
+  // "40" bounds in ind 18 local space (parent cake scale 75%):
+  slot: { cx: -12, cy: 155, w: 240, h: 135 },
+  build(slot) {
+    const doc = cloneDoc(bdayDuckTemplate)
+    if (!slot.length) return doc
+    const layers = doc.layers as LottieDoc[]
+    const forty = layers.find(l => l.ind === 18)
+    if (!forty) throw new Error('Bday Duck candle layer not found')
+    forty.hd = true
+    const content = cloneDoc(forty)
+    content.ind = 26
+    content.nm = 'Bday Duck content'
+    delete content.hd
+    content.shapes = slot.map(g => grp(g.paths, { ...g }))
+    layers.splice(layers.indexOf(forty), 0, content)
+    return doc
+  },
+}
+
+const flyingDuck: PresetDef = {
+  id: 'flying-duck', category: 'characters', slotType: 'both', name: 'Flying Duck', sub: 'Your logo or name on the flying cape',
+  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
+  defaultFontId: 'fredoka', maxCharsPerLine: 8, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
+  textLabel: 'Name on the cape',
+  textSwatches: ['#ffffff', '#ffd60a', '#000000', '#fdb563', '#ff5c9d', '#34c759'],
+  // Star bounds in sign layer local space (layer scale ~200%):
+  slot: { cx: -1, cy: 2, w: 56, h: 52 },
+  build(slot) {
+    const doc = cloneDoc(flyingDuckTemplate)
+    if (!slot.length) return doc
+    const comp = (doc.assets as LottieDoc[]).find(a => a.id === 'comp_0')
+    if (!comp) throw new Error('Flying Duck comp not found')
+    const layers = comp.layers as LottieDoc[]
+    const sign = layers.find(l => l.ind === 43)
+    if (!sign) throw new Error('Flying Duck sign layer not found')
+    sign.hd = true
+    const content = cloneDoc(sign)
+    content.ind = 48
+    content.nm = 'Flying Duck content'
+    delete content.hd
+    content.shapes = slot.map(g => grp(g.paths, { ...g }))
+    layers.splice(layers.indexOf(sign), 0, content)
+    return doc
+  },
+}
+
+const mobileDuck: PresetDef = {
+  id: 'mobile-duck', category: 'characters', slotType: 'both', name: 'Mobile Duck', sub: 'Your logo or name on every device screen',
+  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
+  defaultFontId: 'fredoka', maxCharsPerLine: 7, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
+  textLabel: 'Name on the screens',
+  textHint: 'Shown on the phone, computer and laptop as they cycle.',
+  textSwatches: ['#ffffff', '#ffd60a', '#000000', '#fdb563', '#ff5c9d', '#34c759'],
+  slot: { cx: 0, cy: 0, w: 100, h: 84 },
+  build(slot) {
+    const doc = cloneDoc(mobileDuckTemplate)
+    if (!slot.length) return doc
+    const comp = (doc.assets as LottieDoc[]).find(a => a.id === 'comp_0')
+    if (!comp) throw new Error('Mobile Duck comp not found')
+    // Plane (shapes[0]) centre/size per device layer local space.
+    const devices: Array<[number, number, number, number, number]> = [
+      [2, 116.9, 245.1, 112, 93],
+      [3, 335.9, 269, 112, 93],
+      [4, 40.7, 269, 85, 72],
+    ]
+    for (const [ind, cx, cy, w, h] of devices) {
+      const device = (comp.layers as LottieDoc[]).find(l => l.ind === ind)
+      if (!device) throw new Error('Mobile Duck device layer not found')
+      // White content gets a dark outline so it stays readable
+      // over the screens' white gloss diagonal.
+      const outlined = slot.map(g => g.fill && !g.stroke
+        ? { ...g, stroke: '#003f5b', strokeWidth: 2.5 } : g)
+      device.shapes = [
+        ...translateSlot(outlined, cx, cy, w / 100, h / 84),
+        ...(device.shapes as LottieDoc[]).slice(1),
+      ]
+    }
+    return doc
+  },
+}
+
+const newspaperDuck: PresetDef = {
+  id: 'newspaper-duck', category: 'characters', slotType: 'both', name: 'News Paper Duck', sub: 'Your logo or name on the newspaper',
+  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
+  defaultFontId: 'fredoka', maxCharsPerLine: 6, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
+  textLabel: 'Name on the paper',
+  textHint: 'Small spot — a short name reads best.',
+  textSwatches: ['#ffffff', '#ffd60a', '#000000', '#fdb563', '#ff5c9d', '#34c759'],
+  // Plane bounds in ind 11 local space (parent paper):
+  slot: { cx: 0, cy: 2, w: 62, h: 42 },
+  build(slot) {
+    const doc = cloneDoc(newspaperDuckTemplate)
+    if (!slot.length) return doc
+    const layers = doc.layers as LottieDoc[]
+    const plane = layers.find(l => l.ind === 11)
+    if (!plane) throw new Error('News Paper Duck plane layer not found')
+    plane.hd = true
+    const content = cloneDoc(plane)
+    content.ind = 15
+    content.nm = 'News Paper Duck content'
+    delete content.hd
+    content.shapes = slot.map(g => grp(g.paths, { ...g }))
+    layers.splice(layers.indexOf(plane), 0, content)
+    return doc
+  },
+}
+
+const operatorDuck: PresetDef = {
+  id: 'operator-duck', category: 'characters', slotType: 'both', name: 'Operator Duck', sub: 'Your words or logo on the operator board',
+  defaultText: '', defaultColour: '#30a3e6', defaultAccent: '#30a3e6', multiline: true,
+  defaultFontId: 'fredoka', maxCharsPerLine: 12, maxLines: 3, fixedFit: true, placement: true, hideAccent: true,
+  textLabel: 'Words on the board',
+  textSwatches: ['#30a3e6', '#000000', '#ff4d4d', '#8d52c1', '#34c759', '#ff9f1c'],
+  // Board visible area right of the duck, comp space:
+  slot: { cx: 340, cy: 138, w: 260, h: 165 },
+  build(slot) {
+    const doc = cloneDoc(operatorDuckTemplate)
+    if (!slot.length) return doc
+    const comp = (doc.assets as LottieDoc[]).find(a => a.id === 'comp_0')
+    if (!comp) throw new Error('Operator Duck comp not found')
+    const layers = comp.layers as LottieDoc[]
+    for (const ind of [30, 31, 32, 33]) {
+      const l = layers.find(x => x.ind === ind)
+      if (l) l.hd = true
+    }
+    const content = {
+      ddd: 0, ind: 35, ty: 4, nm: 'Operator Duck content', sr: 1,
+      ks: ks({ a: [0, 0], p: [0, 0] }),
+      ao: 0, shapes: slot.map(g => grp(g.paths, { ...g })),
+      ip: 0, op: 300, st: 0, bm: 0,
+    }
+    layers.splice(layers.findIndex(l => l.ind === 30), 0, content)
+    return doc
+  },
+}
+
+const nokiaPhone: PresetDef = {
+  id: 'nokia-phone', category: 'characters', slotType: 'both', name: 'Nokia Phone', sub: 'Your name or logo on the Nokia screen',
+  defaultText: '', defaultColour: '#000000', defaultAccent: '#000000', multiline: false,
+  defaultFontId: 'jetbrains-mono', maxCharsPerLine: 12, maxLines: 1, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
+  textLabel: 'Name on the screen',
+  textHint: 'Carrier-name spot at the top of the screen — keep it short.',
+  textSwatches: ['#000000', '#ffffff', '#7d0909', '#004ba5', '#1e7a46', '#8d52c1'],
+  // Carrier area between signal/envelope (left) and battery (right):
+  slot: { cx: 256, cy: 112, w: 220, h: 44 },
+  build(slot) {
+    const doc = cloneDoc(nokiaPhoneTemplate)
+    if (!slot.length) return doc
+    const comp = (doc.assets as LottieDoc[]).find(a => a.id === 'poop')
+    if (!comp) throw new Error('Nokia Phone comp not found')
+    const layers = comp.layers as LottieDoc[]
+    const content = {
+      ddd: 0, ind: 38, ty: 4, nm: 'Nokia Phone content', sr: 1,
+      ks: { ...ks({ a: [0, 0], p: [0, 0] }), o: stat(80) },
+      ao: 0, shapes: slot.map(g => grp(g.paths, { ...g })),
+      ip: 0, op: 180, st: 0, bm: 0,
+    }
+    layers.splice(0, 0, content)
+    return doc
+  },
+}
+
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark]
 
 export function buildPreset(preset: PresetDef, slot: SlotGroup[], opts: PresetOptions): Record<string, unknown> {
   return preset.build(slot, opts)
@@ -1690,10 +1902,12 @@ const DEV_KEY_HASH = '0e2129614134a7c23f12f22d488445ed8dbcb1e1dfb21a315c3bb15b0a
 
 /** Empty words keep the exact supplied original (no default text). */
 const EMPTY_EXACT = new Set(['verified-badge', 'pepe-banner', 'flag', 'hello-duck', 'after-dark',
-  'announcement-duck', 'press-duck', 'store-duck', 'developer-saying'])
+  'announcement-duck', 'press-duck', 'store-duck', 'developer-saying',
+  'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone'])
 /** Card/preview show the artwork as-is, no placeholder slot. */
 const AS_IS_PREVIEW = new Set(['face-card', 'flag', 'after-dark', 'hello-duck',
-  'announcement-duck', 'press-duck', 'store-duck', 'developer-saying'])
+  'announcement-duck', 'press-duck', 'store-duck', 'developer-saying',
+  'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone'])
 
 export type PresetParams = {
   presetId: string

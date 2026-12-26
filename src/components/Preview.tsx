@@ -54,6 +54,12 @@ const STATIC_FRACTIONS: Record<string, number> = {
   'press-duck': 0.5, // mid press-conference, backdrop settled
   'store-duck': 0.75, // offset windows: frame 195 = comp 135, sign popped, shop open
   'developer-saying': 0.5, // frame ~91: part 1 fully shown, before shrink-out
+  'bday-duck': 0.5,
+  'flying-duck': 0.5,
+  'mobile-duck': 0.5, // laptop device window
+  'newspaper-duck': 0.5,
+  'operator-duck': 0.5, // Coming Soon board shown
+  'nokia-phone': 0.5, // dither plane mid-morph
 }
 const DEFAULT_STATIC_FRACTION = 0.7
 /** Frame index for a static preview: never past the last frame. */
