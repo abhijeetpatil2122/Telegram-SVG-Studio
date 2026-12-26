@@ -13,7 +13,10 @@
    v8.9.0: Announcement/Press/Store Duck added — 14 supplied/creator
    presets in 4 categories.
    v8.10.0: Developer Saying added — 15 presets; two-part saying
-   text plus optional shirt branding (logo or short name). */
+   text plus optional shirt branding (logo or short name).
+   v8.10.1: Developer Saying custom text pops word-by-word staggered
+   like the original (was one whole-block scale); longer saying
+   capacity (part 1: 4 lines x 14, part 2: 3 lines x 14). */
 
 import duckTagTemplate from './_assets/duck-tag.json' with { type: 'json' }
 import angryDuckTemplate from './_assets/angry-duck.json' with { type: 'json' }
@@ -1018,10 +1021,13 @@ const afterDark: PresetDef = {
    "{FIX}" is the "fix" group inside body (fill #ff57bb, bounds
    x340..454 y389..456).
    Customisation: two-part saying text — part 1 and/or part 2
-   replace their original lettering (empty keeps that part exact),
-   content layer clones the part's pop/hold/shrink scale timing
-   (part 1 from ind 18, hold extended to the last word's exit;
-   part 2 from ind 7, pop/shrink spanning the letter stagger),
+   replace their original lettering (empty keeps that part exact).
+   v8.10.1: one layer per WORD cloning the original pop/hold/shrink
+   scale keyframes+easing, staggered across the original windows
+   (part 1 starts 21..54 settled 76, shrink 86..89+14; part 2 starts
+   104..120 settled 150, shrink 158..164+12), anchored at each
+   word's centre — capacity part 1 4x14, part 2 3x14 in widened
+   slots (262 wide, clear of the developer on the right),
    anchored at the lettering centre, white halo behind the glyph
    fill like the original stroke lettering. Optional shirt
    branding: logo or short name replaces the "{FIX}" print —
@@ -1032,16 +1038,16 @@ const afterDark: PresetDef = {
 const developerSaying: PresetDef = {
   id: 'developer-saying', category: 'characters', slotType: 'text', name: 'Developer Saying', sub: 'Your two-part saying, optional shirt branding',
   defaultText: '', defaultColour: '#0071bc', defaultAccent: '#0071bc', multiline: true,
-  defaultFontId: 'anton', maxCharsPerLine: 10, maxLines: 3, fixedFit: true, placement: true, hideAccent: true,
+  defaultFontId: 'anton', maxCharsPerLine: 14, maxLines: 4, fixedFit: true, placement: true, hideAccent: true,
   textLabel: 'Saying — part 1',
   textHint: 'Leave empty to keep “IT’S NOT A BUG”. Part 2 below replaces “FEATURE”.',
   textSwatches: ['#0071bc', '#000000', '#ff4d4d', '#8d52c1', '#34c759', '#ff9f1c'],
-  slot: { cx: 154, cy: 148, w: 235, h: 155 },
+  slot: { cx: 150, cy: 148, w: 262, h: 178 },
   secondary: {
     label: 'Saying — part 2', hint: 'Leave empty to keep “FEATURE”',
-    defaultText: '', maxChars: 21, multiline: true, maxLines: 2, maxCharsPerLine: 10,
+    defaultText: '', maxChars: 44, multiline: true, maxLines: 3, maxCharsPerLine: 14,
     placeholder: 'e.g. FEATURE',
-    slot: { cx: 148, cy: 168, w: 250, h: 80 },
+    slot: { cx: 148, cy: 168, w: 262, h: 124 },
   },
   shirt: {
     slot: { cx: 397, cy: 422, w: 110, h: 62 },
@@ -1057,40 +1063,72 @@ const developerSaying: PresetDef = {
       grp(g.paths, { ...g }),
       grp(g.paths, { fill: '#ffffff', stroke: '#ffffff', strokeWidth: 13, fillRule: g.fillRule }),
     ])
-    const sayingLayer = (
-      groups: SlotGroup[], ind: number, name: string, centre: Pt,
-      fromInd: number, ip: number, op: number, scaleTimes: number[],
+    // v8.10.1: per-WORD pop layers, like the original (words pop in
+    // staggered, each scaling 0->100 with the overshoot easing around
+    // its own centre, then shrink out in the same order). The v8.10.0
+    // single whole-block layer read as "shows directly" in the editor.
+    // slot groups arrive one per word (textToWordSlotGroups).
+    let nextInd = 27
+    const wordCentre = (g: SlotGroup): Pt => {
+      const pts = g.paths.flatMap(p => p.v)
+      const xs = pts.map(p => p[0]), ys = pts.map(p => p[1])
+      return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]
+    }
+    const sayingLayers = (
+      groups: SlotGroup[], name: string, fromInd: number,
+      start0: number, lastStart: number, settleBy: number, popDur: number,
+      shrink0: number, shrinkLast: number, shrinkDur: number,
     ) => {
       const from = layers.find(l => l.ind === fromInd)
       if (!from) throw new Error('Developer Saying text layer not found')
-      const content = cloneDoc(from)
-      content.ind = ind
-      content.nm = name
-      delete content.hd
-      content.ip = ip; content.op = op; content.st = ip
-      content.ks.p = { a: 0, k: [centre[0], centre[1], 0] }
-      content.ks.a = { a: 0, k: [centre[0], centre[1], 0] }
-      // Clone the original pop/hold/shrink scale keyframes (same
-      // easing/overshoot), retimed to span the whole saying part.
-      const kfs = content.ks.s.k as LottieDoc[]
-      kfs.forEach((kf, i) => { kf.t = scaleTimes[Math.min(i, scaleTimes.length - 1)] })
-      content.shapes = sayingShapes(groups)
-      return content
+      const n = groups.length
+      return groups.map((g, i) => {
+        const f = n > 1 ? i / (n - 1) : 0
+        const start = Math.round(start0 + (lastStart - start0) * f)
+        // More words -> shorter pop so everything is settled (readable
+        // hold) by the original settle frame.
+        const dur = Math.max(12, Math.min(popDur, settleBy - start))
+        const shrink = Math.round(shrink0 + (shrinkLast - shrink0) * f)
+        const centre = wordCentre(g)
+        const content = cloneDoc(from)
+        content.ind = nextInd++
+        content.nm = `${name} word ${i + 1}`
+        delete content.hd
+        content.ip = start; content.op = shrink + shrinkDur + 3; content.st = start
+        content.ks.p = { a: 0, k: [centre[0], centre[1], 0] }
+        content.ks.a = { a: 0, k: [centre[0], centre[1], 0] }
+        // Clone the original pop/hold/shrink scale keyframes (same
+        // easing/overshoot), retimed to this word's stagger slot.
+        const times = [start, start + dur, shrink, shrink + shrinkDur]
+        const kfs = content.ks.s.k as LottieDoc[]
+        kfs.forEach((kf, j) => { kf.t = times[Math.min(j, times.length - 1)] })
+        content.shapes = sayingShapes([g])
+        return content
+      })
     }
     if (slot.length) {
       for (const ind of [15, 16, 17, 18, 19, 20, 21, 22]) {
         const l = layers.find(x => x.ind === ind)
         if (l) l.hd = true
       }
+      // Original: starts 21/34/44/54, pop 22f (settled 76), shrink
+      // 86..89 +14f. Extra words compress into the same window.
+      const lastStart = Math.min(54, 21 + (slot.length - 1) * 11)
       const at = layers.findIndex(l => l.ind === 15)
-      layers.splice(at, 0, sayingLayer(slot, 27, 'Saying part 1', [154, 148], 18, 21, 106, [21, 43, 89, 103]))
+      layers.splice(at, 0, ...sayingLayers(slot, 'Saying part 1', 18,
+        21, lastStart, 76, 22, 86, 89, 14))
     }
     if (secondarySlot?.length) {
       for (let ind = 1; ind <= 14; ind++) {
         const l = layers.find(x => x.ind === ind)
         if (l) l.hd = true
       }
-      layers.splice(0, 0, sayingLayer(secondarySlot, 28, 'Saying part 2', [148, 168], 7, 104, 177, [104, 140, 160, 176]))
+      // Original FEATURE letters: starts 104..110, pop 40f (settled
+      // 150), shrink 158..164 +12f. Words stagger a little wider so
+      // the pop reads word-by-word; settled/hold frames unchanged.
+      const lastStart = Math.min(120, 104 + (secondarySlot.length - 1) * 5)
+      layers.splice(0, 0, ...sayingLayers(secondarySlot, 'Saying part 2', 7,
+        104, lastStart, 150, 40, 158, 164, 12))
     }
     if (shirtSlot?.length) {
       const body = layers.find(l => l.ind === 25)
@@ -1100,7 +1138,7 @@ const developerSaying: PresetDef = {
       // Shapes authored in canvas coords with identity ks, the same
       // space the "{FIX}" print lived in.
       const content = {
-        ddd: 0, ind: 29, ty: 4, nm: 'Shirt branding', parent: 25, sr: 1,
+        ddd: 0, ind: nextInd++, ty: 4, nm: 'Shirt branding', parent: 25, sr: 1,
         ks: ks({ a: [0, 0], p: [0, 0] }),
         ao: 0, shapes: shirtSlot.map(g => grp(g.paths, { ...g })),
         ip: 0, op: 181, st: 0, bm: 0,
@@ -1351,6 +1389,35 @@ export function textToGlyphSlotGroups(
     }
     x += (glyph.advanceWidth ?? font.unitsPerEm / 2) * SZ / font.unitsPerEm
   }
+  return fitShapesToSlot(groups, slot, style, true)
+}
+
+/** Per-word slot groups (Developer Saying): same collective fit and
+    line layout as textToSlotGroups, but each word stays its own group
+    (reading order) so the preset can pop words in staggered like the
+    original lettering. */
+export function textToWordSlotGroups(
+  text: string, font: Font, slot: SlotArea, style: SlotStyle, maxLines = 4,
+): SlotGroup[] {
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
+    .slice(0, Math.max(1, maxLines))
+  const shown = lines.length ? lines : ['Sticker']
+  const SZ = 100, LH = 112
+  const groups: Array<{ shapes: ShapePath[] }> = []
+  shown.forEach((line, row) => {
+    let width = 0
+    for (const ch of line) width += (font.charToGlyph(ch).advanceWidth ?? font.unitsPerEm / 2) * SZ / font.unitsPerEm
+    let x = -width / 2
+    let word: ShapePath[] = []
+    const flush = () => { if (word.length) groups.push({ shapes: word }); word = [] }
+    for (const ch of line) {
+      const glyph = font.charToGlyph(ch)
+      if (ch === ' ') flush()
+      else word.push(...commandsToShapes(glyph.getPath(x, row * LH, SZ).commands))
+      x += (glyph.advanceWidth ?? font.unitsPerEm / 2) * SZ / font.unitsPerEm
+    }
+    flush()
+  })
   return fitShapesToSlot(groups, slot, style, true)
 }
 
@@ -1731,7 +1798,10 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
         ? shown.split('\n').slice(0, preset.maxLines ?? 4)
             .map(l => l.slice(0, preset.maxCharsPerLine)).join('\n')
         : shown
-      slot = textToSlotGroups(limited, font, preset.slot, slotStyle, preset.multiline, preset.maxLines)
+      // Developer Saying pops word-by-word like the original.
+      slot = preset.id === 'developer-saying'
+        ? textToWordSlotGroups(limited, font, preset.slot, slotStyle, preset.maxLines)
+        : textToSlotGroups(limited, font, preset.slot, slotStyle, preset.multiline, preset.maxLines)
     }
   }
   if (preset.monoSlot && slot.length) {
@@ -1756,8 +1826,9 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
       const limited = secondaryText.split('\n')
         .slice(0, preset.secondary.maxLines ?? 2)
         .map(l => l.slice(0, preset.secondary!.maxCharsPerLine ?? 10)).join('\n')
-      secondarySlot = textToSlotGroups(
-        limited, font, preset.secondary.slot, slotStyle, true, preset.secondary.maxLines)
+      secondarySlot = preset.id === 'developer-saying'
+        ? textToWordSlotGroups(limited, font, preset.secondary.slot, slotStyle, preset.secondary.maxLines)
+        : textToSlotGroups(limited, font, preset.secondary.slot, slotStyle, true, preset.secondary.maxLines)
     } else {
       secondaryGlyphs = textToGlyphSlotGroups(
         wrapNote(secondaryText).replace('\n', ' '),

@@ -257,19 +257,19 @@ const afterDark: PresetDef = {
 const developerSaying: PresetDef = {
   id: 'developer-saying', category: 'characters', slotType: 'text', name: 'Developer Saying', sub: 'Your two-part saying, optional shirt branding',
   defaultText: '', defaultColour: '#0071bc', defaultAccent: '#0071bc', multiline: true,
-  defaultFontId: 'anton', maxCharsPerLine: 10, maxLines: 3, fixedFit: true, placement: true, hideAccent: true,
+  defaultFontId: 'anton', maxCharsPerLine: 14, maxLines: 4, fixedFit: true, placement: true, hideAccent: true,
   textLabel: 'Saying — part 1',
   textHint: 'Leave empty to keep “IT’S NOT A BUG”. Part 2 below replaces “FEATURE”.',
   textSwatches: ['#0071bc', '#000000', '#ff4d4d', '#8d52c1', '#34c759', '#ff9f1c'],
   // Part 1 lettering bounds x34..274 y67..229 (incl. white halo);
   // slot is that area, content pops/shrinks on the original timing.
-  slot: { cx: 154, cy: 148, w: 235, h: 155 },
+  slot: { cx: 150, cy: 148, w: 262, h: 178 },
   secondary: {
     label: 'Saying — part 2', hint: 'Leave empty to keep “FEATURE”',
-    defaultText: '', maxChars: 21, multiline: true, maxLines: 2, maxCharsPerLine: 10,
+    defaultText: '', maxChars: 44, multiline: true, maxLines: 3, maxCharsPerLine: 14,
     placeholder: 'e.g. FEATURE',
     // FEATURE bounds x14..274 y129..207 (incl. halo, layer offset applied).
-    slot: { cx: 148, cy: 168, w: 250, h: 80 },
+    slot: { cx: 148, cy: 168, w: 262, h: 124 },
   },
   shirt: {
     // "{FIX}" print bounds x340..454 y389..456 on the hoodie;

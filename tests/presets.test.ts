@@ -911,7 +911,7 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(gzipSync(Buffer.from(JSON.stringify(duck))).byteLength).toBeLessThanOrEqual(64 * 1024)
   }, 30000)
 
-  it('developer saying (v8.10.0): two-part text, shirt branding, exact untouched', async () => {
+  it('developer saying (v8.10.1): word-pop two-part text, shirt branding, exact untouched', async () => {
     const preset = PRESETS.find(p => p.id === 'developer-saying')!
     const template = JSON.parse(readFileSync(new URL('../api/_assets/developer-saying.json', import.meta.url), 'utf8'))
     expect(preset.name).toBe('Developer Saying')
@@ -919,9 +919,9 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(preset.slotType).toBe('text')
     expect(preset.defaultColour).toBe('#0071bc') // original lettering blue
     expect(preset.defaultFontId).toBe('anton')
-    expect([preset.maxLines, preset.maxCharsPerLine]).toEqual([3, 10])
+    expect([preset.maxLines, preset.maxCharsPerLine]).toEqual([4, 14])
     expect(preset.secondary?.multiline).toBe(true)
-    expect([preset.secondary?.maxLines, preset.secondary?.maxCharsPerLine]).toEqual([2, 10])
+    expect([preset.secondary?.maxLines, preset.secondary?.maxCharsPerLine]).toEqual([3, 14])
     expect(preset.shirt?.maxChars).toBe(8)
     expect(preset.shirt?.defaultColour).toBe('#ff57bb') // original {FIX} pink
     expect(template.op - template.ip).toBe(180)
@@ -952,18 +952,54 @@ describe('v5.5 server-side preset endpoint', () => {
     for (let ind = 1; ind <= 22; ind++) {
       expect(both.layers.find((l: any) => l.ind === ind).hd).toBe(true)
     }
-    const part1 = both.layers.find((l: any) => l.nm === 'Saying part 1')
-    const part2 = both.layers.find((l: any) => l.nm === 'Saying part 2')
-    expect([part1.ip, part1.op, part1.st]).toEqual([21, 106, 21])
-    expect([part2.ip, part2.op, part2.st]).toEqual([104, 177, 104])
-    expect(part1.ks.s.k.map((k: any) => k.t)).toEqual([21, 43, 89, 103])
-    expect(part2.ks.s.k.map((k: any) => k.t)).toEqual([104, 140, 160, 176])
-    expect(bounds(part1).cx).toBeCloseTo(154, 0)
-    expect(bounds(part1).cy).toBeCloseTo(148, 0)
-    expect(bounds(part2).cx).toBeCloseTo(148, 0)
-    expect(bounds(part2).cy).toBeCloseTo(168, 0)
+    // v8.10.1: one layer per word, staggered pop like the original
+    // (not one whole-block scale that "shows directly").
+    const part1Words = both.layers.filter((l: any) => l.nm?.startsWith('Saying part 1 word'))
+    const part2Words = both.layers.filter((l: any) => l.nm?.startsWith('Saying part 2 word'))
+    expect(part1Words).toHaveLength(5) // IT WORKS ON MY MACHINE
+    expect(part2Words).toHaveLength(2) // SHIP IT
+    const starts = part1Words.map((l: any) => l.ip)
+    expect(starts[0]).toBe(21)
+    expect(starts).toEqual([...starts].sort((a: number, b: number) => a - b))
+    expect(new Set(starts).size).toBe(starts.length) // truly staggered
+    expect(starts[starts.length - 1]).toBeLessThanOrEqual(54)
+    for (const w of part1Words) {
+      const times = w.ks.s.k.map((k: any) => k.t)
+      expect(times[0]).toBe(w.ip)
+      expect(w.ks.s.k[0].s).toEqual([0, 0, 100]) // pops from zero
+      expect(times[1]).toBeLessThanOrEqual(76) // settled by original frame
+      expect(times[2]).toBeGreaterThanOrEqual(86)
+      expect(times[3]).toBeLessThanOrEqual(103)
+      // Anchored at the word's own centre so it pops in place.
+      expect(w.ks.a.k[0]).toBeCloseTo(bounds(w).cx, 0)
+      expect(w.ks.a.k[1]).toBeCloseTo(bounds(w).cy, 0)
+    }
+    const starts2 = part2Words.map((l: any) => l.ip)
+    expect(starts2).toEqual([104, 109])
+    for (const w of part2Words) {
+      const times = w.ks.s.k.map((k: any) => k.t)
+      expect(times[1]).toBeLessThanOrEqual(150)
+      expect(times[3]).toBeLessThanOrEqual(176)
+    }
+    // Whole saying still centred in the lettering area.
+    const allPts = part1Words.flatMap((l: any) => l.shapes.flatMap((g: any) =>
+      g.it.filter((i: any) => i.ty === 'sh').flatMap((i: any) => i.ks.k.v)))
+    const xs = allPts.map((p: any) => p[0]), ys = allPts.map((p: any) => p[1])
+    expect((Math.min(...xs) + Math.max(...xs)) / 2).toBeCloseTo(150, 0)
+    expect((Math.min(...ys) + Math.max(...ys)) / 2).toBeCloseTo(148, 0)
     // White halo behind the glyph fill, like the original lettering.
-    expect(JSON.stringify(part1.shapes)).toContain('"w":{"a":0,"k":13}')
+    expect(JSON.stringify(part1Words[0].shapes)).toContain('"w":{"a":0,"k":13}')
+    // Longer capacity: 4x14 part 1 + 3x14 part 2 builds within size.
+    const long = await buildPresetFromParams({
+      presetId: 'developer-saying',
+      text: 'THIS IS NOT\nA BUG AT ALL\nIT IS A\nSURPRISE FEATURE',
+      secondaryText: 'WORKS ON\nMY MACHINE\nONLY THOUGH',
+      fontId: 'anton', accent: preset.defaultAccent,
+      style: { colour: preset.defaultColour, size: 100 },
+    }) as any
+    expect(long.layers.filter((l: any) => l.nm?.startsWith('Saying part 1 word'))).toHaveLength(12)
+    expect(long.layers.filter((l: any) => l.nm?.startsWith('Saying part 2 word'))).toHaveLength(6)
+    expect(gzipSync(Buffer.from(JSON.stringify(long))).byteLength).toBeLessThanOrEqual(64 * 1024)
     expect(gzipSync(Buffer.from(JSON.stringify(both))).byteLength).toBeLessThanOrEqual(64 * 1024)
     // Part 2 only: part 1 original stays visible.
     const part2Only = await buildPresetFromParams({
@@ -972,8 +1008,8 @@ describe('v5.5 server-side preset endpoint', () => {
       style: { colour: preset.defaultColour, size: 100 },
     }) as any
     expect(part2Only.layers.find((l: any) => l.ind === 18).hd).toBeUndefined()
-    expect(part2Only.layers.some((l: any) => l.nm === 'Saying part 1')).toBe(false)
-    expect(part2Only.layers.some((l: any) => l.nm === 'Saying part 2')).toBe(true)
+    expect(part2Only.layers.some((l: any) => l.nm?.startsWith('Saying part 1'))).toBe(false)
+    expect(part2Only.layers.some((l: any) => l.nm?.startsWith('Saying part 2'))).toBe(true)
     // Shirt name: {FIX} print removed, content parented to body
     // (sway sync), centred on the print bounds, pink by default.
     const shirtName = await buildPresetFromParams({
