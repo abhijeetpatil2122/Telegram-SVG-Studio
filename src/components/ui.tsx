@@ -133,7 +133,7 @@ export function GlideTabs<T extends string>({ options, value, onChange, label }:
     <div ref={trackRef} className={`chip-row pill-tabs glide-tabs${settled ? ' is-settled' : ''}`} role="tablist" aria-label={label}>
       {indicator && (
         <span className="glide-indicator" aria-hidden="true"
-          style={{ width: indicator.w, transform: `translateX(${indicator.x}px)` }} />
+          style={{ transform: `translateX(${indicator.x}px) scaleX(${indicator.w / 100})` }} />
       )}
       {options.map(option => (
         <button key={option.value} type="button" role="tab"

@@ -1,4 +1,4 @@
-/* StickerForge v8.12.1 design system — Telegram Android grouped style.
+/* StickerForge v8.12.2 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
@@ -2010,3 +2010,62 @@ button.preset-blur-badge.editor-blur-toggle.is-off { opacity: .5; }
 .preset-card-stage .preset-preview, .preset-stage .preset-preview { transition: none; }
 .preset-card-stage.is-blurred .preset-preview,
 .preset-stage.is-blurred .preset-preview { filter: blur(16px) saturate(.85); }
+
+/* ---------- v8.12.2: moderate motion ----------
+   v8.12.1 was fast but felt motionless: the low tier (now correctly
+   applied to 4 GB phones) killed indicator transitions (.01ms) and
+   page/sheet/toast animations outright. Transform/opacity glide is
+   GPU-cheap, so bring it back noticeably everywhere it matters —
+   dock + All/Free/Paid + category/segment indicators, directional
+   page/tab slide, sheet, card press, editor section, toast — at
+   180-280ms normal ease. No layout animation, no filter animation,
+   surfaces stay solid. Low tier gets the same glide slightly
+   shorter; reduced-motion still gets none. */
+:root { --glide: cubic-bezier(.3, .9, .3, 1); }
+.dock-indicator, .segmented-indicator, .glide-indicator {
+  transition: transform .28s var(--glide);
+}
+.glide-indicator { width: 100px; transform-origin: left center; }
+.glide-tabs .chip, .segmented button, .tab-bar button {
+  transition: color .24s var(--ease-out), transform .18s var(--ease-out);
+}
+.browse-grid.slide-from-right { animation: browse-slide-right .26s var(--glide); }
+.browse-grid.slide-from-left { animation: browse-slide-left .26s var(--glide); }
+@keyframes browse-slide-right { from { opacity: 0; transform: translateX(26px); } to { opacity: 1; transform: none; } }
+@keyframes browse-slide-left { from { opacity: 0; transform: translateX(-26px); } to { opacity: 1; transform: none; } }
+.page { animation: page-in .26s var(--glide); }
+@keyframes page-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.sheet { animation: sheet-in .28s var(--glide); }
+.sheet-overlay { animation: overlay-in .22s var(--ease-out); }
+.notice, .action-bar { animation: toast-in .28s var(--glide); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(18px) scale(.98); } to { opacity: 1; transform: none; } }
+.preset-card { transition: transform .18s var(--ease-out); }
+.preset-card:active { transform: scale(.97); }
+.preset-card-stage { transition: transform .18s var(--ease-out); }
+.preset-card-stage:active { transform: scale(.975); }
+.accordion.is-open .accordion-body { animation: section-in .24s var(--glide); }
+@keyframes section-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.accordion-chevron, .guide-chevron { transition: transform .24s var(--glide); }
+.category-menu { animation: category-menu-in .22s var(--glide); }
+.switch span { transition: transform .24s var(--glide), background .2s var(--ease-out); }
+.pagination-page, .pagination-btn { transition: transform .18s var(--ease-out), background .2s var(--ease-out), color .2s var(--ease-out); }
+/* Low tier: same noticeable glide, a touch shorter — transform and
+   opacity only, so it stays cheap on low-end GPUs. */
+:root[data-sf-perf="low"] .dock-indicator,
+:root[data-sf-perf="low"] .segmented-indicator,
+:root[data-sf-perf="low"] .glide-indicator { transition-duration: .22s; }
+:root[data-sf-perf="low"] .browse-grid.slide-from-right { animation: browse-slide-right .22s var(--glide); }
+:root[data-sf-perf="low"] .browse-grid.slide-from-left { animation: browse-slide-left .22s var(--glide); }
+:root[data-sf-perf="low"] .page { animation: page-in .22s var(--glide); }
+:root[data-sf-perf="low"] .sheet { animation: sheet-in .24s var(--glide); }
+:root[data-sf-perf="low"] .notice,
+:root[data-sf-perf="low"] .action-bar { animation: toast-in .24s var(--glide); }
+:root[data-sf-perf="low"] .accordion.is-open .accordion-body { animation: section-in .2s var(--glide); }
+:root[data-sf-perf="low"] .category-menu { animation: category-menu-in .2s var(--glide); }
+:root[data-sf-perf="low"] .switch span { transition-duration: .2s; }
+@media (prefers-reduced-motion: reduce) {
+  .page, .sheet, .sheet-overlay, .notice, .action-bar, .browse-grid,
+  .category-menu, .accordion.is-open .accordion-body { animation: none; }
+  .dock-indicator, .segmented-indicator, .glide-indicator,
+  .preset-card, .preset-card-stage { transition-duration: .01ms; }
+}

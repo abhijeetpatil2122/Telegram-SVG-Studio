@@ -83,7 +83,7 @@ describe('card doc payload', () => {
 
 describe('v8.12.1 normal motion, no heavy glass', () => {
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
-  const v8121 = css.slice(css.indexOf('v8.12.1: performance'))
+  const v8121 = css.slice(css.indexOf('v8.12.1: performance'), css.indexOf('v8.12.2: moderate'))
   it('spring tokens are normal ease, backdrop blur off, no shimmer', () => {
     expect(v8121).toContain('--spring: cubic-bezier(.25, .8, .35, 1)')
     expect(v8121).toContain('backdrop-filter: none')
@@ -96,5 +96,27 @@ describe('v8.12.1 normal motion, no heavy glass', () => {
     const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8')
     expect(app).not.toContain('collapseRaf')
     expect(app).toContain('Math.round(collapseTarget.current * 20) / 20')
+  })
+})
+
+describe('v8.12.2 moderate motion', () => {
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+  const v = css.slice(css.indexOf('v8.12.2: moderate'))
+  it('noticeable transform/opacity glide, no heavy effects', () => {
+    expect(v).toContain('.dock-indicator, .segmented-indicator, .glide-indicator')
+    expect(v).toContain('transition: transform .28s var(--glide)')
+    expect(v).toContain('browse-slide-right .26s')
+    expect(v).toContain('translateX(26px)')
+    expect(v).toContain('.sheet { animation: sheet-in .28s')
+    expect(v).toContain('.preset-card:active { transform: scale(.97); }')
+    expect(v).toContain('section-in .24s')
+    expect(v).toContain('toast-in .28s')
+    expect(v).not.toContain('backdrop-filter')
+    expect(v).not.toMatch(/transition:[^;]*(width|height|top|left|margin|padding) \./)
+  })
+  it('low tier keeps glide, reduced motion removes it', () => {
+    expect(v).toContain(':root[data-sf-perf="low"] .dock-indicator')
+    expect(v).toContain('transition-duration: .22s')
+    expect(v).toContain('@media (prefers-reduced-motion: reduce)')
   })
 })
