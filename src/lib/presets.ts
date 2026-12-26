@@ -172,6 +172,43 @@ const helloDuck: PresetDef = {
   slot: { cx: 91, cy: 62, w: 190, h: 95 },
 }
 
+const announcementDuck: PresetDef = {
+  id: 'announcement-duck', category: 'characters', slotType: 'both', name: 'Announcement Duck', sub: 'Your logo or name on the podium emblem',
+  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
+  defaultFontId: 'anton', maxCharsPerLine: 8, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
+  textLabel: 'Name on the podium',
+  textSwatches: ['#ffffff', '#fdb563', '#ffd60a', '#000000', '#2aabee', '#ff4d4d'],
+  // Podium emblem circle (ind 2 Group 3) centre world ~(250,387),
+  // diameter 121; slot is that circle's inner area in the plane
+  // layer's (ind 1, scale 97%) local space.
+  slot: { cx: -5.5, cy: 127.4, w: 104, h: 104 },
+}
+
+const pressDuck: PresetDef = {
+  id: 'press-duck', category: 'characters', slotType: 'both', name: 'Press Duck', sub: 'Your logo or name on the press backdrop',
+  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
+  defaultFontId: 'anton', maxCharsPerLine: 7, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
+  textLabel: 'Name on the backdrop',
+  textHint: 'Repeated across the backdrop like a press wall — a short name reads best.',
+  textSwatches: ['#ffffff', '#ffd60a', '#000000', '#fdb563', '#ff5c9d', '#34c759'],
+  // One backdrop tile: the original paper-plane pattern is a 4x3
+  // grid of 77x63 planes; the slot is fitted into one tile and
+  // repeated at every plane centre.
+  slot: { cx: 0, cy: 0, w: 80, h: 64 },
+}
+
+const storeDuck: PresetDef = {
+  id: 'store-duck', category: 'characters', slotType: 'both', name: 'Store Duck', sub: 'Your logo or name on the shop sign',
+  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
+  defaultFontId: 'anton', maxCharsPerLine: 10, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
+  textLabel: 'Name on the sign',
+  textSwatches: ['#ffffff', '#ffd60a', '#000000', '#fdb563', '#ff5c9d', '#34c759'],
+  // "APPS" sign board in the apps layer's local space: board
+  // x-113..115 y-254..-159, letters x-87..89 y-233..-180; slot is
+  // the board's inner area.
+  slot: { cx: 1, cy: -206.5, w: 196, h: 72 },
+}
+
 const faceCard: PresetDef = {
   id: 'face-card', category: 'badges-gifts', slotType: 'logo', name: 'Face Card', sub: 'Your logo in the round face card',
   defaultText: '', defaultColour: '#000000', defaultAccent: '#ffffff', multiline: false,
@@ -211,4 +248,4 @@ const afterDark: PresetDef = {
   slot: { cx: 251.2, cy: 256.4, w: 486, h: 440 },
 }
 
-export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark]
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark]

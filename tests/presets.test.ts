@@ -7,10 +7,11 @@ import handler from '../api/preset.js'
 import { validateTelegramTgs } from '../api/lib/sticker.js'
 
 describe('v5.9 preset TGS templates (server-side)', () => {
-  it('ships 11 presets in 4 clear categories, originals removed (v8.8.0)', () => {
-    expect(PRESETS.length).toBe(11)
+  it('ships 14 presets in 4 clear categories, originals removed (v8.8.0), duck set added (v8.9.0)', () => {
+    expect(PRESETS.length).toBe(14)
     expect(PRESETS.map(p => p.id)).toEqual([
       'duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck',
+      'announcement-duck', 'press-duck', 'store-duck',
       'verified-badge', 'gift-notebook', 'flex-button', 'face-card', 'flag',
       'cube-text', 'after-dark',
     ])
@@ -25,7 +26,7 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     expect(PRESETS.filter(p => p.slotType === 'text').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'hello-duck', 'gift-notebook'])
     expect(PRESETS.map(p => p.id)).toContain('cube-text')
     expect(PRESETS.map(p => p.id)).not.toContain('megaphone')
-    expect(PRESETS.filter(p => p.category === 'characters').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck'])
+    expect(PRESETS.filter(p => p.category === 'characters').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck'])
     expect(PRESETS.filter(p => p.category === 'badges-gifts').map(p => p.id)).toEqual(['verified-badge', 'gift-notebook', 'flex-button', 'face-card', 'flag'])
     expect(PRESETS.filter(p => p.category === 'text-lettering').map(p => p.id)).toEqual(['cube-text'])
     expect(PRESETS.filter(p => p.category === 'adult').map(p => p.id)).toEqual(['after-dark'])
@@ -35,7 +36,7 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     for (const preset of PRESETS) {
       expect(preset.slot.w).toBeGreaterThanOrEqual(80)
       expect(preset.slot.h).toBeGreaterThanOrEqual(30)
-      if (!['verified-badge', 'pepe-banner', 'face-card', 'flag', 'after-dark', 'hello-duck'].includes(preset.id)) expect(preset.defaultText.length).toBeGreaterThan(0)
+      if (!['verified-badge', 'pepe-banner', 'face-card', 'flag', 'after-dark', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck'].includes(preset.id)) expect(preset.defaultText.length).toBeGreaterThan(0)
     }
   })
 
@@ -47,7 +48,7 @@ describe('v5.9 preset TGS templates (server-side)', () => {
         fill: '#123abc',
       }]
       const doc = buildPreset(preset, slot, { accent: preset.defaultAccent })
-      if (['duck-tag','angry-duck','cube-text','gift-notebook','flex-button','verified-badge','pepe-banner','face-card','flag','after-dark','hello-duck'].includes(preset.id)) {
+      if (['duck-tag','angry-duck','cube-text','gift-notebook','flex-button','verified-badge','pepe-banner','face-card','flag','after-dark','hello-duck','announcement-duck','press-duck','store-duck'].includes(preset.id)) {
         // Real duck templates use precomp assets, which our strict
         // validator rejects; check Telegram headline specs instead.
         expect(doc.tgs).toBe(1); expect(doc.fr).toBe(60)
@@ -73,7 +74,7 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     for (const preset of PRESETS) {
       const doc = buildPreset(preset, placeholderSlot(preset, preset.defaultColour),
         { accent: preset.defaultAccent })
-      if (!['duck-tag','angry-duck','cube-text','gift-notebook','flex-button','verified-badge','pepe-banner','face-card','flag','after-dark','hello-duck'].includes(preset.id)) expect(() => validateTelegramTgs(doc)).not.toThrow()
+      if (!['duck-tag','angry-duck','cube-text','gift-notebook','flex-button','verified-badge','pepe-banner','face-card','flag','after-dark','hello-duck','announcement-duck','press-duck','store-duck'].includes(preset.id)) expect(() => validateTelegramTgs(doc)).not.toThrow()
     }
   })
 
@@ -487,7 +488,7 @@ describe('v5.4 template presets + transparent stills', () => {
     expect(flag.placement).toBe(true)
     // Both-slot templates share placement; text-only fixed stay locked.
     expect(PRESETS.filter(p => p.placement).map(p => p.id))
-      .toEqual(['pepe-banner', 'hello-duck', 'verified-badge', 'flex-button', 'flag', 'cube-text', 'after-dark'])
+      .toEqual(['pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'verified-badge', 'flex-button', 'flag', 'cube-text', 'after-dark'])
     const bounds = (doc: any) => {
       const content = doc.layers.find((l: any) => l.nm === 'Flag content')
       const pts = content.shapes.flatMap((g: any) =>
@@ -750,6 +751,104 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(moved.cy - flat.cy).toBeCloseTo(-20, 0)
   }, 30000)
 
+  it('duck set (v8.9.0): announcement/press/store both-slot, as-is default, clone sync', async () => {
+    const cases = [
+      { id: 'announcement-duck', name: 'Announcement Duck', frames: 150, origInd: 1, caps: [2, 8] },
+      { id: 'press-duck', name: 'Press Duck', frames: 180, origInd: 18, caps: [2, 7] },
+      { id: 'store-duck', name: 'Store Duck', frames: 180, origInd: 3, caps: [2, 10] },
+    ]
+    const compOf = (doc: any) => doc.assets.find((a: any) => a.id === 'comp_0').layers
+    const bounds = (layer: any) => {
+      const pts = layer.shapes.flatMap((g: any) =>
+        g.it.filter((i: any) => i.ty === 'sh').flatMap((i: any) => i.ks.k.v))
+      const xs = pts.map((p: any) => p[0]), ys = pts.map((p: any) => p[1])
+      return { cx: (Math.min(...xs) + Math.max(...xs)) / 2, cy: (Math.min(...ys) + Math.max(...ys)) / 2,
+        w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys), n: layer.shapes.length }
+    }
+    for (const c of cases) {
+      const preset = PRESETS.find(p => p.id === c.id)!
+      const template = JSON.parse(readFileSync(new URL(`../api/_assets/${c.id}.json`, import.meta.url), 'utf8'))
+      expect(preset.name).toBe(c.name)
+      expect(preset.category).toBe('characters')
+      expect(preset.slotType).toBe('both')
+      expect(preset.placement).toBe(true)
+      expect([preset.maxLines, preset.maxCharsPerLine]).toEqual(c.caps)
+      expect(template.op - template.ip).toBe(c.frames)
+      // No credit text anywhere in the supplied files.
+      expect(JSON.stringify(template)).not.toMatch(/@[A-Za-z0-9_]{3,}/)
+      // No flag-style flicker pattern: animated layer opacity never
+      // combines with non-100 group opacity.
+      for (const layer of compOf(template)) {
+        if (layer.ks?.o?.a !== 1) continue
+        const walk = (shapes: any[]) => {
+          for (const s of shapes ?? []) {
+            if (s.ty === 'tr') expect(s.o?.a === 1 || s.o?.k === 100 || s.o === undefined).toBe(true)
+            if (s.it) walk(s.it)
+          }
+        }
+        walk(layer.shapes)
+      }
+      // Default + empty preview = exact supplied original (as-is).
+      expect(buildPreset(preset, [], { accent: preset.defaultAccent })).toEqual(template)
+      const preview = await buildPresetFromParams({
+        presetId: c.id, text: '', preview: true,
+        accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
+      })
+      expect(preview).toEqual(template)
+      // Customised: content clones the original slot layer exactly
+      // (parent/ks/ip/op/st), so it syncs with the artwork motion.
+      const slot = [{ paths: [roundedRect(preset.slot.cx, preset.slot.cy, preset.slot.w * 0.7, preset.slot.h * 0.6, 12)], fill: '#123abc' }]
+      const doc = buildPreset(preset, slot, { accent: preset.defaultAccent }) as any
+      const content = compOf(doc).find((l: any) => l.nm === `${c.name} content`)
+      const orig = compOf(template).find((l: any) => l.ind === c.origInd)
+      expect(content.parent).toBe(orig.parent)
+      expect(content.ks).toEqual(orig.ks)
+      expect([content.ip, content.op, content.st]).toEqual([orig.ip, orig.op, orig.st])
+      expect(gzipSync(Buffer.from(JSON.stringify(doc))).byteLength).toBeLessThanOrEqual(64 * 1024)
+      // Text + logo params paths build under the cap, centred in slot.
+      const texted = await buildPresetFromParams({
+        presetId: c.id, text: 'PARADOX', fontId: 'anton',
+        accent: preset.defaultAccent, style: { colour: '#ffffff', size: 100 },
+      }) as any
+      const tb = bounds(compOf(texted).find((l: any) => l.nm === `${c.name} content`))
+      if (c.id === 'press-duck') {
+        // Tiled press wall: 12 copies at the original plane centres.
+        expect(tb.n).toBe(12)
+        expect(tb.cx).toBeCloseTo(257, 0)
+        expect(tb.cy).toBeCloseTo(197.5, 0)
+        expect(tb.w).toBeGreaterThan(440)
+      } else {
+        expect(tb.cx).toBeCloseTo(preset.slot.cx, 0)
+        expect(tb.cy).toBeCloseTo(preset.slot.cy, 0)
+        expect(tb.w).toBeLessThanOrEqual(preset.slot.w + 1)
+        expect(tb.h).toBeLessThanOrEqual(preset.slot.h + 1)
+      }
+      expect(gzipSync(Buffer.from(JSON.stringify(texted))).byteLength).toBeLessThanOrEqual(64 * 1024)
+      const logoed = await buildPresetFromParams({
+        presetId: c.id, content: 'logo',
+        logoSvg: '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#ff0000"/></svg>',
+        accent: preset.defaultAccent, style: { colour: '#ffffff', size: 100, dx: 10, rotation: 5 },
+      }) as any
+      expect(compOf(logoed).some((l: any) => l.nm === `${c.name} content`)).toBe(true)
+      expect(gzipSync(Buffer.from(JSON.stringify(logoed))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    }
+    // Per-preset originals: plane/backdrop hidden, APPS letters
+    // removed but sign board kept.
+    const slotFor = (id: string) => {
+      const p = PRESETS.find(x => x.id === id)!
+      return [{ paths: [roundedRect(p.slot.cx, p.slot.cy, 60, 40, 10)], fill: '#ffffff' }]
+    }
+    const ann = buildPreset(PRESETS.find(p => p.id === 'announcement-duck')!, slotFor('announcement-duck'), { accent: '#ffffff' }) as any
+    expect(compOf(ann).find((l: any) => l.ind === 1).hd).toBe(true)
+    expect(compOf(ann).find((l: any) => l.ind === 2).hd).toBeUndefined() // emblem circle kept
+    const press = buildPreset(PRESETS.find(p => p.id === 'press-duck')!, slotFor('press-duck'), { accent: '#ffffff' }) as any
+    expect(compOf(press).find((l: any) => l.ind === 18).hd).toBe(true)
+    expect(compOf(press).find((l: any) => l.nm === 'Press Duck content').ks.o.k).toBe(80)
+    const store = buildPreset(PRESETS.find(p => p.id === 'store-duck')!, slotFor('store-duck'), { accent: '#ffffff' }) as any
+    expect(compOf(store).find((l: any) => l.ind === 3).shapes).toHaveLength(1) // board only
+    expect(compOf(store).find((l: any) => l.nm === 'Store Duck content').parent).toBe(17)
+  }, 60000)
+
   it('multiline line-stack UX replaces Rows picker; caps enforced (v8.8.0)', async () => {
     const editor = readFileSync(new URL('../src/screens/Editor.tsx', import.meta.url), 'utf8')
     expect(editor).toContain('line-stack')
@@ -798,5 +897,9 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(meta).not.toContain('after-dark.json')
     expect(existsSync(new URL('../api/_assets/hello-duck.json', import.meta.url))).toBe(true)
     expect(meta).not.toContain('hello-duck.json')
+    for (const id of ['announcement-duck', 'press-duck', 'store-duck']) {
+      expect(existsSync(new URL(`../api/_assets/${id}.json`, import.meta.url))).toBe(true)
+      expect(meta).not.toContain(`${id}.json`)
+    }
   })
 })

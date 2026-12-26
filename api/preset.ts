@@ -9,8 +9,9 @@
    the original layer's transform. Canvas 512x512, 60fps. Presets keep
    their own animation timing — no speed control in the editor.
    v8.8.0: our original generated presets (Jelly/Neon/Ribbon/Press
-   Button/Swing Tag/Stamp Slam/Balloon Float/Speech Bubble) removed —
-   11 supplied/creator presets in 4 categories remain. */
+   Button/Swing Tag/Stamp Slam/Balloon Float/Speech Bubble) removed.
+   v8.9.0: Announcement/Press/Store Duck added — 14 supplied/creator
+   presets in 4 categories. */
 
 import duckTagTemplate from './_assets/duck-tag.json' with { type: 'json' }
 import angryDuckTemplate from './_assets/angry-duck.json' with { type: 'json' }
@@ -23,6 +24,9 @@ import faceCardTemplate from './_assets/face-card.json' with { type: 'json' }
 import flagTemplate from './_assets/flag.json' with { type: 'json' }
 import afterDarkTemplate from './_assets/after-dark.json' with { type: 'json' }
 import helloDuckTemplate from './_assets/hello-duck.json' with { type: 'json' }
+import announcementDuckTemplate from './_assets/announcement-duck.json' with { type: 'json' }
+import pressDuckTemplate from './_assets/press-duck.json' with { type: 'json' }
+import storeDuckTemplate from './_assets/store-duck.json' with { type: 'json' }
 
 export type Pt = [number, number]
 export type ShapePath = { v: Pt[]; i: Pt[]; o: Pt[]; c: boolean }
@@ -686,6 +690,133 @@ const helloDuck: PresetDef = {
   },
 }
 
+/* ---------- Announcement / Press / Store Duck (user-provided TGS set) ----------
+   All three: 512x512, 60fps, single precomp comp_0, no credit text
+   anywhere, no animated layer-opacity + group-opacity combo (the
+   flag flicker pattern) — layer-opacity animations (Press flash/
+   head, Store shutter glow) all sit on groups at opacity 100.
+   Card/preview AS-IS; empty slot exports the exact supplied
+   original. Customisation is clone-method in each case:
+   - Announcement (150f, comp st -60): duck at a podium with a
+     megaphone swinging across its face. The podium emblem is a
+     brown circle (ind 2 Group 3, centre world ~(250,387), Ø121)
+     with a paper plane on it (ind 1, static, scale 97%). User
+     logo/name replaces the plane: content clones ind 1 exactly,
+     original hidden, circle/highlights kept; slot is the circle's
+     inner area in ind 1 local space (centre -5.5,127.4, 104x104).
+   - Press (180f, comp st -60, top matte ind 1 td=1 clips comp):
+     duck at a press conference, microphones in front, blue
+     backdrop with a 4x3 grid of white paper planes (ind 18,
+     static, layer opacity 80, planes 77x63 at x centres
+     63.5/192.5/321.5/450.5, y 68.5/197.5/326.5). User logo/name
+     replaces the planes press-wall style: content clones ind 18
+     exactly (same 80% opacity, behind the duck), original hidden,
+     slot fitted into one 80x64 tile and repeated at all 12 plane
+     centres. Text capped 2 lines x 7 chars so each tile reads.
+   - Store (ip 60 op 240, two offset comp windows): duck in a
+     phone-shaped shop, "APPS" sign on top (ind 3 parent phone
+     ind 17; letters Group 1 x-87..89 y-233..-180, board Group 2
+     x-113..115 y-254..-159; ks pop scale 0->104->100 at comp
+     60-98, slide at 195-220). User logo/name replaces the APPS
+     letters: content clones ind 3 exactly (pop/slide sync),
+     letters removed from the original, board kept; slot is the
+     board's inner area (centre 1,-206.5, 196x72). */
+const announcementDuck: PresetDef = {
+  id: 'announcement-duck', category: 'characters', slotType: 'both', name: 'Announcement Duck', sub: 'Your logo or name on the podium emblem',
+  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
+  defaultFontId: 'anton', maxCharsPerLine: 8, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
+  textLabel: 'Name on the podium',
+  textSwatches: ['#ffffff', '#fdb563', '#ffd60a', '#000000', '#2aabee', '#ff4d4d'],
+  slot: { cx: -5.5, cy: 127.4, w: 104, h: 104 },
+  build(slot) {
+    const doc = cloneDoc(announcementDuckTemplate)
+    if (!slot.length) return doc
+    const comp = (doc.assets as LottieDoc[]).find(a => a.id === 'comp_0')
+    if (!comp) throw new Error('Announcement Duck comp not found')
+    const layers = comp.layers as LottieDoc[]
+    const plane = layers.find(l => l.ind === 1)
+    if (!plane) throw new Error('Announcement Duck emblem layer not found')
+    plane.hd = true
+    // Clone the emblem plane layer itself — identical static ks
+    // (scale 97% on the podium circle), same ip/op/st — shapes
+    // swapped for the slot, authored in the same local space.
+    const content = cloneDoc(plane)
+    content.ind = 27
+    content.nm = 'Announcement Duck content'
+    delete content.hd
+    content.shapes = slot.map(g => grp(g.paths, { ...g }))
+    layers.splice(layers.indexOf(plane), 0, content)
+    return doc
+  },
+}
+
+const pressDuck: PresetDef = {
+  id: 'press-duck', category: 'characters', slotType: 'both', name: 'Press Duck', sub: 'Your logo or name on the press backdrop',
+  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
+  defaultFontId: 'anton', maxCharsPerLine: 7, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
+  textLabel: 'Name on the backdrop',
+  textHint: 'Repeated across the backdrop like a press wall — a short name reads best.',
+  textSwatches: ['#ffffff', '#ffd60a', '#000000', '#fdb563', '#ff5c9d', '#34c759'],
+  slot: { cx: 0, cy: 0, w: 80, h: 64 },
+  build(slot) {
+    const doc = cloneDoc(pressDuckTemplate)
+    if (!slot.length) return doc
+    const comp = (doc.assets as LottieDoc[]).find(a => a.id === 'comp_0')
+    if (!comp) throw new Error('Press Duck comp not found')
+    const layers = comp.layers as LottieDoc[]
+    const backdrop = layers.find(l => l.ind === 18)
+    if (!backdrop) throw new Error('Press Duck backdrop layer not found')
+    backdrop.hd = true
+    // Clone the backdrop plane-pattern layer itself — identical ks
+    // (static, layer opacity 80, behind the duck) — and tile the
+    // slot at every original plane centre, press-wall style.
+    const content = cloneDoc(backdrop)
+    content.ind = 21
+    content.nm = 'Press Duck content'
+    delete content.hd
+    const centres: Pt[] = []
+    for (const y of [68.5, 197.5, 326.5]) for (const x of [63.5, 192.5, 321.5, 450.5]) centres.push([x, y])
+    content.shapes = centres.flatMap(([tx, ty]) => slot.map(g => grp(
+      g.paths.map(path => ({
+        v: path.v.map(([x, y]) => [r2(x + tx), r2(y + ty)] as Pt),
+        i: path.i, o: path.o, c: path.c,
+      })),
+      { ...g },
+    )))
+    layers.splice(layers.indexOf(backdrop), 0, content)
+    return doc
+  },
+}
+
+const storeDuck: PresetDef = {
+  id: 'store-duck', category: 'characters', slotType: 'both', name: 'Store Duck', sub: 'Your logo or name on the shop sign',
+  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
+  defaultFontId: 'anton', maxCharsPerLine: 10, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
+  textLabel: 'Name on the sign',
+  textSwatches: ['#ffffff', '#ffd60a', '#000000', '#fdb563', '#ff5c9d', '#34c759'],
+  slot: { cx: 1, cy: -206.5, w: 196, h: 72 },
+  build(slot) {
+    const doc = cloneDoc(storeDuckTemplate)
+    if (!slot.length) return doc
+    const comp = (doc.assets as LottieDoc[]).find(a => a.id === 'comp_0')
+    if (!comp) throw new Error('Store Duck comp not found')
+    const layers = comp.layers as LottieDoc[]
+    const sign = layers.find(l => l.ind === 3)
+    if (!sign) throw new Error('Store Duck sign layer not found')
+    // Drop the original APPS letters, keep only the sign board.
+    sign.shapes = (sign.shapes as LottieDoc[]).slice(1)
+    // Clone the sign layer itself — same parent (phone), identical
+    // pop/slide keyframes, same ip/op/st — shapes swapped for the
+    // slot, authored in the same local space.
+    const content = cloneDoc(sign)
+    content.ind = 24
+    content.nm = 'Store Duck content'
+    content.shapes = slot.map(g => grp(g.paths, { ...g }))
+    layers.splice(layers.indexOf(sign), 0, content)
+    return doc
+  },
+}
+
 const faceCard: PresetDef = {
   id: 'face-card', category: 'badges-gifts', slotType: 'logo', name: 'Face Card', sub: 'Your logo in the round face card',
   defaultText: '', defaultColour: '#000000', defaultAccent: '#ffffff', multiline: false,
@@ -859,7 +990,7 @@ const afterDark: PresetDef = {
   },
 }
 
-export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark]
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark]
 
 export function buildPreset(preset: PresetDef, slot: SlotGroup[], opts: PresetOptions): Record<string, unknown> {
   return preset.build(slot, opts)
@@ -1369,6 +1500,13 @@ import { validateTelegramInitData } from './lib/telegram.js'
 
 const DEV_KEY_HASH = '0e2129614134a7c23f12f22d488445ed8dbcb1e1dfb21a315c3bb15b0a42fdee'
 
+/** Empty words keep the exact supplied original (no default text). */
+const EMPTY_EXACT = new Set(['verified-badge', 'pepe-banner', 'flag', 'hello-duck', 'after-dark',
+  'announcement-duck', 'press-duck', 'store-duck'])
+/** Card/preview show the artwork as-is, no placeholder slot. */
+const AS_IS_PREVIEW = new Set(['face-card', 'flag', 'after-dark', 'hello-duck',
+  'announcement-duck', 'press-duck', 'store-duck'])
+
 export type PresetParams = {
   presetId: string
   text?: string
@@ -1458,7 +1596,7 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
     }
   } else {
     const text = String(params.text ?? preset.defaultText).slice(0, 200)
-    if ((preset.id === 'verified-badge' || preset.id === 'pepe-banner' || preset.id === 'flag' || preset.id === 'hello-duck' || preset.id === 'after-dark') && !text.trim()) {
+    if (EMPTY_EXACT.has(preset.id) && !text.trim()) {
       slot = []
     } else {
       const font = await loadFont()
@@ -1481,7 +1619,7 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
   // the placeholder so the user sees where content goes. Export with
   // no customisation keeps the exact original (badge) / default text.
   // Face Card preview stays as-is (Durov face) so users recognise it.
-  if (params.preview && !slot.length && preset.id !== 'face-card' && preset.id !== 'flag' && preset.id !== 'after-dark' && preset.id !== 'hello-duck') slot = placeholderSlot(preset, style.colour)
+  if (params.preview && !slot.length && !AS_IS_PREVIEW.has(preset.id)) slot = placeholderSlot(preset, style.colour)
   return buildPreset(preset, slot, {
     accent,
     mode: params.mode === 'push' ? 'push' : 'normal',
@@ -1542,7 +1680,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const preset = PRESETS.find(p => p.id === body.presetId)
     if (!preset) return res.status(404).json({ error: 'Unknown preset.' })
     if (body.action === 'card') {
-      const doc = preset.id === 'face-card' || preset.id === 'flag' || preset.id === 'after-dark' || preset.id === 'hello-duck'
+      const doc = AS_IS_PREVIEW.has(preset.id)
         ? buildPreset(preset, [], { accent: preset.defaultAccent })
         : buildPreset(preset, placeholderSlot(preset, preset.defaultColour), { accent: preset.defaultAccent })
       return res.status(200).json({ doc: stripCardDoc(doc) })
