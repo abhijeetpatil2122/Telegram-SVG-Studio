@@ -81,6 +81,8 @@ export type PresetDef = {
   motionOption?: boolean
   /** Editor label for the main text field. */
   textLabel?: string
+  textHint?: string
+  defaultContent?: 'text' | 'logo'
   /** Template preset: fixed fit, swatch colours, size slider only. */
   fixedFit?: boolean
   /** Both-slot template: user size/offset/tilt placement applies (per mode). */
@@ -820,11 +822,21 @@ const flag: PresetDef = {
    black) so card, preview and untouched/default export all show
    where user branding goes, synced by the same parent motion; a
    user logo hides ind 10 and replaces it. No animated
-   layer-opacity + group-opacity combo (flag flicker) present. */
+   layer-opacity + group-opacity combo (flag flicker) present.
+   v8.8.1 text support (slotType both): the slot is only ~54x50px
+   in world space (486x440 comp at 11.2% layer scale), so words
+   are capped at 2 lines x 5 chars, Anton default — cap height
+   stays ~14px+ world at full fit instead of shrinking to mush.
+   Editor opens in logo mode (placeholder); empty words keep the
+   placeholder default. */
 const afterDark: PresetDef = {
-  id: 'after-dark', category: 'adult', slotType: 'logo', name: 'Club Dancer', sub: 'Your logo on the club animation',
-  defaultText: '', defaultColour: '#000000', defaultAccent: '#000000', multiline: false,
+  id: 'after-dark', category: 'adult', slotType: 'both', name: 'Club Dancer', sub: 'Your logo or short name on the club animation',
+  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#000000', multiline: true,
+  defaultFontId: 'anton', maxCharsPerLine: 5, maxLines: 2,
   fixedFit: true, placement: true, hideAccent: true, blurred: true,
+  textLabel: 'Short name', defaultContent: 'logo',
+  textHint: 'Small spot — a short name reads best: up to 5 characters a line, 2 lines max. Leave empty to keep the placeholder.',
+  textSwatches: ['#ffffff', '#000000', '#ff5c9d', '#ffd60a', '#2aabee', '#ff4d4d'],
   slot: { cx: 251.2, cy: 256.4, w: 486, h: 440 },
   build(slot) {
     const doc = cloneDoc(afterDarkTemplate)
@@ -1446,7 +1458,7 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
     }
   } else {
     const text = String(params.text ?? preset.defaultText).slice(0, 200)
-    if ((preset.id === 'verified-badge' || preset.id === 'pepe-banner' || preset.id === 'flag' || preset.id === 'hello-duck') && !text.trim()) {
+    if ((preset.id === 'verified-badge' || preset.id === 'pepe-banner' || preset.id === 'flag' || preset.id === 'hello-duck' || preset.id === 'after-dark') && !text.trim()) {
       slot = []
     } else {
       const font = await loadFont()

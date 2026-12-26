@@ -36,7 +36,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   const [text, setText] = useState(preset.defaultText)
   const [secondaryText, setSecondaryText] = useState(preset.secondary?.defaultText ?? '')
   const [openSection, setOpenSection] = useState<string | null>(null)
-  const [content, setContent] = useState<'text' | 'logo'>(preset.slotType === 'logo' ? 'logo' : 'text')
+  const [content, setContent] = useState<'text' | 'logo'>(preset.defaultContent ?? (preset.slotType === 'logo' ? 'logo' : 'text'))
   const [logoFile, setLogoFile] = useState<File | null>(null)
   const [logoSvg, setLogoSvg] = useState('')
   const [fontId, setFontId] = useState(preset.defaultFontId ?? 'baloo-2')
@@ -356,7 +356,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
                     <input className="text-input line-input" value={line} maxLength={maxPerLine}
                       ref={el => { lineInputs.current[index] = el }}
                       placeholder={index === 0
-                        ? (preset.id === 'verified-badge' ? 'Your initials, e.g. AB' : 'Type something short and punchy')
+                        ? (preset.id === 'verified-badge' ? 'Your initials, e.g. AB' : preset.id === 'after-dark' ? 'e.g. CLUB' : 'Type something short and punchy')
                         : `Line ${index + 1}`}
                       aria-label={index === 0 ? 'Preset text' : `Preset text line ${index + 1}`}
                       enterKeyHint={index < maxLines - 1 ? 'next' : 'done'}
@@ -406,7 +406,8 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
                 placeholder={preset.id === 'verified-badge' ? 'Your initials, e.g. AB' : 'Type something short and punchy'} aria-label="Preset text"
                 onChange={e => setText(cleanText(e.target.value))} />
             )}
-            {preset.maxCharsPerLine && (
+            {preset.textHint && <p className="hint">{preset.textHint}</p>}
+            {preset.maxCharsPerLine && !preset.textHint && (
               <p className="hint">
                 {preset.multiline
                   ? textLines.length < maxLines

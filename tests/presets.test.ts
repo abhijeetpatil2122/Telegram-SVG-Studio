@@ -666,7 +666,7 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(preset.category).toBe('adult')
     expect(preset.name).toBe('Club Dancer')
     expect(preset.blurred).toBe(true)
-    expect(preset.slotType).toBe('logo')
+    expect(preset.slotType).toBe('both')
     expect(preset.placement).toBe(true)
     expect(template.op - template.ip).toBe(120)
     // v8.7.0: original logo removed from the template; clean
@@ -698,6 +698,56 @@ describe('v5.5 server-side preset endpoint', () => {
     }) as any
     expect(logoed.layers.some((l: any) => l.nm === 'Club Dancer content')).toBe(true)
     expect(gzipSync(Buffer.from(JSON.stringify(logoed))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    // v8.8.1 text support with hard limits: slot is ~54x50px world
+    // (486x440 comp at 11.2% scale), so 2 lines x 5 chars, Anton.
+    expect([preset.maxLines, preset.maxCharsPerLine, preset.defaultFontId]).toEqual([2, 5, 'anton'])
+    expect(preset.defaultContent).toBe('logo')
+    const bounds = (doc: any) => {
+      const c = doc.layers.find((l: any) => l.nm === 'Club Dancer content')
+      const pts = c.shapes.flatMap((g: any) =>
+        g.it.filter((i: any) => i.ty === 'sh').flatMap((i: any) => i.ks.k.v))
+      const xs = pts.map((q: any) => q[0]), ys = pts.map((q: any) => q[1])
+      return { cx: (Math.min(...xs) + Math.max(...xs)) / 2, cy: (Math.min(...ys) + Math.max(...ys)) / 2,
+        w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }
+    }
+    const texted = await buildPresetFromParams({
+      presetId: 'after-dark', content: 'text', text: 'CLUB\nVIP', fontId: 'anton',
+      accent: preset.defaultAccent, style: { colour: '#ffffff', size: 100 },
+    }) as any
+    const tb = bounds(texted)
+    expect(tb.cx).toBeCloseTo(preset.slot.cx, 0)
+    expect(tb.cy).toBeCloseTo(preset.slot.cy, 0)
+    expect(tb.w).toBeLessThanOrEqual(preset.slot.w + 1)
+    expect(tb.h).toBeLessThanOrEqual(preset.slot.h + 1)
+    // Readable: two-line stack >=250 comp px tall = >=28px world,
+    // ~14px cap height per line on the 512 canvas.
+    expect(tb.h).toBeGreaterThan(250)
+    expect(texted.layers.find((l: any) => l.ind === 10).hd).toBe(true)
+    expect(gzipSync(Buffer.from(JSON.stringify(texted))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    // Caps enforced gently: extra lines/chars sliced, same bounds box.
+    const capped = bounds(await buildPresetFromParams({
+      presetId: 'after-dark', content: 'text', text: 'LONGNAME\nSECOND\nTHIRD', fontId: 'anton',
+      accent: preset.defaultAccent, style: { colour: '#ffffff', size: 100 },
+    }))
+    expect(capped.w).toBeLessThanOrEqual(preset.slot.w + 1)
+    expect(capped.h).toBeLessThanOrEqual(preset.slot.h + 1)
+    // Empty words keep the placeholder default (template exact).
+    const emptyText = await buildPresetFromParams({
+      presetId: 'after-dark', content: 'text', text: '', preview: true,
+      accent: preset.defaultAccent, style: { colour: '#ffffff', size: 100 },
+    })
+    expect(emptyText).toEqual(template)
+    // Text placement offset moves centre by dx/dy (per-mode placement).
+    const moved = bounds(await buildPresetFromParams({
+      presetId: 'after-dark', content: 'text', text: 'CLUB', fontId: 'anton',
+      accent: preset.defaultAccent, style: { colour: '#ffffff', size: 100, dx: 30, dy: -20 },
+    }))
+    const flat = bounds(await buildPresetFromParams({
+      presetId: 'after-dark', content: 'text', text: 'CLUB', fontId: 'anton',
+      accent: preset.defaultAccent, style: { colour: '#ffffff', size: 100 },
+    }))
+    expect(moved.cx - flat.cx).toBeCloseTo(30, 0)
+    expect(moved.cy - flat.cy).toBeCloseTo(-20, 0)
   }, 30000)
 
   it('multiline line-stack UX replaces Rows picker; caps enforced (v8.8.0)', async () => {

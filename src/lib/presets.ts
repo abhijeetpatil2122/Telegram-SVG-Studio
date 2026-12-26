@@ -60,6 +60,10 @@ export type PresetDef = {
   motionOption?: boolean
   /** Editor label for the main text field. */
   textLabel?: string
+  /** Editor hint under the text field (small-slot guidance). */
+  textHint?: string
+  /** Both-slot preset: mode the editor opens in (default words). */
+  defaultContent?: 'text' | 'logo'
   /** Template preset: fixed fit, swatch colours, size slider only. */
   fixedFit?: boolean
   /** Both-slot template: user size/offset/tilt placement applies (per mode). */
@@ -192,9 +196,17 @@ const flag: PresetDef = {
 const afterDark: PresetDef = {
   // Display name Club Dancer; id stays 'after-dark' so favourites
   // and inventory entries saved under it keep working.
-  id: 'after-dark', category: 'adult', slotType: 'logo', name: 'Club Dancer', sub: 'Your logo on the club animation',
-  defaultText: '', defaultColour: '#000000', defaultAccent: '#000000', multiline: false,
+  id: 'after-dark', category: 'adult', slotType: 'both', name: 'Club Dancer', sub: 'Your logo or short name on the club animation',
+  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#000000', multiline: true,
+  // The slot is tiny in world space (486x440 comp at ~11% layer
+  // scale = ~54x50px on the 512 canvas), so words are capped hard
+  // — 2 lines x 5 chars in tall/condensed Anton keeps cap height
+  // ~14px+ world at full fit, still readable as a sticker.
+  defaultFontId: 'anton', maxCharsPerLine: 5, maxLines: 2,
   fixedFit: true, placement: true, hideAccent: true, blurred: true,
+  textLabel: 'Short name', defaultContent: 'logo',
+  textHint: 'Small spot — a short name reads best: up to 5 characters a line, 2 lines max. Leave empty to keep the placeholder.',
+  textSwatches: ['#ffffff', '#000000', '#ff5c9d', '#ffd60a', '#2aabee', '#ff4d4d'],
   // Replace Logo comp space: original logo bounds centre/size.
   slot: { cx: 251.2, cy: 256.4, w: 486, h: 440 },
 }
