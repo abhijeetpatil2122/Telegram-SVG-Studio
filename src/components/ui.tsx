@@ -118,7 +118,7 @@ export function GlideTabs<T extends string>({ options, value, onChange, label }:
       if (scroll) {
         const left = active.offsetLeft - track.scrollLeft
         if (left < 0 || left + active.offsetWidth > track.clientWidth) {
-          active.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+          active.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'nearest' })
         }
       }
     }

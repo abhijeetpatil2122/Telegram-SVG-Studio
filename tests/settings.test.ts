@@ -35,9 +35,9 @@ describe('settings defaults', () => {
   })
 
   it('autoplay budget exists per tier but is opt-in only', () => {
-    expect(profileForTier('low').autoplayMax).toBe(2)
-    expect(profileForTier('medium').autoplayMax).toBe(4)
-    expect(profileForTier('high').autoplayMax).toBe(6)
+    expect(profileForTier('low').autoplayMax).toBe(1)
+    expect(profileForTier('medium').autoplayMax).toBe(2)
+    expect(profileForTier('high').autoplayMax).toBe(4)
   })
 })
 

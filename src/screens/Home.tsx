@@ -110,7 +110,7 @@ export function PresetBrowser({ ctx }: { ctx: Ctx }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, safePage])
   const scrollToBar = () => {
-    barRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    barRef.current?.scrollIntoView({ behavior: 'auto', block: 'start' })
   }
   const onTab = (next: PriceTab) => {
     if (next === tab) return

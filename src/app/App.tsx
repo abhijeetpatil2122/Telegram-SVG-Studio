@@ -217,33 +217,29 @@ export default function App() {
   // Every screen opens at the top — never inherit the last page's scroll.
   const viewRef = useRef<HTMLDivElement>(null)
   const shellRef = useRef<HTMLElement>(null)
-  const collapseRaf = useRef(0)
-  const collapseValue = useRef(0)
+  const collapseValue = useRef(-1)
   const collapseTarget = useRef(0)
+  // v8.12.1: no rAF lerp loop. The old spring smoothing kept a
+  // requestAnimationFrame chain alive after every scroll tick,
+  // rewriting --collapse (header width/top/padding/font-size =
+  // layout + paint) each frame. Now the value is quantized to
+  // 1/20 steps and written only when the step changes, directly
+  // from the scroll handler — normal motion, far fewer layouts.
   const applyCollapse = useCallback((scrollTop: number, immediate = false) => {
     const shell = shellRef.current
     if (!shell) return
     collapseTarget.current = Math.min(1, Math.max(0, scrollTop / 64))
-    if (immediate) collapseValue.current = collapseTarget.current
-    if (collapseRaf.current) return
-    const step = () => {
-      collapseRaf.current = 0
-      const diff = collapseTarget.current - collapseValue.current
-      collapseValue.current = Math.abs(diff) < 0.004
-        ? collapseTarget.current
-        : collapseValue.current + diff * 0.38
-      shell.style.setProperty('--collapse', collapseValue.current.toFixed(3))
-      shell.dataset.collapsed = collapseValue.current > 0.5 ? '1' : '0'
-      if (collapseValue.current !== collapseTarget.current) {
-        collapseRaf.current = window.requestAnimationFrame(step)
-      }
-    }
-    collapseRaf.current = window.requestAnimationFrame(step)
+    const stepped = immediate
+      ? collapseTarget.current
+      : Math.round(collapseTarget.current * 20) / 20
+    if (stepped === collapseValue.current) return
+    collapseValue.current = stepped
+    shell.style.setProperty('--collapse', stepped.toFixed(3))
+    shell.dataset.collapsed = stepped > 0.5 ? '1' : '0'
   }, [])
   const onViewScroll = useCallback(() => {
     applyCollapse(viewRef.current?.scrollTop ?? 0)
   }, [applyCollapse])
-  useEffect(() => () => { if (collapseRaf.current) window.cancelAnimationFrame(collapseRaf.current) }, [])
   useEffect(() => {
     const restore = pendingRestore.current
     if (restore && restore.screen === screen) {
@@ -408,7 +404,7 @@ export default function App() {
             interpolate (that clipped "Create" to "C" in v8.4.2). */}
         <span className="header-brand header-centre">
           <span className="header-mark-slot" aria-hidden="true">
-            <HeaderTgsMark fallback={<BrandMark size={34} />} />
+            <HeaderTgsMark active={!isSubPage} fallback={<BrandMark size={34} />} />
           </span>
           <span className="header-labels">
             {!isSubPage && <strong className="wordmark">StickerForge</strong>}

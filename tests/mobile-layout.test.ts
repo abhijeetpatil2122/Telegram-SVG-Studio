@@ -156,7 +156,7 @@ describe('v8.3 fixes', () => {
     expect(css).toContain('min-height: calc(56px - var(--collapse) * 14px)')
     expect(css).toContain('14px - var(--collapse) * 10px')
     expect(app).toContain('collapseTarget')
-    expect(app).toContain('diff * 0.38')
+    expect(app).toContain('Math.round(collapseTarget.current * 20) / 20') // v8.12.1 quantized, no lerp loop
   })
 
   it('selected colour uses highlight ring, no check glyph', () => {
@@ -241,7 +241,7 @@ describe('v8.4.1 main-tab headings + header TGS brand', () => {
   })
 
   it('header brand plays the hero TGS, paused collapsed/hidden/low-end', () => {
-    expect(app).toContain('<HeaderTgsMark fallback={<BrandMark size={34} />} />')
+    expect(app).toContain('<HeaderTgsMark active={!isSubPage} fallback={<BrandMark size={34} />} />')
     expect(preview).toContain("fetch('/assets/hero-animation.tgs')")
     expect(preview).toContain("new DecompressionStream('gzip')")
     expect(preview).toContain('heroDocPromise ??=')
@@ -251,7 +251,7 @@ describe('v8.4.1 main-tab headings + header TGS brand', () => {
     // v8.4.3: mark slot shrinks away collapsed/subpage; only a
     // hidden tab pauses the TGS (no restart on scroll/title).
     expect(preview).not.toContain("dataset.collapsed === '1'")
-    expect(preview).toContain('if (document.hidden) item.pause()')
+    expect(preview).toContain('if (document.hidden || !activeRef.current) item.pause()')
     expect(preview).toContain("profile.tier === 'low'")
     expect(css).toContain('.header-tgs-mark {')
   })
@@ -298,9 +298,9 @@ describe('v8.4.2 centred TGS+name, boot fullscreen, snappy shrink', () => {
     expect(telegram).toContain('if (!window.__sfBootFullscreen)')
   })
 
-  it('shrink is progressive but snappy: 64px range, fast lerp', () => {
+  it('shrink is progressive: 64px range, quantized direct writes (v8.12.1)', () => {
     expect(app).toContain('scrollTop / 64')
-    expect(app).toContain('diff * 0.38')
+    expect(app).toContain('Math.round(collapseTarget.current * 20) / 20') // v8.12.1 quantized, no lerp loop
   })
 })
 

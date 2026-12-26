@@ -423,9 +423,20 @@ function loadHeroDoc(): Promise<Record<string, unknown>> {
   return heroDocPromise
 }
 
-export function HeaderTgsMark({ fallback }: { fallback: ReactNode }) {
+export function HeaderTgsMark({ fallback, active = true }: { fallback: ReactNode; active?: boolean }) {
   const mount = useRef<HTMLSpanElement>(null)
   const [ready, setReady] = useState(false)
+  const itemRef = useRef<AnimationItem | null>(null)
+  const activeRef = useRef(active)
+  activeRef.current = active
+  // v8.12.1: the mark slot is 0x0 on subpages, but the loop kept
+  // rasterising invisibly. Pause whenever not on a main tab.
+  useEffect(() => {
+    const item = itemRef.current
+    if (!item || perfProfile().tier === 'low') return
+    if (active && !document.hidden) item.play()
+    else item.pause()
+  }, [active, ready])
   useEffect(() => {
     const host = mount.current
     if (!host) return
@@ -438,7 +449,7 @@ export function HeaderTgsMark({ fallback }: { fallback: ReactNode }) {
       // The mark lives in the expanded main-tab brand; its slot
       // shrinks away on collapse/subpages. Only a hidden tab pauses
       // it — resumes in place, never restarts.
-      if (document.hidden) item.pause()
+      if (document.hidden || !activeRef.current) item.pause()
       else item.play() // resumes in place — never goToAndPlay/restart
     }
     void (async () => {
@@ -459,6 +470,7 @@ export function HeaderTgsMark({ fallback }: { fallback: ReactNode }) {
             preserveAspectRatio: 'xMidYMid slice',
           },
         })
+        itemRef.current = item
         if (still) item.goToAndStop(staticFrame(item.totalFrames, 'duck-tag'), true)
         else syncPlayback()
         requestAnimationFrame(() => { if (alive) setReady(true) })
@@ -469,6 +481,7 @@ export function HeaderTgsMark({ fallback }: { fallback: ReactNode }) {
       alive = false
       document.removeEventListener('visibilitychange', syncPlayback)
       try { item?.destroy() } catch { /* already gone */ }
+      itemRef.current = null
       host.replaceChildren()
     }
   }, [])

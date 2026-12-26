@@ -24,9 +24,9 @@ export type PerfProfile = {
 }
 
 export function profileForTier(tier: DeviceTier): PerfProfile {
-  if (tier === 'low') return { tier, maxPlaying: 1, autoplayMax: 2, maxFetches: 3, maxBuilds: 1, cardDpr: 1 }
-  if (tier === 'high') return { tier, maxPlaying: 1, autoplayMax: 6, maxFetches: 6, maxBuilds: 3, cardDpr: 1.5 }
-  return { tier, maxPlaying: 1, autoplayMax: 4, maxFetches: 4, maxBuilds: 2, cardDpr: 1.25 }
+  if (tier === 'low') return { tier, maxPlaying: 1, autoplayMax: 1, maxFetches: 2, maxBuilds: 1, cardDpr: 1 }
+  if (tier === 'high') return { tier, maxPlaying: 1, autoplayMax: 4, maxFetches: 4, maxBuilds: 2, cardDpr: 1.5 }
+  return { tier, maxPlaying: 1, autoplayMax: 2, maxFetches: 3, maxBuilds: 1, cardDpr: 1.25 }
 }
 
 /* Editor preview resolution (v8.6): the single looping editor
@@ -51,10 +51,13 @@ export type DeviceSignals = {
 
 export function tierFromSignals(s: DeviceSignals): DeviceTier {
   if (s.reducedMotion || s.saveData) return 'low'
-  const cores = s.hardwareConcurrency ?? 6
-  const mem = s.deviceMemory ?? 4
-  if (cores <= 4 || mem <= 2) return 'low'
-  if (cores >= 8 && mem >= 6) return 'high'
+  const cores = s.hardwareConcurrency ?? 8
+  const mem = s.deviceMemory ?? 6
+  // v8.12.1 stricter: 4 GB phones (the common low-end Android
+  // in Telegram's WebView, often 8 weak cores) were 'medium' and
+  // got full glass/spring motion — the lag the user reported.
+  if (cores <= 6 || mem <= 4) return 'low'
+  if (cores >= 8 && mem >= 8) return 'high'
   return 'medium'
 }
 

@@ -1,4 +1,4 @@
-# StickerForge — Preset TGS Sticker Studio (v8.12.0)
+# StickerForge — Preset TGS Sticker Studio (v8.12.1)
 
 StickerForge is a Telegram-only Mini App (@TgsForgeBot) built around
 **preset animated TGS templates**: pick a pre-made animation, drop in your
@@ -18,7 +18,7 @@ valid Telegram launch data when the bot token is configured. (The gate
 stops use of the app; like any web app, the JS bundle itself is still
 fetchable by a determined person.)
 
-Browse separation (v8.12.0): All | Free | Paid tabs, category menu and
+Browse separation (v8.12.1): All | Free | Paid tabs, category menu and
 pagination; paid presets carry a Stars badge (tagging only — creation is
 not locked yet). Future: Telegram Stars payments (pay per creation / unlock
 presets) are planned but not implemented yet; the bot commands are /start, /create, /help.

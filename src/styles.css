@@ -1,4 +1,4 @@
-/* StickerForge v8.12.0 design system — Telegram Android grouped style.
+/* StickerForge v8.12.1 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
@@ -1928,3 +1928,85 @@ button.preset-blur-badge.editor-blur-toggle.is-off { opacity: .5; }
 @media (prefers-reduced-motion: reduce) {
   .browse-grid, .category-menu { animation: none; }
 }
+
+/* ---------- v8.12.1: performance — normal motion, solid glass ----------
+   Low-end lag got worse in v8.12. Root causes, measured:
+   - backdrop-filter blur(24px) on EVERY card favourite button (8 on
+     a page) + blur(12px) paid badges + glass pagination/category
+     buttons, all compositing over scrolling canvas cards;
+   - header/dock/CTA blur(24px) saturate(185%) over the scroll view
+     while --collapse rewrote header layout every rAF (JS lerp loop,
+     removed in App.tsx — quantized direct writes now);
+   - whole-grid spring slide (34px, .38s) remounting 8 lottie
+     canvases, .5-.55s spring indicators, infinite skeleton shimmer
+     (background-position repaint) on up to 8 tiles;
+   - animated filter:blur(22px) transition on the 18+ preview;
+   - tier detection called 4 GB / 8-weak-core phones "medium", so
+     the low-end solid/no-spring rules never applied (perf.ts fixed).
+   Fix keeps the look: surfaces go near-solid (same colours, higher
+   opacity), motion becomes short normal ease (no overshoot spring
+   anywhere — the --spring tokens themselves are redefined), and
+   nothing animates infinitely except loading spinners. */
+:root {
+  --spring: cubic-bezier(.25, .8, .35, 1);
+  --spring-soft: cubic-bezier(.25, .8, .35, 1);
+  --glass-bg: color-mix(in srgb, var(--surface) 88%, transparent);
+  --glass-bg-strong: color-mix(in srgb, var(--surface) 94%, transparent);
+}
+/* No backdrop blur anywhere: near-solid surfaces read the same. */
+.app-header, .glass-bar, .tab-bar, .sheet, .action-bar, .notice,
+.back-btn, .glass-btn, .fav-btn, .cta-main, .preview-overlay,
+.preset-paid-badge {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.app-header {
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  will-change: auto;
+}
+.tab-bar { background: var(--dock-bg); }
+.sheet, .notice { background: var(--surface); }
+.fav-btn, .glass-btn {
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+}
+.preset-paid-badge { background: var(--surface); }
+.cta-main { background: var(--accent); }
+.preview-overlay { background: color-mix(in srgb, var(--surface) 82%, transparent); }
+/* Short normal animations only. */
+.page { animation: page-in .22s var(--ease-out); }
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.notice, .action-bar { animation: toast-in .25s var(--ease-out); }
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.sheet { animation: sheet-in .28s var(--ease-out); will-change: auto; }
+.dock-indicator, .segmented-indicator, .glide-indicator {
+  transition: transform .22s var(--ease-out);
+  will-change: auto;
+}
+.glide-indicator { transition: transform .22s var(--ease-out), width .22s var(--ease-out); }
+.glide-tabs .chip, .segmented button, .tab-bar button {
+  transition: color .22s var(--ease-out);
+}
+.switch span { transition: transform .22s var(--ease-out), background .2s var(--ease-out); }
+.accordion-chevron, .guide-chevron { transition: transform .22s var(--ease-out); }
+.accordion.is-open .accordion-body, .accordion-group .accordion { animation: none; }
+.guide-answer { transition: grid-template-rows .2s var(--ease-out); }
+.guide-answer p { transition: opacity .18s var(--ease-out); transform: none; }
+.line-row { animation: line-in .18s var(--ease-out); }
+.category-menu { animation: category-menu-in .18s var(--ease-out); }
+.browse-grid.slide-from-right { animation: browse-slide-right .18s var(--ease-out); }
+.browse-grid.slide-from-left { animation: browse-slide-left .18s var(--ease-out); }
+@keyframes browse-slide-right { from { opacity: 0; transform: translateX(12px); } }
+@keyframes browse-slide-left { from { opacity: 0; transform: translateX(-12px); } }
+.header-title { animation: none; }
+/* Skeleton: static tile, no infinite shimmer repaint. */
+.preset-skeleton { animation: none; background: var(--surface-2); }
+/* 18+ blur: instant swap, no animated filter; slightly lighter blur. */
+.preset-card-stage .preset-preview, .preset-stage .preset-preview { transition: none; }
+.preset-card-stage.is-blurred .preset-preview,
+.preset-stage.is-blurred .preset-preview { filter: blur(16px) saturate(.85); }

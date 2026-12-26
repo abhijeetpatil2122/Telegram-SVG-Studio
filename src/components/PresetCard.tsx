@@ -72,7 +72,7 @@ export function PresetCard({ preset, ctx, onClick }: {
     if (!el || typeof IntersectionObserver === 'undefined') { load(); return () => { alive = false } }
     const observer = new IntersectionObserver(entries => {
       if (entries.some(e => e.isIntersecting)) { observer.disconnect(); load() }
-    }, { rootMargin: '240px' })
+    }, { rootMargin: '60px' })
     observer.observe(el)
     return () => { alive = false; observer.disconnect() }
     // eslint-disable-next-line react-hooks/exhaustive-deps

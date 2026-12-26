@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { Semaphore, claimTapPlay, editorDpr, profileForTier, tierFromSignals } from '../src/lib/perf.js'
 import { stripCardDoc } from '../api/preset.js'
 
@@ -7,7 +8,10 @@ describe('v6.1 device tier scaling', () => {
     expect(tierFromSignals({ hardwareConcurrency: 4, deviceMemory: 2 })).toBe('low')
     expect(tierFromSignals({ hardwareConcurrency: 8, deviceMemory: 8, saveData: true })).toBe('low')
     expect(tierFromSignals({ hardwareConcurrency: 8, deviceMemory: 8, reducedMotion: true })).toBe('low')
-    expect(tierFromSignals({ hardwareConcurrency: 6, deviceMemory: 4 })).toBe('medium')
+    // v8.12.1 stricter: 4 GB phones are low even with many weak cores
+    expect(tierFromSignals({ hardwareConcurrency: 6, deviceMemory: 4 })).toBe('low')
+    expect(tierFromSignals({ hardwareConcurrency: 8, deviceMemory: 4 })).toBe('low')
+    expect(tierFromSignals({ hardwareConcurrency: 8, deviceMemory: 6 })).toBe('medium')
     expect(tierFromSignals({ hardwareConcurrency: 8, deviceMemory: 8 })).toBe('high')
     expect(tierFromSignals({})).toBe('medium')
   })
@@ -74,5 +78,23 @@ describe('card doc payload', () => {
   it('strips names/metadata but keeps animation data', () => {
     const doc = { nm: 'x', fr: 60, layers: [{ nm: 'layer', ks: { o: { a: 0, k: 100 } }, meta: { a: 1 } }] }
     expect(stripCardDoc(doc)).toEqual({ fr: 60, layers: [{ ks: { o: { a: 0, k: 100 } } }] })
+  })
+})
+
+describe('v8.12.1 normal motion, no heavy glass', () => {
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+  const v8121 = css.slice(css.indexOf('v8.12.1: performance'))
+  it('spring tokens are normal ease, backdrop blur off, no shimmer', () => {
+    expect(v8121).toContain('--spring: cubic-bezier(.25, .8, .35, 1)')
+    expect(v8121).toContain('backdrop-filter: none')
+    expect(v8121).not.toContain('backdrop-filter: blur')
+    expect(v8121).toContain('.preset-skeleton { animation: none;')
+    expect(v8121).toContain('browse-slide-right .18s')
+    expect(v8121).toContain('filter: blur(16px)')
+  })
+  it('header collapse has no rAF lerp loop', () => {
+    const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8')
+    expect(app).not.toContain('collapseRaf')
+    expect(app).toContain('Math.round(collapseTarget.current * 20) / 20')
   })
 })
