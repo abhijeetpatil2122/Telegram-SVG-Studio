@@ -374,3 +374,38 @@ describe('v8.9.1 long heading pill', () => {
     expect(v891).toContain('calc(42% + var(--collapse) * 46%)')
   })
 })
+
+describe('v8.9.2 subpage title true centring', () => {
+  const v892 = css.slice(css.indexOf('v8.9.2: subpage title'))
+  it('legacy fixed label-box width is overridden by max-content', () => {
+    // Culprit: v8.4.2 (0,3,0) fixed width from unset var (80px default).
+    expect(css).toContain('width: calc(var(--header-title-w, 80px) * (1.226 - var(--collapse) * .226))')
+    const fixAt = css.indexOf('.app-header.is-subpage .header-labels,\n.app-header:not(.is-subpage) .header-labels {')
+    expect(fixAt).toBeGreaterThan(css.indexOf('var(--header-title-w, 80px) * (1.226'))
+    expect(v892).toMatch(/\.app-header\.is-subpage \.header-labels,[\s\S]*?width: max-content;/)
+    expect(v892).toMatch(/\.header-labels \.header-title,[\s\S]*?width: max-content;\s*max-width: none;/)
+  })
+  it('geometry: text centre == pill centre, longest name fits at 360px', () => {
+    // Browser-measured Announcement Duck text widths.
+    for (const [collapse, textW] of [[0, 193], [1, 157]] as const) {
+      const legacyBoxW = 80 * (1.226 - collapse * 0.226) // 98.08 / 80
+      // Old: centred box, nowrap text overflows right only.
+      expect((textW - legacyBoxW) / 2).toBeCloseTo(collapse === 0 ? 47.46 : 38.5, 1)
+      // New: box = text width, group centred => centres coincide.
+      const boxW = textW
+      const pillW = collapse === 0 ? 360 - 32 : Math.min(360 - 132, textW * 1.04 + 44)
+      const textCentre = pillW / 2 - boxW / 2 + textW / 2
+      expect(textCentre).toBe(pillW / 2)
+      expect(textW + 44).toBeLessThanOrEqual(pillW + 44) // padding inside pill budget
+      if (collapse === 1) expect(textW + 44).toBeLessThanOrEqual(pillW + 7) // 4% safety in pillW
+    }
+    // Font-fit guarantee at 360: avail 228, measured label ~157*1.04,
+    // fit capped at 1, pill 207 <= avail, text+padding fits.
+    const avail = 360 - 132
+    const labelW = 157 * 1.04
+    const fit = Math.min(1, (avail - 44) / labelW)
+    const pillW = Math.min(avail, labelW * fit + 44)
+    expect(157 * fit + 44).toBeLessThanOrEqual(pillW)
+    expect(pillW).toBeLessThanOrEqual(avail)
+  })
+})

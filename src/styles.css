@@ -1,4 +1,4 @@
-/* StickerForge v8.9.1 design system — Telegram Android grouped style.
+/* StickerForge v8.9.2 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
@@ -1792,4 +1792,33 @@ button.preset-blur-badge.editor-blur-toggle.is-off { opacity: .5; }
     + (var(--header-title-collapsed, 15.5px)
       - var(--header-title-expanded, 19px)) * var(--collapse));
   max-width: calc(100vw - 176px);
+}
+
+/* ---------- v8.9.2: subpage title truly centred ----------
+   Browser-measured Announcement Duck: text centre +47.5px right
+   of pill centre expanded, +38.5px collapsed, "Duck" spilling
+   outside the pill. Root cause: the v8.4.2 rule
+   .app-header.is-subpage .header-labels { width: calc(
+   var(--header-title-w, 80px) * (1.226 - collapse*.226)) }
+   (specificity 0,3,0) beats the v8.4.3 .header-labels
+   { width: max-content } (0,1,0), and --header-title-w is no
+   longer set, so the label box was a fixed 98px expanded /
+   80px collapsed. The title box sat centred in the pill but
+   its nowrap text (193px / 157px) overflowed to the RIGHT
+   only: centre offset = (textW - boxW) / 2 = 47.5 / 38.5px,
+   exactly the measured shift. Fix at equal-or-higher
+   specificity, after the legacy rule: label box is always the
+   natural text width (max-content) on subpages and main tabs
+   alike, title box likewise, no max-width cap to reintroduce
+   right-only overflow. Text centre == pill centre by
+   construction; pill width/font fit stays from v8.9.1. */
+.app-header.is-subpage .header-labels,
+.app-header:not(.is-subpage) .header-labels {
+  width: max-content;
+}
+.app-header.is-subpage .header-labels .header-title,
+.app-header:not(.is-subpage) .header-labels .header-title,
+.app-header .header-labels .wordmark {
+  width: max-content;
+  max-width: none;
 }

@@ -346,10 +346,12 @@ export default function App() {
         // floating controls (shell - 132px) and the title font
         // shrinks just enough for the full name to fit centred
         // inside it, expanded and collapsed alike.
-        const labelW = isSubPage ? textW : Math.max(textW, brandW)
+        // v8.9.2: 4% safety factor — canvas measures Inter, the
+        // device may render a slightly wider system font.
+        const labelW = (isSubPage ? textW : Math.max(textW, brandW)) * 1.04
         const avail = Math.max(120, shell.clientWidth - 132)
         const fit = Math.min(1, (avail - 44) / Math.max(1, labelW))
-        const collapsedSize = Math.max(11.5, 15.5 * fit)
+        const collapsedSize = Math.max(9, 15.5 * fit)
         shell.style.setProperty('--header-pill-w', `${Math.ceil(Math.min(avail, labelW * fit + 44))}px`)
         shell.style.setProperty('--header-title-collapsed', `${collapsedSize.toFixed(2)}px`)
         shell.style.setProperty('--header-title-expanded', `${(19 * collapsedSize / 15.5).toFixed(2)}px`)
