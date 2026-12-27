@@ -131,6 +131,7 @@ export default function App() {
   // server-verified from initData — the client never decides it.
   const [presets, setPresets] = useState<PresetDef[]>(PRESETS)
   const [isAdmin, setIsAdmin] = useState(false)
+  const [ownerFreeCreation, setOwnerFreeCreationState] = useState(true)
   // v8.12.0 browse separation: tab/category/page live in the shell
   // (screens unmount in the editor), and the editor remembers where
   // it was opened from + that scroll position, so Telegram Back
@@ -221,20 +222,47 @@ export default function App() {
     } catch { /* optional */ }
     return headers
   }, [tg])
+  // v8.14.1: pricing applies live for everyone already in the app —
+  // catalog re-fetches on an interval and whenever the app regains
+  // focus/visibility, so an admin price/paid change shows up within
+  // seconds without a reload (server reads Blob uncached).
   useEffect(() => {
     if (!insideTelegram && !devBypass) return
     let alive = true
-    fetch('/api/preset', {
+    const loadCatalog = () => {
+      fetch('/api/preset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ action: 'catalog' }),
+      }).then(r => r.json()).then((d: { presets?: PresetPricing[]; isAdmin?: boolean; ownerFreeCreation?: boolean }) => {
+        if (!alive) return
+        if (Array.isArray(d.presets)) setPresets(applyPresetPricing(PRESETS, d.presets))
+        setIsAdmin(Boolean(d.isAdmin))
+        if (typeof d.ownerFreeCreation === 'boolean') setOwnerFreeCreationState(d.ownerFreeCreation)
+      }).catch(() => { /* code defaults stay */ })
+    }
+    loadCatalog()
+    const timer = window.setInterval(loadCatalog, 15000)
+    const onVisible = () => { if (!document.hidden) loadCatalog() }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', loadCatalog)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', loadCatalog)
+    }
+  }, [insideTelegram, devBypass, authHeaders])
+  const setOwnerFreeCreation = useCallback(async (free: boolean) => {
+    const response = await fetch('/api/preset', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...authHeaders() },
-      body: JSON.stringify({ action: 'catalog' }),
-    }).then(r => r.json()).then((d: { presets?: PresetPricing[]; isAdmin?: boolean }) => {
-      if (!alive) return
-      if (Array.isArray(d.presets)) setPresets(applyPresetPricing(PRESETS, d.presets))
-      setIsAdmin(Boolean(d.isAdmin))
-    }).catch(() => { /* code defaults stay */ })
-    return () => { alive = false }
-  }, [insideTelegram, devBypass, authHeaders])
+      body: JSON.stringify({ action: 'admin-owner-free', free }),
+    })
+    const data = await response.json().catch(() => ({})) as { error?: string; ownerFreeCreation?: boolean }
+    if (!response.ok) throw new Error(data.error || 'Admin update failed.')
+    setOwnerFreeCreationState(Boolean(data.ownerFreeCreation))
+  }, [authHeaders])
   const updatePresetPricing = useCallback(async (presetId: string, paid: boolean, priceStars: number) => {
     const response = await fetch('/api/preset', {
       method: 'POST',
@@ -370,11 +398,11 @@ export default function App() {
     tg, go, download, downloading, setNotice, saveCreation, convert, creations, setCreations,
     theme, setTheme, inside: insideTelegram, canSend, sending, sendToChat, setCta, openPreset,
     favourites, toggleFavourite, authHeaders, settings, settingsReady, updateSettings,
-    browse, setBrowse, presets, isAdmin, updatePresetPricing,
+    browse, setBrowse, presets, isAdmin, ownerFreeCreation, setOwnerFreeCreation, updatePresetPricing,
   }), [tg, go, download, downloading, setNotice, saveCreation, convert, creations, setCreations,
     theme, setTheme, insideTelegram, canSend, sending, sendToChat, setCta, openPreset, favourites,
     toggleFavourite, authHeaders, settings, settingsReady, updateSettings, browse, setBrowse,
-    presets, isAdmin, updatePresetPricing])
+    presets, isAdmin, ownerFreeCreation, setOwnerFreeCreation, updatePresetPricing])
 
   if ((!insideTelegram || !tg?.initData) && !devBypass) {
     return (
@@ -390,7 +418,10 @@ export default function App() {
   }
 
   const tabIndex = TABS.findIndex(t => t.value === tab)
-  const headerTitle = screen === 'editor' ? presetDef.name : SCREEN_TITLES[screen]
+  // Live pricing: editor reads the catalog-merged preset so a price
+  // change lands even while the editor is already open.
+  const activePreset = presets.find(p => p.id === presetDef.id) ?? presetDef
+  const headerTitle = screen === 'editor' ? activePreset.name : SCREEN_TITLES[screen]
   // Dynamic pill width (v8.3.2): measure the actual heading text at its
   // collapsed size so short names shrink to a small pill and long names
   // get a wider one. Written as a CSS var; CSS clamps + transitions it.
@@ -455,7 +486,7 @@ export default function App() {
           <Suspense fallback={<div className="page"><div className="preset-skeleton screen-skeleton" aria-label="Loading" /></div>}>
             {screen === 'create' && <CreateScreen ctx={ctx} />}
             {screen === 'presets' && <PresetsScreen ctx={ctx} />}
-            {screen === 'editor' && <EditorScreen key={presetDef.id} ctx={ctx} preset={presetDef} />}
+            {screen === 'editor' && <EditorScreen key={activePreset.id} ctx={ctx} preset={activePreset} />}
             {screen === 'inventory' && <InventoryScreen ctx={ctx} />}
             {screen === 'profile' && <ProfileScreen ctx={ctx} />}
             {screen === 'admin' && ctx.isAdmin && <AdminScreen ctx={ctx} />}

@@ -23,7 +23,10 @@ vi.mock('@vercel/blob', () => ({
   }),
 }))
 
-import handler, { addPreviewWatermark, creationHashFor, statsFromOrders } from '../api/preset.js'
+import handler, {
+  addPreviewWatermark, creationHashFor, normalizeAdminSettings,
+  ownerFreeCreationFor, statsFromOrders,
+} from '../api/preset.js'
 import {
   applySuccessfulPayment, loadOrder, saveOrder, signUnlockToken,
   starsInvoiceParams, unlockTokenForOrder, validatePreCheckout,
@@ -265,5 +268,75 @@ describe('bot payment surface + admin page', () => {
     expect(editor).toContain('One-time payment')
     expect(editor).toContain('openInvoice')
     expect(editor).toContain('pay-status')
+  })
+})
+
+describe('v8.14.1 owner toggle, live pricing, subtle watermark, pill + menu', () => {
+  it('watermark has no star shapes, only subtle bars', () => {
+    const marked = addPreviewWatermark({ op: 120, layers: [{ ind: 3 }] }) as {
+      layers: Array<{ shapes: Array<Record<string, unknown>> }>
+    }
+    const shapes = JSON.stringify(marked.layers[0].shapes)
+    expect(shapes).not.toContain('#f5a623')
+    expect(marked.layers[0].shapes).toHaveLength(2)
+  })
+
+  it('owner free toggle defaults on, persists per owner, locks owner when off', async () => {
+    process.env.ADMIN_TELEGRAM_IDS = String(OWNER_ID)
+    expect(ownerFreeCreationFor(normalizeAdminSettings(null), OWNER_ID)).toBe(true)
+    expect(ownerFreeCreationFor(
+      normalizeAdminSettings({ ownerFreeCreation: { [OWNER_ID]: false, x: false } }), OWNER_ID)).toBe(false)
+    expect(ownerFreeCreationFor(normalizeAdminSettings(null), 999)).toBe(false)
+
+    const paidBody = { action: 'export', presetId: 'flag', text: 'VIP', content: 'text' }
+    expect((await call(paidBody, env(OWNER_ID))).status).toBe(200)
+    // Non-owner cannot flip it.
+    expect((await call({ action: 'admin-owner-free', free: false }, env(999))).status).toBe(403)
+    const off = await call({ action: 'admin-owner-free', free: false }, env(OWNER_ID))
+    expect(off.status).toBe(200)
+    expect(off.payload.ownerFreeCreation).toBe(false)
+    // Now owner is locked like a user: export 402, preview locked,
+    // catalog reports the toggle, pay-create allowed at real price.
+    expect((await call(paidBody, env(OWNER_ID))).status).toBe(402)
+    const preview = await call({ ...paidBody, action: 'preview' }, env(OWNER_ID))
+    expect(preview.payload.locked).toBe(true)
+    const catalog = await call({ action: 'catalog' }, env(OWNER_ID))
+    expect(catalog.payload.isAdmin).toBe(true)
+    expect(catalog.payload.ownerFreeCreation).toBe(false)
+    const adminGet = await call({ action: 'admin-get' }, env(OWNER_ID))
+    expect(adminGet.payload.ownerFreeCreation).toBe(false)
+    // Back on restores free creation.
+    await call({ action: 'admin-owner-free', free: true }, env(OWNER_ID))
+    expect((await call(paidBody, env(OWNER_ID))).status).toBe(200)
+  })
+
+  it('admin price change is visible in the very next catalog read (live)', async () => {
+    const before = await call({ action: 'catalog' }, env(999))
+    const flagBefore = (before.payload.presets as Array<{ id: string; priceStars: number }>)
+      .find(p => p.id === 'flag')
+    expect(flagBefore?.priceStars).toBe(50)
+    await call(
+      { action: 'admin-update', presetId: 'flag', paid: true, priceStars: 75 }, env(OWNER_ID))
+    const after = await call({ action: 'catalog' }, env(999))
+    const flagAfter = (after.payload.presets as Array<{ id: string; priceStars: number }>)
+      .find(p => p.id === 'flag')
+    expect(flagAfter?.priceStars).toBe(75)
+    const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8')
+    expect(app).toContain('setInterval(loadCatalog, 15000)')
+    expect(app).toContain('visibilitychange')
+  })
+
+  it('paid notice is a one-line pill with ? tooltip, menu check slot fixed', () => {
+    const editor = readFileSync(new URL('../src/screens/Editor.tsx', import.meta.url), 'utf8')
+    expect(editor).toContain('paid-lock-pill')
+    expect(editor).toContain('HelpCircle')
+    expect(editor).toContain('paid-lock-tip')
+    expect(editor).not.toContain('paid-lock-card')
+    const home = readFileSync(new URL('../src/screens/Home.tsx', import.meta.url), 'utf8')
+    expect(home).toContain('category-menu-check')
+    const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+    expect(css).toContain('grid-template-columns: minmax(0, 1fr) auto 20px')
+    const admin = readFileSync(new URL('../src/components/AdminPanel.tsx', import.meta.url), 'utf8')
+    expect(admin).toContain('Free creation for me')
   })
 })

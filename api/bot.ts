@@ -5,7 +5,7 @@ import {
   validatePreCheckout, validateTelegramInitData,
   type PreCheckoutQuery, type SuccessfulPayment,
 } from './lib/telegram.js'
-import { isAdminUserId, paidUnlockValid, presetPaidLocked } from './preset.js'
+import { ownerCreatesFree, paidUnlockValid, presetPaidLocked } from './preset.js'
 
 /* Single bot endpoint, consolidated to stay within the Vercel Hobby
    12 serverless function limit (formerly api/bot.ts + api/send.ts +
@@ -185,7 +185,7 @@ async function handleSend(req: VercelRequest, res: VercelResponse) {
     // Only editor sends carry presetId; re-sending an already-made
     // Inventory file to your own chat is not a new creation.
     const sendPresetId = request.presetId || ''
-    if (sendPresetId && !isAdminUserId(user.id) && await presetPaidLocked(sendPresetId)) {
+    if (sendPresetId && !(await ownerCreatesFree(user.id)) && await presetPaidLocked(sendPresetId)) {
       const ok = request.creationParams
         ? await paidUnlockValid(
             { ...request.creationParams, presetId: sendPresetId, unlockToken: request.unlockToken } as never,

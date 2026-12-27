@@ -86,7 +86,9 @@ function CategoryMenu({ ctx }: { ctx: Ctx }) {
                 {option.label}
               </span>
               <span className="category-menu-count">{option.count}</span>
-              {filter === option.value && <Check size={17} aria-hidden="true" />}
+              <span className="category-menu-check" aria-hidden="true">
+                {filter === option.value && <Check size={17} />}
+              </span>
             </button>
           ))}
         </div>

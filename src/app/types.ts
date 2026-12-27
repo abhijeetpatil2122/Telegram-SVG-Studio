@@ -71,6 +71,11 @@ export type Ctx = {
   /** True only when the server verified this Telegram user as an
       owner/admin (ADMIN_TELEGRAM_IDS). Gates the Settings admin row. */
   isAdmin: boolean
+  /** Owner free-creation bypass (v8.14.1): true = owner creates
+      paid presets free; false = owner pays real Stars like a user
+      (payment testing). Persisted server-side per owner. */
+  ownerFreeCreation: boolean
+  setOwnerFreeCreation: (free: boolean) => Promise<void>
   updatePresetPricing: (presetId: string, paid: boolean, priceStars: number) => Promise<void>
   theme: ThemeName
   setTheme: (theme: ThemeName) => void

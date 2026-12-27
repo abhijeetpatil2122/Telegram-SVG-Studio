@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { MoveHorizontal, MoveVertical, Plus, RotateCw, Shapes, Type, X } from 'lucide-react'
+import { HelpCircle, MoveHorizontal, MoveVertical, Plus, RotateCw, Shapes, Type, X } from 'lucide-react'
 import type { Ctx } from '../app/types'
 import { useCta } from '../app/useCta'
 import { PresetPreview, staticFrame } from '../components/Preview'
@@ -87,6 +87,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<EditorResult | null>(null)
   const [paying, setPaying] = useState(false)
+  const [paidInfoOpen, setPaidInfoOpen] = useState(false)
   const [unlock, setUnlock] = useState<{ signature: string; token: string } | null>(null)
   const fontInput = useRef<HTMLInputElement>(null)
   const recent = useMemo<string[]>(() => {
@@ -111,7 +112,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     shirtContent, shirtText, shirtLogoSvg, shirtColour, shirtPlacement,
     colour, gradient, gradientTo, outline, outlineWidth, outlineColour, size, dx, dy, rotation]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const locked = Boolean(preset.paid) && !ctx.isAdmin
+  const locked = Boolean(preset.paid) && !(ctx.isAdmin && ctx.ownerFreeCreation)
   const priceStars = preset.priceStars ?? 50
   const creationSignature = JSON.stringify(presetParams('export'))
   const unlockToken = unlock && unlock.signature === creationSignature ? unlock.token : undefined
@@ -390,15 +391,22 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     <section className="page">
       <div className="page-head"><p>{preset.sub}</p></div>
       {locked && (
-        <div className="card paid-lock-card" role="note">
-          <TelegramStar size={20} />
-          <p>
-            <strong>{creationUnlocked ? 'Paid for this creation.' : `Paid preset · ${priceStars} Stars per creation.`}</strong>{' '}
-            Preview with your branding is free (watermarked until paid).
-            Make, Send and Download unlock only after payment for this exact design.
-            One-time payment — check your creation carefully before paying;
-            changing the design after paying is a new creation.
-          </p>
+        <div className="paid-lock-wrap">
+          <button type="button" className="paid-lock-pill" aria-expanded={paidInfoOpen}
+            aria-label="Paid preset details"
+            onClick={() => setPaidInfoOpen(v => !v)}>
+            <TelegramStar size={15} />
+            <span>{creationUnlocked ? 'Paid for this creation' : `Paid · ${priceStars} Stars per creation`}</span>
+            <HelpCircle size={16} aria-hidden="true" />
+          </button>
+          {paidInfoOpen && (
+            <div className="paid-lock-tip" role="note">
+              Preview with your branding is free (lightly watermarked until paid).
+              Make, Send and Download unlock only after payment for this exact design.
+              One-time payment — check your creation carefully before paying;
+              changing the design after paying is a new creation.
+            </div>
+          )}
         </div>
       )}
       <div className="card editor-card grouped-card">

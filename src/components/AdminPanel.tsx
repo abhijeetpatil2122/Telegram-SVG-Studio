@@ -42,6 +42,8 @@ export function AdminScreen({ ctx }: { ctx: Ctx }) {
   const [draftPrices, setDraftPrices] = useState<Record<string, string>>({})
   const [stats, setStats] = useState<AdminStats>(EMPTY_STATS)
   const [loading, setLoading] = useState(true)
+  const [ownerFree, setOwnerFree] = useState(ctx.ownerFreeCreation)
+  const [ownerFreeBusy, setOwnerFreeBusy] = useState(false)
   const [busyId, setBusyId] = useState('')
   const [error, setError] = useState('')
 
@@ -54,8 +56,9 @@ export function AdminScreen({ ctx }: { ctx: Ctx }) {
         body: JSON.stringify({ action: 'admin-get' }),
       })
       const data = await response.json().catch(() => ({})) as {
-        error?: string; presets?: AdminPreset[]; stats?: AdminStats
+        error?: string; presets?: AdminPreset[]; stats?: AdminStats; ownerFreeCreation?: boolean
       }
+      if (typeof data.ownerFreeCreation === 'boolean') setOwnerFree(data.ownerFreeCreation)
       if (!response.ok) throw new Error(data.error || 'Admin page could not load.')
       const presets = Array.isArray(data.presets) ? data.presets : []
       setRows(presets)
@@ -119,7 +122,7 @@ export function AdminScreen({ ctx }: { ctx: Ctx }) {
         <p className="admin-intro">
           <ShieldCheck size={16} aria-hidden="true" />
           Owner only. Paid presets charge Stars per creation; preview
-          stays free. You create free as owner.
+          stays free. Price/paid changes apply live for all users.
         </p>
       </div>
       {loading && !rows.length ? (
@@ -128,6 +131,31 @@ export function AdminScreen({ ctx }: { ctx: Ctx }) {
         <p className="admin-error" role="alert">{error}</p>
       ) : (
         <>
+          <div className="card grouped-card">
+            <div className="switch-row admin-owner-free">
+              <span>
+                Free creation for me
+                <small>{ownerFree
+                  ? 'On — you create paid presets free as owner.'
+                  : 'Off — you pay the real Stars price like a user, to test payments. Refund yourself below.'}</small>
+              </span>
+              <Switch label="Free creation for me" checked={ownerFree}
+                onChange={next => {
+                  if (ownerFreeBusy) return
+                  setOwnerFreeBusy(true); setError('')
+                  ctx.setOwnerFreeCreation(next)
+                    .then(() => {
+                      setOwnerFree(next)
+                      ctx.setNotice(next
+                        ? 'Owner free creation on.'
+                        : 'Owner free creation off — paid presets now charge you Stars.')
+                    })
+                    .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Admin update failed.'))
+                    .finally(() => setOwnerFreeBusy(false))
+                }} />
+            </div>
+          </div>
+
           <div className="card grouped-card">
             <h2 className="group-head admin-head-row">
               Payment stats

@@ -35,7 +35,11 @@ export function concealBlurredPreset(presetId: string): void {
 }
 
 function fetchCardDoc(ctx: Ctx, preset: PresetDef): Promise<Record<string, unknown> | null> {
-  let cached = cardDocCache.get(preset.id)
+  // Key includes paid/lock state (v8.14.1): a live admin paid toggle
+  // or the owner free-creation toggle must not serve a stale
+  // watermarked/clean card from cache.
+  const cacheKey = `${preset.id}:${preset.paid ? 'paid' : 'free'}:${ctx.isAdmin && ctx.ownerFreeCreation ? 'owner-free' : 'locked'}`
+  let cached = cardDocCache.get(cacheKey)
   if (!cached) {
     cached = (async () => {
       await fetchQueue.acquire(`card-${preset.id}`)
@@ -50,7 +54,7 @@ function fetchCardDoc(ctx: Ctx, preset: PresetDef): Promise<Record<string, unkno
       const data = await r.json().catch(() => ({})) as { doc?: Record<string, unknown> }
       return r.ok && data.doc ? data.doc : null
     }).catch(() => null)
-    cardDocCache.set(preset.id, cached)
+    cardDocCache.set(cacheKey, cached)
   }
   return cached
 }
@@ -77,7 +81,7 @@ export function PresetCard({ preset, ctx, onClick }: {
     observer.observe(el)
     return () => { alive = false; observer.disconnect() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset.id, ctx.settingsReady])
+  }, [preset.id, preset.paid, ctx.isAdmin, ctx.ownerFreeCreation, ctx.settingsReady])
   // Interaction (v8.4.3, no play button): tapping the preview plays
   // the animation once; tapping the name/meta (or card padding)
   // opens the editor; the heart toggles favourite (never reveals a

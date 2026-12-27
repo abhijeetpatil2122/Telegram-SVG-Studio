@@ -2320,7 +2320,11 @@ function isAuthed(req: VercelRequest): boolean {
 
 export const PRESET_OVERRIDES_BLOB = 'stickerforge/admin/preset-overrides.json'
 export const PAYMENT_STATS_BLOB = 'stickerforge/admin/payment-stats.json'
-const OVERRIDES_CACHE_MS = 30_000
+export const ADMIN_SETTINGS_BLOB = 'stickerforge/admin/settings.json'
+/* v8.14.1: pricing applies live — no server-side stale window.
+   Catalog/pricing reads always go to Blob (useCache:false); the
+   in-memory copy is only a stale-if-error fallback. */
+const OVERRIDES_CACHE_MS = 0
 
 export type PresetPricingOverride = { paid: boolean; priceStars: number }
 export type PresetPricing = { id: string; paid: boolean; priceStars: number }
@@ -2522,7 +2526,7 @@ async function updatePresetOverride(
         contentType: 'application/json',
         addRandomSuffix: false,
         allowOverwrite: true,
-        cacheControlMaxAge: 60,
+        cacheControlMaxAge: 0,
         ...(read.status === 'ok' && read.etag ? { ifMatch: read.etag } : {}),
         abortSignal: AbortSignal.timeout(8000),
       })
@@ -2542,6 +2546,60 @@ function requireAdmin(req: VercelRequest, res: VercelResponse): ValidatedInitDat
     return null
   }
   return user
+}
+
+/* Owner free-creation toggle (v8.14.1): persisted per owner in Blob
+   admin settings, default ON (owner creates free). Turning it OFF
+   makes the owner pay the real Stars price like any user, so the
+   full invoice -> pre-checkout -> successful_payment path can be
+   tested from the owner's own account (refund from Recent payments). */
+export type AdminSettings = { ownerFreeCreation: Record<string, boolean> }
+export function normalizeAdminSettings(value: unknown): AdminSettings {
+  const out: AdminSettings = { ownerFreeCreation: {} }
+  if (!value || typeof value !== 'object') return out
+  const raw = (value as { ownerFreeCreation?: unknown }).ownerFreeCreation
+  if (!raw || typeof raw !== 'object') return out
+  for (const [id, flag] of Object.entries(raw as Record<string, unknown>)) {
+    if (/^\d+$/.test(id) && typeof flag === 'boolean') out.ownerFreeCreation[id] = flag
+  }
+  return out
+}
+export function ownerFreeCreationFor(settings: AdminSettings, userId: number | undefined): boolean {
+  if (typeof userId !== 'number' || !isAdminUserId(userId)) return false
+  return settings.ownerFreeCreation[String(userId)] ?? true
+}
+async function loadAdminSettings(): Promise<AdminSettings> {
+  const read = await readAdminBlob(ADMIN_SETTINGS_BLOB)
+  return normalizeAdminSettings(read.status === 'ok' ? read.value : null)
+}
+/** True when this user bypasses the paid lock: owner AND their
+    free-creation toggle is on. Read failure defaults to free for
+    the owner (never locks the owner out by accident). */
+export async function ownerCreatesFree(userId: number | undefined): Promise<boolean> {
+  if (typeof userId !== 'number' || !isAdminUserId(userId)) return false
+  try { return ownerFreeCreationFor(await loadAdminSettings(), userId) } catch { return true }
+}
+async function updateOwnerFreeCreation(userId: number, free: boolean): Promise<AdminSettings> {
+  if (!process.env.BLOB_READ_WRITE_TOKEN) throw new Error('Blob storage is not configured yet.')
+  let lastError: unknown = null
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const read = await readAdminBlob(ADMIN_SETTINGS_BLOB)
+    if (read.status === 'error' || read.status === 'unconfigured') {
+      throw new Error('Admin storage could not be read — nothing was changed. Try again.')
+    }
+    const settings = normalizeAdminSettings(read.status === 'ok' ? read.value : null)
+    settings.ownerFreeCreation[String(userId)] = free
+    try {
+      await blobPut(adminBlobPath(ADMIN_SETTINGS_BLOB), JSON.stringify(settings, null, 2), {
+        access: 'public', contentType: 'application/json', addRandomSuffix: false,
+        allowOverwrite: true, cacheControlMaxAge: 0,
+        ...(read.status === 'ok' && read.etag ? { ifMatch: read.etag } : {}),
+        abortSignal: AbortSignal.timeout(8000),
+      })
+      return settings
+    } catch (error) { lastError = error }
+  }
+  throw lastError instanceof Error ? lastError : new Error('Admin storage could not be reached.')
 }
 
 
@@ -2588,17 +2646,17 @@ async function loadPricing(): Promise<Map<string, PresetPricing>> {
 export function addPreviewWatermark(doc: Record<string, unknown>): Record<string, unknown> {
   const layers = Array.isArray(doc.layers) ? doc.layers as Array<Record<string, unknown>> : []
   const maxInd = layers.reduce((m, l) => Math.max(m, Number(l.ind) || 0), 0)
-  const bars = [-160, 0, 160, 320, 480].map(y =>
-    poly([[-80, y + 70], [592, y - 70], [592, y - 38], [-80, y + 102]]))
-  const stars = [90, 256, 422].map(x => star(x, 256, 34, 15))
+  // v8.14.1: subtle protection only — thin diagonal lines, no big
+  // star blockages over the artwork (user feedback).
+  const bars = [-80, 80, 240, 400].map(y =>
+    poly([[-80, y + 70], [592, y - 70], [592, y - 58], [-80, y + 82]]))
   const layer = {
     ddd: 0, ind: maxInd + 1, ty: 4, nm: 'StickerForge preview', sr: 1,
     ks: ks({ a: [256, 256], p: [256, 256], o: 100 }),
     ao: 0,
     shapes: [
-      grp(bars, { fill: '#ffffff', fillOpacity: 0.16 }),
-      grp(bars, { fill: '#000000', fillOpacity: 0.10, trSpec: { p: [0, 14] } }),
-      grp(stars, { fill: '#f5a623', fillOpacity: 0.35 }),
+      grp(bars, { fill: '#ffffff', fillOpacity: 0.10 }),
+      grp(bars, { fill: '#000000', fillOpacity: 0.07, trSpec: { p: [0, 12] } }),
     ],
     ip: 0, op: Number(doc.op) || 180, st: 0, bm: 0,
   }
@@ -2678,8 +2736,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   // Admin actions check identity themselves and answer 403 for
   // everyone else (including dev-key and unauthenticated calls).
-  if (body?.action === 'admin-get' || body?.action === 'admin-update' || body?.action === 'admin-refund') {
-    if (!requireAdmin(req, res)) return
+  if (body?.action === 'admin-get' || body?.action === 'admin-update' || body?.action === 'admin-refund' || body?.action === 'admin-owner-free') {
+    const admin = requireAdmin(req, res)
+    if (!admin) return
     try {
       if (body.action === 'admin-refund') {
         const token = process.env.TELEGRAM_BOT_TOKEN?.trim()
@@ -2698,12 +2757,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         await saveOrder(refunded, token)
         return res.status(200).json({ ok: true, order: { id: refunded.id, status: refunded.status } })
       }
+      if (body.action === 'admin-owner-free') {
+        const free = (body as { free?: unknown }).free
+        if (typeof free !== 'boolean') return res.status(400).json({ error: 'Set free on or off.' })
+        const settings = await updateOwnerFreeCreation(admin.user.id, free)
+        return res.status(200).json({ ok: true, ownerFreeCreation: ownerFreeCreationFor(settings, admin.user.id) })
+      }
       if (body.action === 'admin-get') {
-        const [overrides, statsRaw, orders] = await Promise.all([
+        const [overrides, statsRaw, orders, settings] = await Promise.all([
           loadPresetOverrides(true),
           readBlobJson(PAYMENT_STATS_BLOB),
           process.env.BLOB_READ_WRITE_TOKEN
             ? listOrders().catch(() => [] as PaymentOrder[]) : Promise.resolve([] as PaymentOrder[]),
+          loadAdminSettings(),
         ])
         const pricing = new Map(mergedPresetPricing(overrides).map(item => [item.id, item]))
         return res.status(200).json({
@@ -2715,6 +2781,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           // Append-only order records are the ledger; legacy stats
           // file only fills in before the first real order exists.
           stats: orders.length ? statsFromOrders(orders) : normalizePaymentStats(statsRaw),
+          ownerFreeCreation: ownerFreeCreationFor(settings, admin.user.id),
         })
       }
       const preset = PRESETS.find(item => item.id === body.presetId)
@@ -2742,17 +2809,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     const user = authenticatedUser(req)
     const isOwner = Boolean(user && isAdminUserId(user.user.id))
+    const ownerFree = isOwner ? await ownerCreatesFree(user!.user.id) : false
     if (body?.action === 'catalog') {
       return res.status(200).json({
         presets: [...(await loadPricing()).values()],
         isAdmin: isOwner,
+        ownerFreeCreation: ownerFree,
       })
     }
     if (!body || typeof body.presetId !== 'string') return res.status(400).json({ error: 'Missing preset.' })
     const preset = PRESETS.find(p => p.id === body.presetId)
     if (!preset) return res.status(404).json({ error: 'Unknown preset.' })
     const pricing = (await loadPricing()).get(preset.id)!
-    const locked = pricing.paid && !isOwner
+    const locked = pricing.paid && !ownerFree
 
     if (body.action === 'pay-create') {
       if (!locked) return res.status(400).json({ error: 'This preset is free to create.' })
