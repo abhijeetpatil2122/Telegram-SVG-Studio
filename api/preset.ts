@@ -2076,7 +2076,7 @@ export function svgToSlotGroups(svg: string, slot: SlotArea, style: SlotStyle, c
    (SHA-256 checked, parent testing only). Unauthenticated: 401,
    no template data. Export returns the gzipped TGS (<=64 KB)
    built server-side; preview returns the document to animate. */
-import { createHash, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
 import { gzipSync } from 'node:zlib'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
@@ -2393,7 +2393,6 @@ export function normalizePaymentStats(value: unknown): AdminPaymentStats {
     .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
     .slice(0, 50)
     .map(item => ({
-      id: typeof item.id === 'string' ? item.id : undefined,
       presetId: typeof item.presetId === 'string' ? item.presetId : undefined,
       presetName: typeof item.presetName === 'string' ? item.presetName : undefined,
       stars: validPrice(item.stars) ?? undefined,
@@ -2422,41 +2421,113 @@ export function normalizePaymentStats(value: unknown): AdminPaymentStats {
   }
 }
 
-async function readBlobJson(pathname: string): Promise<unknown | null> {
-  if (!process.env.BLOB_READ_WRITE_TOKEN) return null
+/* Blob hardening (v8.13.1 audit):
+   - The store is public-access (exports need public URLs), so admin
+     JSON lives at an unguessable pathname derived by HMAC from the
+     bot token; the predictable legacy path is read as a migration
+     fallback only. Pricing is public anyway; stats (usernames,
+     amounts) are not guessable by pathname alone.
+   - Reads distinguish missing vs error and time out at 5s. Catalog
+     falls back to last-good cached overrides, then code defaults,
+     so Blob being down never breaks browsing/creation.
+   - Admin writes never overwrite on a failed read (that would wipe
+     other presets' overrides) and use ETag ifMatch with retry, so
+     concurrent admin edits cannot silently lose each other. */
+export function adminBlobPath(pathname: string): string {
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim()
+  if (!token) return pathname
+  const digest = createHmac('sha256', token).update(pathname).digest('hex').slice(0, 32)
+  return pathname.replace(/\.json$/, `-${digest}.json`)
+}
+
+type BlobRead =
+  | { status: 'ok'; value: unknown; etag?: string }
+  | { status: 'missing' }
+  | { status: 'error' }
+  | { status: 'unconfigured' }
+
+async function readBlobJsonState(pathname: string): Promise<BlobRead> {
+  if (!process.env.BLOB_READ_WRITE_TOKEN) return { status: 'unconfigured' }
   try {
-    const result = await blobGet(pathname, { access: 'public', useCache: false })
-    if (!result || result.statusCode !== 200 || !result.stream) return null
+    const result = await blobGet(pathname, {
+      access: 'public', useCache: false,
+      abortSignal: AbortSignal.timeout(5000),
+    })
+    if (!result) return { status: 'missing' }
+    if (result.statusCode !== 200 || !result.stream) return { status: 'error' }
     const text = await new Response(result.stream).text()
-    return text ? JSON.parse(text) as unknown : null
+    return {
+      status: 'ok',
+      value: text ? JSON.parse(text) as unknown : null,
+      etag: result.blob?.etag,
+    }
   } catch {
-    return null
+    return { status: 'error' }
   }
+}
+
+async function readAdminBlob(pathname: string): Promise<BlobRead> {
+  const primary = adminBlobPath(pathname)
+  const read = await readBlobJsonState(primary)
+  if (read.status !== 'missing' || primary === pathname) return read
+  const legacy = await readBlobJsonState(pathname)
+  // Legacy etag must not guard a write to the new primary path.
+  return legacy.status === 'ok' ? { status: 'ok', value: legacy.value } : legacy
+}
+
+async function readBlobJson(pathname: string): Promise<unknown | null> {
+  const read = await readAdminBlob(pathname)
+  return read.status === 'ok' ? read.value : null
 }
 
 let overridesCache: { expires: number; value: Record<string, PresetPricingOverride> } | null = null
 
 async function loadPresetOverrides(fresh = false): Promise<Record<string, PresetPricingOverride>> {
   if (!fresh && overridesCache && overridesCache.expires > Date.now()) return overridesCache.value
-  const value = normalizePresetOverrides(await readBlobJson(PRESET_OVERRIDES_BLOB))
+  const read = await readAdminBlob(PRESET_OVERRIDES_BLOB)
+  if (read.status === 'error') {
+    // Stale-if-error: keep last good; never cache the failure.
+    return overridesCache?.value ?? {}
+  }
+  const value = normalizePresetOverrides(read.status === 'ok' ? read.value : null)
   overridesCache = { expires: Date.now() + OVERRIDES_CACHE_MS, value }
   return value
 }
 
-async function savePresetOverrides(
-  overrides: Record<string, PresetPricingOverride>,
-): Promise<void> {
+/** Read-modify-write one preset's pricing with ETag guard + retry.
+    Throws (no write) when the current state cannot be read. */
+async function updatePresetOverride(
+  presetId: string,
+  override: PresetPricingOverride,
+): Promise<Record<string, PresetPricingOverride>> {
   if (!process.env.BLOB_READ_WRITE_TOKEN) {
     throw new Error('Blob storage is not configured yet.')
   }
-  await blobPut(PRESET_OVERRIDES_BLOB, JSON.stringify({ presets: overrides }, null, 2), {
-    access: 'public',
-    contentType: 'application/json',
-    addRandomSuffix: false,
-    allowOverwrite: true,
-    cacheControlMaxAge: 60,
-  })
-  overridesCache = { expires: Date.now() + OVERRIDES_CACHE_MS, value: overrides }
+  let lastError: unknown = null
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const read = await readAdminBlob(PRESET_OVERRIDES_BLOB)
+    if (read.status === 'error' || read.status === 'unconfigured') {
+      throw new Error('Admin storage could not be read — nothing was changed. Try again.')
+    }
+    const overrides = normalizePresetOverrides(read.status === 'ok' ? read.value : null)
+    overrides[presetId] = override
+    try {
+      await blobPut(adminBlobPath(PRESET_OVERRIDES_BLOB), JSON.stringify({ presets: overrides }, null, 2), {
+        access: 'public',
+        contentType: 'application/json',
+        addRandomSuffix: false,
+        allowOverwrite: true,
+        cacheControlMaxAge: 60,
+        ...(read.status === 'ok' && read.etag ? { ifMatch: read.etag } : {}),
+        abortSignal: AbortSignal.timeout(8000),
+      })
+      overridesCache = { expires: Date.now() + OVERRIDES_CACHE_MS, value: overrides }
+      return overrides
+    } catch (error) {
+      lastError = error // likely ETag conflict: re-read and retry
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('Admin storage could not be reached.')
 }
 
 function requireAdmin(req: VercelRequest, res: VercelResponse): ValidatedInitData | null {
@@ -2533,9 +2604,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!process.env.BLOB_READ_WRITE_TOKEN) {
         return res.status(503).json({ error: 'Blob storage is not configured yet.' })
       }
-      const overrides = await loadPresetOverrides(true)
-      overrides[preset.id] = { paid: body.paid, priceStars }
-      await savePresetOverrides(overrides)
+      const overrides = await updatePresetOverride(preset.id, { paid: body.paid, priceStars })
       const presets = mergedPresetPricing(overrides)
       return res.status(200).json({
         preset: presets.find(item => item.id === preset.id),

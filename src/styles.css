@@ -1,4 +1,4 @@
-/* StickerForge v8.13.0 design system — Telegram Android grouped style.
+/* StickerForge v8.13.1 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
@@ -2070,8 +2070,8 @@ button.preset-blur-badge.editor-blur-toggle.is-off { opacity: .5; }
   .preset-card, .preset-card-stage { transition-duration: .01ms; }
 }
 
-/* ---------- v8.13.0: Telegram Star badge + owner admin ---------- */
-.telegram-star { flex: none; display: block; }
+/* ---------- v8.13.1: Telegram Star badge + owner admin ---------- */
+.telegram-star { flex: none; display: block; color: #f5a623; }
 .preset-paid-badge { color: var(--text); gap: 5px; }
 .admin-settings-card { margin-top: 18px; }
 .admin-row-btn { width: 100%; text-align: left; }

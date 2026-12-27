@@ -4,7 +4,7 @@ import React from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import handler, {
-  buildPresetFromParams, isAdminUserId, mergedPresetPricing,
+  adminBlobPath, buildPresetFromParams, isAdminUserId, mergedPresetPricing,
   normalizePaymentStats, normalizePresetOverrides, parseAdminIds,
 } from '../api/preset.js'
 import { TelegramStar } from '../src/components/ui.js'
@@ -63,12 +63,24 @@ function ownerHeaders(userId = OWNER_ID) {
 }
 
 describe('v8.13.0 Telegram Star badge', () => {
-  it('renders the rounded gold Telegram Stars mark, not a generic star', () => {
+  it('renders the exact owner-supplied Telegram Star path', () => {
     const html = renderToString(<TelegramStar size={14} />)
     expect(html).toContain('telegram-star')
-    expect(html).toContain('#ffd94d')
-    expect(html).toContain('#ff8a00')
-    expect(html).toContain('stroke-linejoin="round"')
+    expect(html).toContain('viewBox="0 0 100 100"')
+    // Distinctive coordinates from the supplied 1__1.svg glyph.
+    expect(html).toContain('68.12999725341797,83.24800109863281')
+    expect(html).toContain('53.38999938964844,18.874000549316406')
+    expect(html).toContain('fill="currentColor"')
+  })
+
+  it('admin blob paths are unguessable when a bot token is set', () => {
+    process.env.TELEGRAM_BOT_TOKEN = BOT_TOKEN
+    const path = adminBlobPath('stickerforge/admin/payment-stats.json')
+    expect(path).toMatch(/^stickerforge\/admin\/payment-stats-[0-9a-f]{32}\.json$/)
+    expect(adminBlobPath('stickerforge/admin/payment-stats.json')).toBe(path)
+    delete process.env.TELEGRAM_BOT_TOKEN
+    expect(adminBlobPath('stickerforge/admin/payment-stats.json'))
+      .toBe('stickerforge/admin/payment-stats.json')
   })
 
   it('paid card badge uses TelegramStar', () => {

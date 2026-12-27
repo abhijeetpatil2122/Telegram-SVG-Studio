@@ -1,4 +1,4 @@
-# StickerForge — Preset TGS Sticker Studio (v8.13.0)
+# StickerForge — Preset TGS Sticker Studio (v8.13.1)
 
 StickerForge is a Telegram-only Mini App (@TgsForgeBot) built around
 **preset animated TGS templates**: pick a pre-made animation, drop in your
@@ -22,7 +22,7 @@ Browse separation: All | Free | Paid tabs, category menu and pagination;
 paid presets carry the Telegram Stars badge (tagging only — creation is
 not locked yet).
 
-Owner admin (v8.13.0): set `ADMIN_TELEGRAM_IDS` in Vercel to the owner's
+Owner admin (v8.13.1): set `ADMIN_TELEGRAM_IDS` in Vercel to the owner's
 numeric Telegram user ID (comma-separated for more than one). That user —
 server-verified from Mini App initData, everyone else gets 403 and no
 admin row — sees Profile → Settings → Admin panel: toggle each animation
