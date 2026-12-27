@@ -2081,7 +2081,7 @@ import { gunzipSync } from 'node:zlib'
 import { gzipSync } from 'node:zlib'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import {
-  callTelegramBotApi, creationHash, listOrders, loadOrder, newOrderId,
+  buildRefundReply, callTelegramBotApi, creationHash, listOrders, loadOrder, newOrderId,
   saveOrder, starsInvoiceParams, unlockTokenForOrder, validateTelegramInitData,
   verifyUnlockToken, type PaymentOrder, type ValidatedInitData,
 } from './lib/telegram.js'
@@ -2812,6 +2812,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             await callTelegramBotApi(token, 'refundStarPayment', {
               user_id: manualUserId, telegram_payment_charge_id: chargeId,
             })
+            // Notify the buyer's chat; a failed notice never undoes
+            // a completed refund.
+            await callTelegramBotApi(token, 'sendMessage',
+              buildRefundReply({ userId: manualUserId, chargeId })).catch(() => undefined)
             return res.status(200).json({ ok: true, manual: true })
           }
         }
@@ -2823,6 +2827,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         })
         const refunded = { ...order, status: 'refunded' as const, refundedAt: new Date().toISOString() }
         await saveOrder(refunded, token)
+        await callTelegramBotApi(token, 'sendMessage', buildRefundReply({
+          userId: order.userId, presetName: order.presetName,
+          stars: order.stars, chargeId: order.chargeId,
+        })).catch(() => undefined)
         return res.status(200).json({ ok: true, order: { id: refunded.id, status: refunded.status } })
       }
       if (body.action === 'admin-owner-free') {

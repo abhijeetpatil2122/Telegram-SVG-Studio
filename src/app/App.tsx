@@ -3,13 +3,14 @@ import { Package, Sparkles, User, Wand2 } from 'lucide-react'
 import { themeFromStorage, type ThemeName } from './themes'
 import type { ConvertResult, Creation, CtaState, Ctx, Motion, Screen, Tab } from './types'
 import { BrandMark, Spinner } from '../components/ui'
-import { HeaderTgsMark } from '../components/Preview'
+import { CraftingMark } from '../components/CraftingMark'
 import { CreateScreen } from '../screens/Home'
 import type { ArtworkTarget } from '../lib/image'
 import { PRESETS, applyPresetPricing, type PresetDef, type PresetPricing } from '../lib/presets'
 import { DEFAULT_BROWSE, type BrowseState } from '../lib/browse'
 import { loadSettings, readLocalSettings, saveSettings, type AppSettings } from '../lib/settings'
 import { applyTelegramTheme, getTelegramWebApp, haptic, isInsideTelegram } from '../lib/telegram'
+import { loadCreations, migrateLegacyCreations, saveCreations, telegramUserId } from '../lib/inventory'
 
 /* StickerForge v8 shell. State, Telegram wiring and network live here;
    screens are small modules behind the Ctx seam, lazy-loaded except
@@ -42,9 +43,6 @@ const SCREEN_TITLES: Record<Screen, string> = {
   tosvg: 'PNG to SVG', svgtotgs: 'SVG to TGS', svgtools: 'SVG tools', admin: 'Admin',
 }
 
-function loadCreations(): Creation[] {
-  try { return JSON.parse(window.localStorage.getItem('sf-creations') || '[]') as Creation[] } catch { return [] }
-}
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(new Error('read failed')); r.readAsDataURL(blob)
@@ -109,7 +107,8 @@ export default function App() {
       return Array.isArray(saved) ? [...new Set(saved.filter((x): x is string => typeof x === 'string' && ids.has(x)))] : []
     } catch { return [] }
   })
-  const [creations, setCreations] = useState<Creation[]>(loadCreations)
+  const userId = telegramUserId(tg)
+  const [creations, setCreations] = useState<Creation[]>(() => loadCreations(window.localStorage, userId))
   const [notice, setNoticeState] = useState('')
   // Notice toast auto-dismisses (v8.2.1 — it used to stick forever).
   // noticeSeq resets the timer even when the same text repeats.
@@ -205,7 +204,7 @@ export default function App() {
     haptic(tg, 'selection')
     setFavourites(prev => prev.includes(id) ? prev.filter(x => x !== id) : [id, ...prev])
   }, [tg])
-  useEffect(() => { try { window.localStorage.setItem('sf-creations', JSON.stringify(creations.slice(0, 60))) } catch { /* quota */ } }, [creations])
+  useEffect(() => { saveCreations(window.localStorage, userId, creations) }, [creations, userId])
 
   const go = useCallback((next: Screen) => {
     haptic(tg, 'selection'); setScreen(next)
@@ -265,6 +264,15 @@ export default function App() {
       window.removeEventListener('focus', loadCatalog)
     }
   }, [insideTelegram, devBypass, authHeaders])
+  // v8.14.3: the pre-per-user global inventory migrates only into
+  // the server-verified owner's account, then the global key is
+  // removed — a second account on this device starts empty.
+  const legacyMigrated = useRef(false)
+  useEffect(() => {
+    if (!isAdmin || legacyMigrated.current) return
+    legacyMigrated.current = true
+    setCreations(current => migrateLegacyCreations(window.localStorage, userId, current) ?? current)
+  }, [isAdmin, userId])
   const setOwnerFreeCreation = useCallback(async (free: boolean) => {
     const response = await fetch('/api/preset', {
       method: 'POST',
@@ -474,7 +482,7 @@ export default function App() {
   return (
     <main ref={shellRef} className="app-shell" data-collapsed="0">
       <header className={`app-header glass-bar${isSubPage ? ' is-subpage' : ''}`}>
-        {/* One centred group. Main tabs expanded: TGS animation +
+        {/* One centred group. Main tabs expanded: Crafting logo badge +
             StickerForge wordmark; the mark shrinks away as the bar
             contracts and the label crossfades to the screen name, so
             the collapsed pill is name-only and never clips it.
@@ -483,7 +491,7 @@ export default function App() {
             interpolate (that clipped "Create" to "C" in v8.4.2). */}
         <span className="header-brand header-centre">
           <span className="header-mark-slot" aria-hidden="true">
-            <HeaderTgsMark active={!isSubPage} fallback={<BrandMark size={34} />} />
+            <CraftingMark size={36} />
           </span>
           <span className="header-labels">
             {!isSubPage && <strong className="wordmark">StickerForge</strong>}

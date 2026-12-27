@@ -8,14 +8,13 @@ import { GlideTabs, Spinner, TelegramPlane } from '../components/ui'
    filenames truncated inside their box, actions pinned to the bottom.
    Static frames by default; tap plays once (autoplay is a setting). */
 
-const FILTERS = ['All', 'Stickers', 'Emoji', 'SVG', 'Video'] as const
+const FILTERS = ['All', 'Stickers', 'Emoji', 'SVG'] as const
 
 function matches(filter: string, creation: Creation): boolean {
   return filter === 'All' ? true
     : filter === 'Stickers' ? /sticker|text/i.test(creation.kind)
     : filter === 'Emoji' ? /emoji|strip/i.test(creation.kind)
-    : filter === 'SVG' ? /svg/i.test(creation.kind)
-    : /video/i.test(creation.kind)
+    : /svg/i.test(creation.kind)
 }
 
 export function InventoryScreen({ ctx }: { ctx: Ctx }) {

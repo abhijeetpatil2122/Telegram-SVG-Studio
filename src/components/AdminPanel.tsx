@@ -272,8 +272,11 @@ export function AdminScreen({ ctx }: { ctx: Ctx }) {
                 </span>
               </div>
             )}
+          </div>
+
+          <div className="card grouped-card">
+            <h2 className="group-head">Manual refund</h2>
             <div className="admin-manual-refund">
-              <p className="field-label">Manual refund</p>
               <div className="admin-manual-row">
                 <input className="text-input" value={manualChargeId}
                   placeholder="Telegram transaction id"

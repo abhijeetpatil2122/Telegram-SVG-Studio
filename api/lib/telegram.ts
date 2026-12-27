@@ -213,6 +213,25 @@ export type PaymentOrder = {
   exportedAt?: string
 }
 
+/** Professional refund notice to the buyer's bot chat (v8.14.3).
+    Preset/stars known for ledger orders; manual direct refunds may
+    only know the charge id. */
+export function buildRefundReply(refund: {
+  userId: number; presetName?: string; stars?: number; chargeId?: string
+}): { chat_id: number; text: string } {
+  const what = refund.presetName
+    ? `your ${refund.presetName} sticker creation`
+    : 'your StickerForge payment'
+  const amount = refund.stars ? `${refund.stars} Stars` : 'Your Stars'
+  return {
+    chat_id: refund.userId,
+    text: `↩️ Refund processed\n\n` +
+      `${amount} for ${what} have been refunded to your Telegram Stars balance.` +
+      (refund.chargeId ? `\nTransaction: ${refund.chargeId}` : '') +
+      `\n\nNeed help? /paysupport`,
+  }
+}
+
 export function stableStringify(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null'
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`

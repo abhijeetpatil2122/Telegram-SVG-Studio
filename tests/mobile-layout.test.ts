@@ -211,7 +211,7 @@ describe('v8.3.2 dynamic pill + device padding', () => {
   })
 })
 
-describe('v8.4.1 main-tab headings + header TGS brand', () => {
+describe('v8.4.1 main-tab headings + header brand', () => {
   const screens = ['Home', 'Library', 'Inventory', 'Editor', 'Convert', 'Profile']
     .map(name => readFileSync(new URL(`../src/screens/${name}.tsx`, import.meta.url), 'utf8'))
   const ui = readFileSync(new URL('../src/components/ui.tsx', import.meta.url), 'utf8')
@@ -240,20 +240,14 @@ describe('v8.4.1 main-tab headings + header TGS brand', () => {
     expect(css).toMatch(/\.app-header\.is-subpage \.header-title \{[^}]*font-size: calc\(19px - var\(--collapse\) \* 3\.5px\);/)
   })
 
-  it('header brand plays the hero TGS, paused collapsed/hidden/low-end', () => {
-    expect(app).toContain('<HeaderTgsMark active={!isSubPage} fallback={<BrandMark size={34} />} />')
-    expect(preview).toContain("fetch('/assets/hero-animation.tgs')")
-    expect(preview).toContain("new DecompressionStream('gzip')")
-    expect(preview).toContain('heroDocPromise ??=')
-    // Resume in place, never restart on scroll/title change.
-    expect(preview).toContain('item.play() // resumes in place')
-    expect(preview).not.toContain('goToAndPlay(0, true)\n      else')
-    // v8.4.3: mark slot shrinks away collapsed/subpage; only a
-    // hidden tab pauses the TGS (no restart on scroll/title).
-    expect(preview).not.toContain("dataset.collapsed === '1'")
-    expect(preview).toContain('if (document.hidden || !activeRef.current) item.pause()')
-    expect(preview).toContain("profile.tier === 'low'")
-    expect(css).toContain('.header-tgs-mark {')
+  it('header brand is the Crafting logo badge, no heading TGS (v8.14.3)', () => {
+    expect(app).toContain('<CraftingMark size={36} />')
+    expect(app).not.toContain('HeaderTgsMark')
+    expect(preview).not.toContain('hero-animation.tgs')
+    const crafting = readFileSync(new URL('../src/components/CraftingMark.tsx', import.meta.url), 'utf8')
+    expect(crafting).toContain('className="crafting-mark"')
+    expect(crafting).toContain('fill="var(--accent)"')
+    expect(css).toContain('.header-mark-slot .crafting-mark')
   })
 
   it('active glide chip never gains border/shadow/background', () => {

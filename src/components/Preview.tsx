@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AnimationItem } from 'lottie-web'
 import { autoplayBudget, buildQueue, claimTapPlay, editorDpr, perfProfile } from '../lib/perf'
 
@@ -393,102 +393,5 @@ export function TgsPreview({ src, autoplay = false }: { src: string; autoplay?: 
       {near && !ready && !error && <span className="preset-skeleton preview-skeleton-overlay" aria-hidden="true" />}
       {error && <div className="preview-warning">{error}</div>}
     </div>
-  )
-}
-
-
-/* Header brand animation: the app's own hero TGS, restored to the
-   heading (it was replaced by a static icon in the v6 perf pass).
-   One tiny canvas, mounted once in the shell header so scroll and
-   title changes never remount/restart it — the collapse transition
-   only transforms/fades its wrapper via CSS. The decoded document is
-   cached module-wide; lottie-web stays lazy. Low-end / reduced-motion
-   devices get a static settled frame; playback pauses only when
-   the tab is hidden (the mark stays beside the name in the pill). */
-let heroDocPromise: Promise<Record<string, unknown>> | null = null
-function loadHeroDoc(): Promise<Record<string, unknown>> {
-  heroDocPromise ??= (async () => {
-    const response = await fetch('/assets/hero-animation.tgs')
-    if (!response.ok) throw new Error('hero tgs missing')
-    const bytes = await response.arrayBuffer()
-    let text: string
-    try {
-      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
-      text = await new Response(stream).text()
-    } catch {
-      text = new TextDecoder().decode(bytes) // already plain JSON
-    }
-    return JSON.parse(text) as Record<string, unknown>
-  })()
-  return heroDocPromise
-}
-
-export function HeaderTgsMark({ fallback, active = true }: { fallback: ReactNode; active?: boolean }) {
-  const mount = useRef<HTMLSpanElement>(null)
-  const [ready, setReady] = useState(false)
-  const itemRef = useRef<AnimationItem | null>(null)
-  const activeRef = useRef(active)
-  activeRef.current = active
-  // v8.12.1: the mark slot is 0x0 on subpages, but the loop kept
-  // rasterising invisibly. Pause whenever not on a main tab.
-  useEffect(() => {
-    const item = itemRef.current
-    if (!item || perfProfile().tier === 'low') return
-    if (active && !document.hidden) item.play()
-    else item.pause()
-  }, [active, ready])
-  useEffect(() => {
-    const host = mount.current
-    if (!host) return
-    let alive = true
-    let item: AnimationItem | null = null
-    const profile = perfProfile()
-    const still = profile.tier === 'low'
-    const syncPlayback = () => {
-      if (!item || still) return
-      // The mark lives in the expanded main-tab brand; its slot
-      // shrinks away on collapse/subpages. Only a hidden tab pauses
-      // it — resumes in place, never restarts.
-      if (document.hidden || !activeRef.current) item.pause()
-      else item.play() // resumes in place — never goToAndPlay/restart
-    }
-    void (async () => {
-      try {
-        const [{ default: lottie }, doc] = await Promise.all([loadLottie(), loadHeroDoc()])
-        if (!alive) return
-        item = lottie.loadAnimation({
-          container: host,
-          renderer: 'canvas',
-          loop: true,
-          autoplay: false,
-          // Clone: lottie mutates animationData; keep the cache pristine.
-          animationData: JSON.parse(JSON.stringify(doc)) as Record<string, unknown>,
-          rendererSettings: {
-            // @ts-expect-error lottie-web supports dpr at runtime; types omit it
-            dpr: Math.min(window.devicePixelRatio || 1, 2),
-            clearCanvas: true,
-            preserveAspectRatio: 'xMidYMid slice',
-          },
-        })
-        itemRef.current = item
-        if (still) item.goToAndStop(staticFrame(item.totalFrames, 'duck-tag'), true)
-        else syncPlayback()
-        requestAnimationFrame(() => { if (alive) setReady(true) })
-      } catch { /* static fallback mark stays */ }
-    })()
-    document.addEventListener('visibilitychange', syncPlayback)
-    return () => {
-      alive = false
-      document.removeEventListener('visibilitychange', syncPlayback)
-      try { item?.destroy() } catch { /* already gone */ }
-      itemRef.current = null
-      host.replaceChildren()
-    }
-  }, [])
-  return (
-    <span className={`header-tgs-mark${ready ? ' is-ready' : ''}`} aria-hidden="true">
-      <span className="header-tgs-fallback">{fallback}</span>
-      <span ref={mount} className="header-tgs-canvas" />
-    </span>
   )
 }

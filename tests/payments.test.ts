@@ -29,7 +29,7 @@ import handler, {
 } from '../api/preset.js'
 import { PRESETS, applyPresetPricing } from '../src/lib/presets.js'
 import {
-  applySuccessfulPayment, loadOrder, saveOrder, signUnlockToken,
+  applySuccessfulPayment, buildRefundReply, loadOrder, saveOrder, signUnlockToken,
   starsInvoiceParams, unlockTokenForOrder, validatePreCheckout,
   verifyUnlockToken, type PaymentOrder,
 } from '../api/lib/telegram.js'
@@ -231,11 +231,9 @@ describe('paid lock enforcement', () => {
     const headers = env(OWNER_ID)
     await saveOrder(order({ status: 'paid', chargeId: 'charge-1' }), BOT_TOKEN)
     expect((await call({ action: 'admin-refund', orderId: order().id }, env(999))).status).toBe(403)
+    const botCalls: Array<{ url: string; body: Record<string, unknown> }> = []
     const fetchMock = vi.fn(async (url: string, init?: { body?: string }) => {
-      expect(String(url)).toContain('/refundStarPayment')
-      expect(JSON.parse(String(init?.body))).toEqual({
-        user_id: 999, telegram_payment_charge_id: 'charge-1',
-      })
+      botCalls.push({ url: String(url), body: JSON.parse(String(init?.body)) as Record<string, unknown> })
       return new Response(JSON.stringify({ ok: true, result: true }),
         { headers: { 'Content-Type': 'application/json' } })
     })
@@ -243,6 +241,14 @@ describe('paid lock enforcement', () => {
     const refunded = await call({ action: 'admin-refund', orderId: order().id }, headers)
     expect(refunded.status).toBe(200)
     expect((await loadOrder(order().id, BOT_TOKEN))?.status).toBe('refunded')
+    // Refund first, then a professional notice to the buyer's chat.
+    expect(botCalls[0].url).toContain('/refundStarPayment')
+    expect(botCalls[0].body).toEqual({ user_id: 999, telegram_payment_charge_id: 'charge-1' })
+    expect(botCalls[1].url).toContain('/sendMessage')
+    expect(botCalls[1].body.chat_id).toBe(999)
+    expect(String(botCalls[1].body.text)).toContain('Refund processed')
+    expect(String(botCalls[1].body.text)).toContain('Flag')
+    expect(String(botCalls[1].body.text)).toContain('50 Stars')
   })
 })
 
@@ -449,10 +455,12 @@ describe('v8.14.2 payment UX + security fixes', () => {
     const direct = await call(
       { action: 'admin-refund', chargeId: 'charge-unknown', userId: 555 }, headers)
     expect(direct.status).toBe(200)
-    expect(calls).toEqual([
-      { user_id: 999, telegram_payment_charge_id: 'charge-manual' },
-      { user_id: 555, telegram_payment_charge_id: 'charge-unknown' },
-    ])
+    expect(calls[0]).toEqual({ user_id: 999, telegram_payment_charge_id: 'charge-manual' })
+    expect(calls[1].chat_id).toBe(999)
+    expect(String(calls[1].text)).toContain('Refund processed')
+    expect(calls[2]).toEqual({ user_id: 555, telegram_payment_charge_id: 'charge-unknown' })
+    expect(calls[3].chat_id).toBe(555)
+    expect(String(calls[3].text)).toContain('charge-unknown')
   })
 
   it('bot payment confirmation names preset and stars; admin/inventory UI fixes present', () => {
@@ -473,5 +481,31 @@ describe('v8.14.2 payment UX + security fixes', () => {
     expect(ui).toContain('document.fonts?.ready')
     expect(ui).toContain('width: `${indicator.w}px`')
     expect(ui).not.toContain('scaleX(${indicator.w / 100})')
+  })
+})
+
+describe('v8.14.3 admin sections + refund notice', () => {
+  it('history and manual refund are separate cards, not a separator line', () => {
+    const admin = readFileSync(new URL('../src/components/AdminPanel.tsx', import.meta.url), 'utf8')
+    expect(admin).toContain('<h2 className="group-head">Recent payments</h2>')
+    expect(admin).toContain('<h2 className="group-head">Manual refund</h2>')
+    const historyAt = admin.indexOf('Recent payments')
+    const manualAt = admin.indexOf('Manual refund</h2>')
+    // A card closes and a new grouped card opens between them.
+    expect(admin.slice(historyAt, manualAt)).toContain('</div>\n\n          <div className="card grouped-card">')
+    const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+    expect(css).toContain('.admin-manual-refund { margin-top: 0; padding-top: 0; border-top: 0; }')
+  })
+
+  it('refund reply names preset, stars and charge; generic without order', () => {
+    const reply = buildRefundReply({ userId: 999, presetName: 'Flag', stars: 50, chargeId: 'charge-1' })
+    expect(reply.chat_id).toBe(999)
+    expect(reply.text).toContain('Refund processed')
+    expect(reply.text).toContain('50 Stars')
+    expect(reply.text).toContain('Flag sticker creation')
+    expect(reply.text).toContain('charge-1')
+    const generic = buildRefundReply({ userId: 555, chargeId: 'charge-x' })
+    expect(generic.text).toContain('Your Stars')
+    expect(generic.text).toContain('/paysupport')
   })
 })

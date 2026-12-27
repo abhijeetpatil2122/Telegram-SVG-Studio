@@ -1,4 +1,4 @@
-/* StickerForge v8.14.2 design system — Telegram Android grouped style.
+/* StickerForge v8.14.3 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
@@ -2231,3 +2231,10 @@ button.preset-blur-badge.editor-blur-toggle.is-off { opacity: .5; }
 }
 .admin-manual-row { display: flex; gap: 8px; align-items: center; }
 .admin-manual-row .text-input { flex: 1; min-width: 0; }
+
+/* ---------- v8.14.3 ---------- */
+/* Heading logo badge: supplied Crafting icon, no TGS animation. */
+.header-mark-slot .crafting-mark { width: 100%; height: 100%; display: block; }
+/* Manual refund is its own card now — no separator line inside
+   the history card. */
+.admin-manual-refund { margin-top: 0; padding-top: 0; border-top: 0; }

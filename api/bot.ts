@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import {
-  applySuccessfulPayment, callTelegramBotApi, loadOrder, saveOrder,
+  applySuccessfulPayment, buildRefundReply, callTelegramBotApi, loadOrder, saveOrder,
   validatePreCheckout, validateTelegramInitData,
   type PaymentOrder, type PreCheckoutQuery, type SuccessfulPayment,
 } from './lib/telegram.js'
@@ -292,16 +292,28 @@ async function handleWebhook(req: VercelRequest, res: VercelResponse) {
         }
         else if (result.duplicateCharge) {
           // Duplicate/mismatched charge: refund it, never double-grant.
-          await callTelegramBotApi(token, 'refundStarPayment', {
+          const refundedDuplicate = await callTelegramBotApi(token, 'refundStarPayment', {
             user_id: update.message.from.id,
             telegram_payment_charge_id: result.duplicateCharge,
-          }).catch(() => undefined)
+          }).then(() => true).catch(() => false)
+          if (refundedDuplicate) {
+            await callTelegramBotApi(token, 'sendMessage', buildRefundReply({
+              userId: update.message.from.id, presetName: order.presetName,
+              stars: payment.total_amount, chargeId: result.duplicateCharge,
+            })).catch(() => undefined)
+          }
         }
       } else if (payment.telegram_payment_charge_id) {
-        await callTelegramBotApi(token, 'refundStarPayment', {
+        const refundedUnknown = await callTelegramBotApi(token, 'refundStarPayment', {
           user_id: update.message.from.id,
           telegram_payment_charge_id: payment.telegram_payment_charge_id,
-        }).catch(() => undefined)
+        }).then(() => true).catch(() => false)
+        if (refundedUnknown) {
+          await callTelegramBotApi(token, 'sendMessage', buildRefundReply({
+            userId: update.message.from.id, stars: payment.total_amount,
+            chargeId: payment.telegram_payment_charge_id,
+          })).catch(() => undefined)
+        }
       }
       return res.status(200).json({ ok: true, configured: true })
     }
