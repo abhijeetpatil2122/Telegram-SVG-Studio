@@ -10,6 +10,9 @@ import type { AnimMode, PresetDef } from '../lib/presets'
 import { SLOT_FONTS, parseUploadedFont, type SlotStyle } from '../lib/slotshapes'
 import type { ArtworkTarget } from '../lib/image'
 import { haptic } from '../lib/telegram'
+import {
+  clearPaidRecord, designFingerprint, loadPaidPointer, readPaidRecord, savePaidRecord,
+} from '../lib/payment-state'
 
 const ColourPicker = lazy(() => import('../components/ColourPicker').then(m => ({ default: m.ColourPicker })))
 
@@ -33,27 +36,47 @@ export function setEditorBlurred(presetId: string, blurred: boolean): void {
    type and fixed-fit rules — nothing generic that does nothing. */
 
 export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
-  const [text, setText] = useState(preset.defaultText)
-  const [secondaryText, setSecondaryText] = useState(preset.secondary?.defaultText ?? '')
+  // Paid-creation restore (v8.14.4): minimising can reload the
+  // WebView, losing the in-memory unlock + design. A persisted
+  // pending/paid order restores the exact design here; the server
+  // re-issues the unlock only for a verified paid order.
+  const tgUserId = ctx.tg?.initDataUnsafe?.user?.id
+  const [restoredPaid] = useState(() => readPaidRecord(preset.id, tgUserId))
+  const restoredDesign = (restoredPaid?.design ?? {}) as Record<string, any>
+  const restoredStyle = (restoredDesign.style ?? {}) as Record<string, any>
+  const restoredContent: 'text' | 'logo' = restoredDesign.content === 'logo' ? 'logo' : 'text'
+  const [text, setText] = useState(typeof restoredDesign.text === 'string' ? restoredDesign.text : preset.defaultText)
+  const [secondaryText, setSecondaryText] = useState(
+    typeof restoredDesign.secondaryText === 'string' ? restoredDesign.secondaryText : preset.secondary?.defaultText ?? '')
   const [openSection, setOpenSection] = useState<string | null>(null)
-  const [content, setContent] = useState<'text' | 'logo'>(preset.defaultContent ?? (preset.slotType === 'logo' ? 'logo' : 'text'))
+  const [content, setContent] = useState<'text' | 'logo'>(
+    restoredPaid ? restoredContent : preset.defaultContent ?? (preset.slotType === 'logo' ? 'logo' : 'text'))
   const [logoFile, setLogoFile] = useState<File | null>(null)
-  const [logoSvg, setLogoSvg] = useState('')
-  const [fontId, setFontId] = useState(preset.defaultFontId ?? 'baloo-2')
-  const [customFont, setCustomFont] = useState<{ name: string; base64: string } | null>(null)
-  const [colour, setColour] = useState(preset.defaultColour)
-  const [accent, setAccent] = useState(preset.defaultAccent)
-  const [gradient, setGradient] = useState(false)
-  const [gradientTo, setGradientTo] = useState('#38bdf8')
-  const [outline, setOutline] = useState(false)
-  const [outlineWidth, setOutlineWidth] = useState(6)
-  const [outlineColour, setOutlineColour] = useState('#16202b')
+  const [logoSvg, setLogoSvg] = useState(typeof restoredDesign.logoSvg === 'string' ? restoredDesign.logoSvg : '')
+  const [fontId, setFontId] = useState(typeof restoredDesign.fontId === 'string' ? restoredDesign.fontId : preset.defaultFontId ?? 'baloo-2')
+  const [customFont, setCustomFont] = useState<{ name: string; base64: string } | null>(
+    typeof restoredDesign.uploadedFontBase64 === 'string' && restoredDesign.uploadedFontBase64
+      ? { name: 'Restored font', base64: restoredDesign.uploadedFontBase64 } : null)
+  const [colour, setColour] = useState(typeof restoredStyle.colour === 'string' ? restoredStyle.colour : preset.defaultColour)
+  const [accent, setAccent] = useState(typeof restoredDesign.accent === 'string' ? restoredDesign.accent : preset.defaultAccent)
+  const [gradient, setGradient] = useState(Boolean(restoredStyle.gradient))
+  const [gradientTo, setGradientTo] = useState(typeof restoredStyle.gradientTo === 'string' ? restoredStyle.gradientTo : '#38bdf8')
+  const [outline, setOutline] = useState(Boolean(restoredStyle.outline))
+  const [outlineWidth, setOutlineWidth] = useState(typeof restoredStyle.outlineWidth === 'number' ? restoredStyle.outlineWidth : 6)
+  const [outlineColour, setOutlineColour] = useState(typeof restoredStyle.outlineColour === 'string' ? restoredStyle.outlineColour : '#16202b')
   // Placement is per content mode: a logo's size/offset/tilt never
   // carries into the text placement (and vice versa) when switching.
   type Placement = { size: number; dx: number; dy: number; rotation: number }
   const defaultPlacement: Placement = { size: 100, dx: 0, dy: 0, rotation: 0 }
+  const restoredPlacement: Placement = {
+    size: typeof restoredStyle.size === 'number' ? restoredStyle.size : 100,
+    dx: typeof restoredStyle.dx === 'number' ? restoredStyle.dx : 0,
+    dy: typeof restoredStyle.dy === 'number' ? restoredStyle.dy : 0,
+    rotation: typeof restoredStyle.rotation === 'number' ? restoredStyle.rotation : 0,
+  }
   const [placements, setPlacements] = useState<Record<'text' | 'logo', Placement>>({
-    text: { ...defaultPlacement }, logo: { ...defaultPlacement },
+    text: restoredPaid && restoredContent === 'text' ? restoredPlacement : { ...defaultPlacement },
+    logo: restoredPaid && restoredContent === 'logo' ? restoredPlacement : { ...defaultPlacement },
   })
   const { size, dx, dy, rotation } = placements[content]
   const setPlacement = (patch: Partial<Placement>) =>
@@ -70,15 +93,22 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   }
   // Shirt branding (Developer Saying): keep the original print, or
   // replace it with a logo / short name, placed independently.
-  const [shirtContent, setShirtContent] = useState<'keep' | 'logo' | 'text'>('keep')
-  const [shirtText, setShirtText] = useState('')
+  const [shirtContent, setShirtContent] = useState<'keep' | 'logo' | 'text'>(
+    ['keep', 'logo', 'text'].includes(restoredDesign.shirtContent) ? restoredDesign.shirtContent : 'keep')
+  const [shirtText, setShirtText] = useState(typeof restoredDesign.shirtText === 'string' ? restoredDesign.shirtText : '')
   const [shirtLogoFile, setShirtLogoFile] = useState<File | null>(null)
-  const [shirtLogoSvg, setShirtLogoSvg] = useState('')
+  const [shirtLogoSvg, setShirtLogoSvg] = useState(typeof restoredDesign.shirtLogoSvg === 'string' ? restoredDesign.shirtLogoSvg : '')
   const [shirtLogoBusy, setShirtLogoBusy] = useState(false)
-  const [shirtColour, setShirtColour] = useState(preset.shirt?.defaultColour ?? '#ff57bb')
-  const [shirtPlacement, setShirtPlacement] = useState<Placement>({ ...defaultPlacement })
-  const [mode, setMode] = useState<AnimMode>('normal')
-  const [gentleMotion, setGentleMotion] = useState(false)
+  const [shirtColour, setShirtColour] = useState(
+    typeof restoredDesign.shirtStyle?.colour === 'string' ? restoredDesign.shirtStyle.colour : preset.shirt?.defaultColour ?? '#ff57bb')
+  const [shirtPlacement, setShirtPlacement] = useState<Placement>({
+    size: typeof restoredDesign.shirtStyle?.size === 'number' ? restoredDesign.shirtStyle.size : 100,
+    dx: typeof restoredDesign.shirtStyle?.dx === 'number' ? restoredDesign.shirtStyle.dx : 0,
+    dy: typeof restoredDesign.shirtStyle?.dy === 'number' ? restoredDesign.shirtStyle.dy : 0,
+    rotation: typeof restoredDesign.shirtStyle?.rotation === 'number' ? restoredDesign.shirtStyle.rotation : 0,
+  })
+  const [mode, setMode] = useState<AnimMode>(typeof restoredDesign.mode === 'string' ? restoredDesign.mode as AnimMode : 'normal')
+  const [gentleMotion, setGentleMotion] = useState(Boolean(restoredDesign.gentleMotion))
   const [previewState, setPreviewState] = useState<'loading' | 'updating' | 'ready'>('loading')
   const [logoBusy, setLogoBusy] = useState(false)
   const [target, setTarget] = useState<ArtworkTarget>('sticker')
@@ -117,6 +147,75 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   const creationSignature = JSON.stringify(presetParams('export'))
   const unlockToken = unlock && unlock.signature === creationSignature ? unlock.token : undefined
   const creationUnlocked = !locked || Boolean(unlockToken)
+
+  // Re-check a persisted order against the server (mount, focus,
+  // Telegram `activated` after minimise). Only a verified paid,
+  // unconsumed order returns a token; consumed/refunded clears the
+  // stored record so the user is not stuck on a dead unlock.
+  const paidCheckInFlight = useRef(false)
+  const checkPaidOrder = useCallback(async (
+    orderId: string, signature: string, announce: boolean,
+  ): Promise<'paid' | 'pending' | 'dead' | 'error'> => {
+    if (paidCheckInFlight.current) return 'pending'
+    paidCheckInFlight.current = true
+    try {
+      const check = await fetch('/api/preset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...ctx.authHeaders() },
+        body: JSON.stringify({ action: 'pay-status', presetId: preset.id, orderId }),
+      })
+      const state = await check.json().catch(() => ({})) as {
+        status?: string; unlockToken?: string; consumed?: boolean
+      }
+      if (state.status === 'paid' && state.unlockToken && !state.consumed) {
+        setUnlock({ signature, token: state.unlockToken })
+        if (announce) {
+          ctx.setNotice(`Payment restored — ${preset.name} is unlocked for this design. Tap Create TGS sticker to make it.`)
+        }
+        return 'paid'
+      }
+      if (state.consumed || state.status === 'refunded') {
+        clearPaidRecord(ctx.tg, preset.id)
+        return 'dead'
+      }
+      return state.status === 'pending' ? 'pending' : 'error'
+    } catch {
+      return 'error'
+    } finally {
+      paidCheckInFlight.current = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preset.id, preset.name])
+
+  useEffect(() => {
+    if (!locked || unlockToken) return
+    const restore = () => {
+      const record = readPaidRecord(preset.id, tgUserId)
+      if (record && record.signature === creationSignature) {
+        void checkPaidOrder(record.orderId, record.signature, true)
+        return
+      }
+      // No local design (other device / cleared storage): the
+      // CloudStorage pointer unlocks only an exact-design match.
+      void loadPaidPointer(ctx.tg).then(pointer => {
+        if (pointer && pointer.presetId === preset.id
+          && pointer.fingerprint === designFingerprint(creationSignature)) {
+          void checkPaidOrder(pointer.orderId, creationSignature, true)
+        }
+      })
+    }
+    restore()
+    const onVisible = () => { if (document.visibilityState === 'visible') restore() }
+    window.addEventListener('focus', restore)
+    document.addEventListener('visibilitychange', onVisible)
+    ctx.tg?.onEvent?.('activated', restore)
+    return () => {
+      window.removeEventListener('focus', restore)
+      document.removeEventListener('visibilitychange', onVisible)
+      ctx.tg?.offEvent?.('activated', restore)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locked, unlockToken, creationSignature, preset.id, checkPaidOrder])
 
   // Narrow deps (v8.2.1): buildDoc only needs authHeaders (stable in
   // App), not the whole ctx object — depending on ctx rebuilt the
@@ -271,6 +370,9 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
       setResult({ tgs, png, webp, bytes: tgs.size, signature: resultSignature })
       await ctx.saveCreation(`${preset.name}: ${content === 'logo' ? (logoFile?.name || 'logo') : text}`,
         target === 'emoji' ? 'Preset emoji' : 'Preset sticker', tgs, `${preset.id}.tgs`, png)
+      // Creation made + in Inventory: the paid record has done
+      // its job, so a later visit starts a fresh design/payment.
+      clearPaidRecord(ctx.tg, preset.id)
       haptic(ctx.tg, 'success')
     } catch (error) {
       ctx.setNotice(error instanceof Error ? error.message : 'Could not make it.')
@@ -285,6 +387,18 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     }
     setPaying(true)
     try {
+      // Never double-charge the same design: a persisted order for
+      // this exact signature is checked first (e.g. paid, then the
+      // app was minimised before the unlock landed).
+      const existing = readPaidRecord(preset.id, tgUserId)
+      if (existing && existing.signature === creationSignature) {
+        const state = await checkPaidOrder(existing.orderId, existing.signature, true)
+        if (state === 'paid') return
+        if (state === 'pending' && Date.now() - existing.savedAt < 2 * 60 * 1000) {
+          ctx.setNotice('Payment is still confirming. Wait a moment — do not pay twice for the same design.')
+          return
+        }
+      }
       const response = await fetch('/api/preset', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...ctx.authHeaders() },
@@ -296,6 +410,14 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
       if (!response.ok || !data.orderId || !data.invoiceLink) {
         throw new Error(data.error || 'Payment could not be started.')
       }
+      // Persist BEFORE the invoice opens: minimising mid-payment
+      // must restore this order + design, not ask to pay again.
+      savePaidRecord(ctx.tg, {
+        v: 1, presetId: preset.id, orderId: data.orderId, userId: tgUserId,
+        signature: creationSignature,
+        design: presetParams('export') as unknown as Record<string, unknown>,
+        savedAt: Date.now(),
+      })
       const status = await new Promise<string>(resolve => {
         ctx.tg!.openInvoice!(data.invoiceLink!, resolve)
       })
@@ -318,6 +440,12 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
           // Payment only unlocks — nothing is created in the
           // background and nothing enters Inventory here. The user
           // taps Create themselves when ready.
+          savePaidRecord(ctx.tg, {
+            v: 1, presetId: preset.id, orderId: data.orderId, userId: tgUserId,
+            signature: creationSignature,
+            design: presetParams('export') as unknown as Record<string, unknown>,
+            savedAt: Date.now(),
+          })
           setUnlock({ signature: creationSignature, token: state.unlockToken })
           setPaidInfoOpen(false)
           haptic(ctx.tg, 'success')

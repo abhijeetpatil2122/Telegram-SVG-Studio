@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, RefreshCw, ShieldCheck, Undo2 } from 'lucide-react'
 import type { Ctx } from '../app/types'
 import { Spinner, Switch, TelegramStar } from './ui'
@@ -55,8 +55,10 @@ export function AdminScreen({ ctx }: { ctx: Ctx }) {
   const [manualUserId, setManualUserId] = useState('')
   const [manualBusy, setManualBusy] = useState(false)
 
-  const load = useCallback(async (paymentPage = 1) => {
-    setLoading(true)
+  const pageRef = useRef(1)
+  const load = useCallback(async (paymentPage = 1, silent = false) => {
+    pageRef.current = paymentPage
+    if (!silent) setLoading(true)
     try {
       const response = await fetch('/api/preset', {
         method: 'POST',
@@ -69,18 +71,48 @@ export function AdminScreen({ ctx }: { ctx: Ctx }) {
       if (typeof data.ownerFreeCreation === 'boolean') setOwnerFree(data.ownerFreeCreation)
       if (!response.ok) throw new Error(data.error || 'Admin page could not load.')
       const presets = Array.isArray(data.presets) ? data.presets : []
-      setRows(presets)
-      setDraftPrices(Object.fromEntries(presets.map(p => [p.id, String(p.priceStars)])))
+      setRows(prev => {
+        // Live refresh must not clobber a price being typed: a
+        // draft that differs from the previously loaded row is
+        // the owner's edit and survives the poll.
+        setDraftPrices(drafts => Object.fromEntries(presets.map(p => {
+          const before = prev.find(r => r.id === p.id)
+          const draft = drafts[p.id]
+          const editing = before && draft !== undefined && draft !== String(before.priceStars)
+          return [p.id, editing ? draft : String(p.priceStars)]
+        })))
+        return presets
+      })
       setStats(data.stats ?? EMPTY_STATS)
       setError('')
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Admin page could not load.')
+      // A silent live refresh failing (offline blip) keeps the
+      // last good stats on screen instead of flashing an error.
+      if (!silent) setError(e instanceof Error ? e.message : 'Admin page could not load.')
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => { void load() }, [load])
+  // Live admin (v8.14.4): stats/history/refund state refresh on a
+  // poll and whenever the app regains focus / Telegram reactivates
+  // it, so a new payment or refund shows without manual refresh.
+  useEffect(() => {
+    const refresh = () => { void load(pageRef.current, true) }
+    const timer = window.setInterval(refresh, 10_000)
+    const onVisible = () => { if (document.visibilityState === 'visible') refresh() }
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', onVisible)
+    ctx.tg?.onEvent?.('activated', refresh)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', onVisible)
+      ctx.tg?.offEvent?.('activated', refresh)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [load])
 
   const save = async (row: AdminPreset, paid: boolean, priceStars: number) => {
     if (busyId) return

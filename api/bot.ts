@@ -82,7 +82,7 @@ export function buildStartReply(update: unknown, url: string): StartReply | null
       'For payment problems use /paysupport.'
     : command === '/support' || command === '/paysupport'
       ? '🛟 StickerForge support\n\nFor payment issues, refunds or a paid creation that did not unlock, ' +
-        'contact the StickerForge owner with your payment date and preset name. ' +
+        'contact @ReligiousKid or @Para0x with your payment date and preset name. ' +
         'Telegram support cannot help with purchases made via this bot.'
       : command === '/help'
     ? '🛠 How StickerForge works\n\n' +

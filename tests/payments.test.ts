@@ -259,6 +259,8 @@ describe('bot payment surface + admin page', () => {
       { message: { chat: { id: 1 }, text: '/paysupport', from: { first_name: 'A' } } },
       'https://example.test')
     expect(reply?.text).toContain('support')
+    expect(reply?.text).toContain('@ReligiousKid')
+    expect(reply?.text).toContain('@Para0x')
     const bot = readFileSync(new URL('../api/bot.ts', import.meta.url), 'utf8')
     expect(bot).toContain("'pre_checkout_query'")
     expect(bot).toContain('answerPreCheckoutQuery')
@@ -460,7 +462,8 @@ describe('v8.14.2 payment UX + security fixes', () => {
     expect(String(calls[1].text)).toContain('Refund processed')
     expect(calls[2]).toEqual({ user_id: 555, telegram_payment_charge_id: 'charge-unknown' })
     expect(calls[3].chat_id).toBe(555)
-    expect(String(calls[3].text)).toContain('charge-unknown')
+    expect(String(calls[3].text)).toContain('Refund processed')
+    expect(String(calls[3].text)).not.toContain('charge-unknown')
   })
 
   it('bot payment confirmation names preset and stars; admin/inventory UI fixes present', () => {
@@ -497,15 +500,16 @@ describe('v8.14.3 admin sections + refund notice', () => {
     expect(css).toContain('.admin-manual-refund { margin-top: 0; padding-top: 0; border-top: 0; }')
   })
 
-  it('refund reply names preset, stars and charge; generic without order', () => {
+  it('refund reply is simple: preset name + amount, no transaction id (v8.14.4)', () => {
     const reply = buildRefundReply({ userId: 999, presetName: 'Flag', stars: 50, chargeId: 'charge-1' })
     expect(reply.chat_id).toBe(999)
     expect(reply.text).toContain('Refund processed')
     expect(reply.text).toContain('50 Stars')
     expect(reply.text).toContain('Flag sticker creation')
-    expect(reply.text).toContain('charge-1')
+    expect(reply.text).not.toContain('charge-1')
+    expect(reply.text).not.toContain('Transaction')
     const generic = buildRefundReply({ userId: 555, chargeId: 'charge-x' })
     expect(generic.text).toContain('Your Stars')
-    expect(generic.text).toContain('/paysupport')
+    expect(generic.text).not.toContain('charge-x')
   })
 })

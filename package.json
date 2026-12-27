@@ -1,7 +1,7 @@
 {
   "name": "stickerforge-telegram-mini-app",
   "private": true,
-  "version": "8.14.3",
+  "version": "8.14.4",
   "type": "module",
   "scripts": {
     "dev": "vite",

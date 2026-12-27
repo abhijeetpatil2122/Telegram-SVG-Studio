@@ -213,9 +213,8 @@ export type PaymentOrder = {
   exportedAt?: string
 }
 
-/** Professional refund notice to the buyer's bot chat (v8.14.3).
-    Preset/stars known for ledger orders; manual direct refunds may
-    only know the charge id. */
+/** Simple refund notice to the buyer's bot chat: preset name +
+    amount only, never the transaction id (v8.14.4). */
 export function buildRefundReply(refund: {
   userId: number; presetName?: string; stars?: number; chargeId?: string
 }): { chat_id: number; text: string } {
@@ -223,12 +222,11 @@ export function buildRefundReply(refund: {
     ? `your ${refund.presetName} sticker creation`
     : 'your StickerForge payment'
   const amount = refund.stars ? `${refund.stars} Stars` : 'Your Stars'
+  // Simple (v8.14.4): preset name + amount only — no transaction id.
   return {
     chat_id: refund.userId,
     text: `↩️ Refund processed\n\n` +
-      `${amount} for ${what} have been refunded to your Telegram Stars balance.` +
-      (refund.chargeId ? `\nTransaction: ${refund.chargeId}` : '') +
-      `\n\nNeed help? /paysupport`,
+      `${amount} for ${what} have been refunded to your Telegram Stars balance.`,
   }
 }
 

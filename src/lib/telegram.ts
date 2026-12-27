@@ -105,6 +105,7 @@ export type TelegramWebApp = {
   CloudStorage?: {
     setItem: (key: string, value: string, callback?: (error: string | null, success?: boolean) => void) => void
     getItem: (key: string, callback: (error: string | null, value?: string) => void) => void
+    removeItem?: (key: string, callback?: (error: string | null, success?: boolean) => void) => void
   }
   BackButton?: {
     show: () => void
