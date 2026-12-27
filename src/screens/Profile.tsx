@@ -4,6 +4,8 @@ import { THEMES } from '../app/themes'
 import type { Ctx } from '../app/types'
 import { Sheet } from '../components/Sheet'
 import { Switch } from '../components/ui'
+import { telegramUserId } from '../lib/inventory'
+import { DOWNLOADS_KEY, readUserStorage } from '../lib/user-storage'
 
 /* Profile: Telegram-profile layout — centred avatar/name/username,
    pill actions, then grouped cards (stats, settings, appearance,
@@ -46,7 +48,7 @@ export function ProfileScreen({ ctx }: { ctx: Ctx }) {
   const [photoOk, setPhotoOk] = useState(true)
   const [guideOpen, setGuideOpen] = useState(false)
   const appearanceRef = useRef<HTMLDivElement>(null)
-  const downloads = Number(window.localStorage.getItem('sf-downloads') || 0)
+  const downloads = Number(readUserStorage(window.localStorage, DOWNLOADS_KEY, telegramUserId(ctx.tg)) || 0)
   const packs = ctx.creations.filter(c => /strip|pack/i.test(c.kind)).length
   return (
     <section className="page profile-page">

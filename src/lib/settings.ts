@@ -1,8 +1,15 @@
 import type { TelegramWebApp } from './telegram.js'
+import { telegramUserId } from './inventory.js'
+import { readUserStorage, writeUserStorage } from './user-storage.js'
 
 /* User settings, persisted in Telegram CloudStorage (WebApp API) so
    they follow the user across devices, with a localStorage mirror for
    instant first paint and as the fallback outside Telegram / dev.
+   CloudStorage is already per-user, so its key stays bare; the local
+   mirror is scoped by Telegram user id (v8.14.5) so a second account
+   in the same WebView never paints with the first account's mirror.
+   The legacy global mirror is claim-and-delete on first real-account
+   read, like the other low-stakes keys (see user-storage.ts).
    The app always runs in normal mode. Default is deliberately light:
    autoplay OFF — a low-end phone should open the app smoothly. */
 
@@ -30,6 +37,7 @@ export function parseSettings(raw: string | null | undefined): AppSettings {
 type LocalStore = {
   getItem: (key: string) => string | null
   setItem: (key: string, value: string) => void
+  removeItem?: (key: string) => void
 }
 
 function localStore(): LocalStore | null {
@@ -42,9 +50,12 @@ function localStore(): LocalStore | null {
 
 /** Synchronous mirror read — lets the first frame use the right
     settings while CloudStorage is still answering. */
-export function readLocalSettings(store: LocalStore | null = localStore()): AppSettings {
+export function readLocalSettings(
+  store: LocalStore | null = localStore(),
+  userId?: number | null,
+): AppSettings {
   try {
-    return parseSettings(store?.getItem(SETTINGS_KEY))
+    return parseSettings(store ? readUserStorage(store, SETTINGS_KEY, userId) : null)
   } catch {
     return { ...DEFAULT_SETTINGS }
   }
@@ -76,12 +87,13 @@ export async function loadSettings(
   tg: TelegramWebApp | undefined,
   store: LocalStore | null = localStore(),
 ): Promise<AppSettings> {
-  const local = readLocalSettings(store)
+  const userId = telegramUserId(tg)
+  const local = readLocalSettings(store, userId)
   if (!tg?.initData || !tg.CloudStorage) return local
   const cloudRaw = await cloudGet(tg)
   if (cloudRaw === null) return local
   const settings = parseSettings(cloudRaw)
-  try { store?.setItem(SETTINGS_KEY, JSON.stringify(settings)) } catch { /* mirror optional */ }
+  if (store) writeUserStorage(store, SETTINGS_KEY, userId, JSON.stringify(settings))
   return settings
 }
 
@@ -91,7 +103,7 @@ export function saveSettings(
   store: LocalStore | null = localStore(),
 ): void {
   const raw = JSON.stringify(settings)
-  try { store?.setItem(SETTINGS_KEY, raw) } catch { /* mirror optional */ }
+  if (store) writeUserStorage(store, SETTINGS_KEY, telegramUserId(tg), raw)
   if (tg?.initData && tg.CloudStorage) {
     try { tg.CloudStorage.setItem(SETTINGS_KEY, raw) } catch { /* keep mirror */ }
   }

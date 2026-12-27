@@ -1,6 +1,11 @@
-import { gunzipSync } from 'node:zlib'
+import { gunzipSync, gzipSync } from 'node:zlib'
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { createTelegramSvg, createTelegramTgs, validateTelegramTgsBuffer, type MotionPreset } from '../api/lib/sticker.js'
+import {
+  createTelegramSvg, createTelegramTgs, validateGeneralTelegramTgs,
+  validateStrictTelegramTgsBuffer, validateTelegramTgs,
+  validateTelegramTgsBuffer, type MotionPreset,
+} from '../api/lib/sticker.js'
 
 const solidSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M50 8a42 42 0 1 0 0 84 42 42 0 0 0 0-84z" fill="#229ed9"/><path d="M30 60 Q50 78 70 60" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round"/></svg>`
 const gradientSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="body" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs><path d="M36 12h28a24 24 0 0 1 24 24v28a24 24 0 0 1-24 24H36a24 24 0 0 1-24-24V36a24 24 0 0 1 24-24z" fill="url(#body)"/></svg>`
@@ -83,5 +88,122 @@ describe('Telegram TGS exporter', () => {
 
   it('rejects non-TGS buffers', () => {
     expect(() => validateTelegramTgsBuffer(Buffer.from('not a tgs'))).toThrow()
+  })
+})
+
+describe('general TGS validator (preset download/publish)', () => {
+  const shapeLayer = (ind: number) => ({
+    ddd: 0, ind, ty: 4, nm: 'shape', sr: 1,
+    ks: { o: { a: 0, k: 100 }, r: { a: 0, k: 0 }, p: { a: 0, k: [256, 256, 0] },
+      a: { a: 0, k: [256, 256, 0] }, s: { a: 0, k: [100, 100, 100] } },
+    ao: 0, ip: 0, op: 180, st: 0, bm: 0,
+    shapes: [{ ty: 'gr', nm: 'g', it: [
+      { ty: 'sh', ks: { a: 0, k: { v: [[0, 0], [10, 0], [10, 10]], i: [[0, 0], [0, 0], [0, 0]], o: [[0, 0], [0, 0], [0, 0]], c: true } } },
+      { ty: 'tm', s: { a: 0, k: 0 }, e: { a: 0, k: 100 }, o: { a: 0, k: 0 }, m: 1 },
+      { ty: 'fl', c: { a: 0, k: [1, 0, 0, 1] }, o: { a: 0, k: 100 }, r: 1 },
+      { ty: 'tr', p: { a: 0, k: [0, 0] }, a: { a: 0, k: [0, 0] },
+        s: { a: 0, k: [100, 100] }, r: { a: 0, k: 0 }, o: { a: 0, k: 100 } },
+    ] }],
+  })
+  const precompDoc = () => ({
+    tgs: 1, v: '5.5.2', fr: 60, ip: 0, op: 180, w: 512, h: 512, ddd: 0,
+    assets: [{ id: 'comp_0', layers: [shapeLayer(1),
+      { ddd: 0, ind: 2, ty: 3, nm: 'null', sr: 1, ks: {}, ao: 0, ip: 0, op: 180, st: 0, bm: 0 }] }],
+    layers: [{ ddd: 0, ind: 1, ty: 0, refId: 'comp_0', sr: 1, ks: {}, ao: 0,
+      w: 512, h: 512, ip: 0, op: 180, st: 0, bm: 0 }],
+  })
+  const gz = (doc: unknown) => gzipSync(Buffer.from(JSON.stringify(doc)))
+
+  it('allows precomp assets/nulls/trim paths; strict conversion validator still rejects them', () => {
+    const doc = precompDoc()
+    expect(() => validateGeneralTelegramTgs(doc)).not.toThrow()
+    expect(validateTelegramTgsBuffer(gz(doc)).op).toBe(180)
+    expect(() => validateTelegramTgs(doc)).toThrow(/assets/)
+    expect(() => validateStrictTelegramTgsBuffer(gz(doc))).toThrow()
+    // A real preset template (Hello Duck) downloads/publishes fine.
+    const hello = JSON.parse(readFileSync(
+      new URL('../api/_assets/hello-duck.json', import.meta.url), 'utf8'))
+    expect(() => validateGeneralTelegramTgs(hello)).not.toThrow()
+    expect(() => validateTelegramTgsBuffer(gz(hello))).not.toThrow()
+    expect(() => validateTelegramTgs(hello)).toThrow()
+  })
+
+  it('conversion output passes both strict and general validators', () => {
+    const result = createTelegramTgs(solidSvg, { motion: 'still', padding: 0.04 })
+    expect(() => validateStrictTelegramTgsBuffer(result.buffer)).not.toThrow()
+    expect(() => validateTelegramTgsBuffer(result.buffer)).not.toThrow()
+  })
+
+  it('rejects image/font assets and image/text layers', () => {
+    const imageAsset: any = precompDoc()
+    imageAsset.assets.push({ id: 'img', w: 10, h: 10, u: '', p: 'x.png', e: 0 })
+    expect(() => validateGeneralTelegramTgs(imageAsset)).toThrow(/image\/font assets/)
+
+    const embedded: any = precompDoc()
+    embedded.assets = [{ id: 'img', w: 10, h: 10, u: '', p: 'data:image/png;base64,AAAA', e: 1 }]
+    embedded.layers = [shapeLayer(1)]
+    expect(() => validateGeneralTelegramTgs(embedded)).toThrow(/image\/font assets/)
+
+    const fonts: any = precompDoc()
+    fonts.fonts = { list: [{ fName: 'X' }] }
+    expect(() => validateGeneralTelegramTgs(fonts)).toThrow(/font assets/)
+    const chars: any = precompDoc()
+    chars.chars = [{ ch: 'a' }]
+    expect(() => validateGeneralTelegramTgs(chars)).toThrow(/font assets/)
+
+    const imageLayer: any = precompDoc()
+    imageLayer.layers = [{ ind: 1, ty: 2, refId: 'comp_0', ks: {}, ip: 0, op: 180 }]
+    expect(() => validateGeneralTelegramTgs(imageLayer)).toThrow(/image layers/)
+
+    const textLayer: any = precompDoc()
+    textLayer.layers = [{ ind: 1, ty: 5, t: { d: { k: [] } }, ks: {}, ip: 0, op: 180 }]
+    expect(() => validateGeneralTelegramTgs(textLayer)).toThrow(/text layers/)
+
+    // Nested inside a precomp counts too.
+    const nested: any = precompDoc()
+    nested.assets[0].layers.push({ ind: 9, ty: 2, refId: 'comp_0', ks: {}, ip: 0, op: 180 })
+    expect(() => validateGeneralTelegramTgs(nested)).toThrow(/image layers/)
+  })
+
+  it('rejects unresolved/cyclic precomps, expressions and bad headline specs', () => {
+    const missing: any = precompDoc()
+    missing.layers[0].refId = 'nope'
+    expect(() => validateGeneralTelegramTgs(missing)).toThrow(/missing asset/)
+
+    const cyclic: any = precompDoc()
+    cyclic.assets.push({ id: 'comp_1', layers: [
+      { ind: 1, ty: 0, refId: 'comp_0', ks: {}, ip: 0, op: 180 }] })
+    cyclic.assets[0].layers.push(
+      { ind: 3, ty: 0, refId: 'comp_1', ks: {}, ip: 0, op: 180 })
+    expect(() => validateGeneralTelegramTgs(cyclic)).toThrow(/cycle/)
+
+    // Reachable nested dangling reference is rejected, but a dead
+    // unused asset with a dangling inner reference never renders
+    // (Verified Badge's exact original carries one) and passes —
+    // while an image layer inside a dead asset is still rejected.
+    const nestedMissing: any = precompDoc()
+    nestedMissing.assets[0].layers.push(
+      { ind: 3, ty: 0, refId: 'gone', ks: {}, ip: 0, op: 180 })
+    expect(() => validateGeneralTelegramTgs(nestedMissing)).toThrow(/missing asset/)
+    const dead: any = precompDoc()
+    dead.assets.push({ id: 'dead', layers: [
+      { ind: 1, ty: 0, refId: 'gone', ks: {}, ip: 0, op: 180 }] })
+    expect(() => validateGeneralTelegramTgs(dead)).not.toThrow()
+    const badge = JSON.parse(readFileSync(
+      new URL('../api/_assets/verified-badge.json', import.meta.url), 'utf8'))
+    expect(() => validateGeneralTelegramTgs(badge)).not.toThrow()
+
+    const expr: any = precompDoc()
+    expr.assets[0].layers[0].ks.o = { a: 0, k: 100, x: 'time*10' }
+    expect(() => validateGeneralTelegramTgs(expr)).toThrow(/expressions/)
+
+    for (const bad of [
+      { ...precompDoc(), fr: 30 },
+      { ...precompDoc(), w: 256 },
+      { ...precompDoc(), op: 181 },
+      { ...precompDoc(), tgs: 0 },
+      { ...precompDoc(), markers: [] },
+    ]) expect(() => validateGeneralTelegramTgs(bad)).toThrow()
+    expect(() => validateTelegramTgsBuffer(gz({ ...precompDoc(), op: 999 }))).toThrow()
   })
 })

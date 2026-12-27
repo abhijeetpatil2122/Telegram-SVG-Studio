@@ -80,8 +80,17 @@ export type PresetOptions = {
   gradientTo?: string
   /** Face Card: gentle float/pulse motion (off = exact still). */
   gentleMotion?: boolean
-  /** Which slot content was built (Operator logo step vs words). */
-  content?: 'text' | 'logo'
+  /** Primary editor mode ('both' = words and logo). This no longer
+      makes text and logo mutually exclusive: every supplied part
+      is applied (see logoSlot). */
+  content?: 'text' | 'logo' | 'both'
+  /** Operator Duck logo-step groups, kept separate from the step-1
+      words in `slot` and step-2 words in `secondarySlot` so all three
+      steps can be customised at once. An explicitly empty array means
+      "no logo step" (the slot is words); undefined keeps the legacy
+      direct-build meaning where content:'logo' puts the logo in `slot`.
+      Other both-slot presets receive text+logo combined in `slot`. */
+  logoSlot?: SlotGroup[]
 }
 export type PresetCategory = 'characters' | 'badges-gifts' | 'text-lettering' | 'adult'
 export const PRESET_CATEGORIES: Array<{ id: PresetCategory; name: string; sub: string }> = [
@@ -696,13 +705,22 @@ const pepeBanner: PresetDef = {
    (dark blue #3a4772, width 8) parented to NULL CONTROL ind 2,
    which flips scale-x -100..100 as the paper turns (comp
    120-145), holds, flips back (220-240); hello opacity fades in
-   at 134 and out 165-210, trim-path erase 158-185. No credit text
-   anywhere. Customisation (slotType text, v8.8.0): user words only
+   at 134 and out 165-210. Each stroke layer also carries its own
+   trim-path erase (ind 7: comp 158-178.2, ind 8: 168-185.3,
+   ind 9: 180-204.6), so the word is wiped left-to-right before
+   the paper flips back. No credit text anywhere.
+   Customisation (slotType text, v8.8.0): user words only
    replace the hello strokes (logo requests are rejected) — content layer lives in comp_0
    parented to ind 2 (inherits flip/move/rotation exactly), ks
    opacity cloned from ind 9 (same fade), originals hidden, slot
    authored in parent space at the settled hello bounds
-   (x-4..185, y16..107, centre 91,62). Card/preview AS-IS with the
+   (x-4..185, y16..107, centre 91,62). Slot groups arrive one per
+   LINE (textToLineSlotGroups); each line group carries a trim-path
+   erase extracted from the original stroke layers above — a single
+   line wipes over the full 158-204.6 window, two lines take the
+   first stroke's exact keyframes (158-178.2) and the last
+   stroke's (180-204.6), more groups interpolate across the three
+   extracted timings. Card/preview AS-IS with the
    original hello; empty slot exports the exact supplied original. */
 const helloDuck: PresetDef = {
   id: 'hello-duck', category: 'characters', slotType: 'text', name: 'Hello Duck', sub: 'Duck writing your words on paper',
@@ -719,13 +737,55 @@ const helloDuck: PresetDef = {
     const layers = comp.layers as LottieDoc[]
     const hello = [7, 8, 9].map(ind => layers.find(l => l.ind === ind))
     if (hello.some(l => !l)) throw new Error('Hello Duck hello layers not found')
+    // Extract the original per-stroke trim-path erases BEFORE hiding
+    // the hello layers: ind 7 wipes 158-178.2, ind 8 168-185.3,
+    // ind 9 180-204.6 (comp time). Custom lines reuse these exact
+    // keyframes/easing instead of just fading with the layer.
+    const trims = hello.map(l =>
+      (l!.shapes as LottieDoc[]).find(s => s.ty === 'tm') as LottieDoc | undefined)
+    if (trims.some(t => !t)) throw new Error('Hello Duck trim paths not found')
+    const trimFor = (index: number, count: number): LottieDoc => {
+      const first = trims[0]!, last = trims[trims.length - 1]!
+      if (count <= 1) {
+        // One line wipes across the whole original erase window.
+        const tm = cloneDoc(first)
+        tm.s.k = [cloneDoc(first.s.k[0]), cloneDoc(last.s.k[last.s.k.length - 1])]
+        return tm
+      }
+      // Spread lines across the extracted stroke timings: first line
+      // = first stroke, last line = last stroke, in between exact
+      // clones (3 groups) or interpolated start/end (4+ groups).
+      const pos = index * (trims.length - 1) / (count - 1)
+      const lo = Math.floor(pos), hi = Math.ceil(pos)
+      if (lo === hi) return cloneDoc(trims[lo]!)
+      const a = trims[lo]!, b = trims[hi]!, f = pos - lo
+      const tm = cloneDoc(a)
+      const start = a.s.k[0], end = a.s.k[a.s.k.length - 1]
+      const bStart = b.s.k[0], bEnd = b.s.k[b.s.k.length - 1]
+      tm.s.k = [
+        { ...cloneDoc(start), t: r2(start.t + (bStart.t - start.t) * f) },
+        { ...cloneDoc(end), t: r2(end.t + (bEnd.t - end.t) * f) },
+      ]
+      return tm
+    }
     for (const l of hello) l!.hd = true
     // Clone-method sync: same parent (paper flip) and the hello
     // layers' own opacity keyframes (fade in/out), shapes swapped.
+    // One group per line, each with its trim-path erase inserted
+    // before the group transform (the notebook pen-line pattern).
     const content = {
       ddd: 0, ind: 31, ty: 4, nm: 'Hello Duck content', parent: 2, sr: 1,
-      ks: { o: cloneDoc(hello[2]!.ks.o), p: { a: 0, k: [0, 0, 0] } },
-      ao: 0, shapes: slot.map(g => grp(g.paths, { ...g })),
+      ks: {
+        o: cloneDoc(hello[2]!.ks.o), r: stat(0),
+        p: stat([0, 0, 0]), a: stat([0, 0, 0]), s: stat([100, 100, 100]),
+      },
+      ao: 0,
+      shapes: slot.map((g, i) => {
+        const group = grp(g.paths, { ...g })
+        group.nm = `Hello Duck line ${i + 1}`
+        group.it.splice(group.it.length - 1, 0, trimFor(i, slot.length))
+        return group
+      }),
       ip: 0, op: 300, st: 0, bm: 0,
     }
     layers.splice(layers.indexOf(hello[0]!), 0, content)
@@ -1350,6 +1410,10 @@ const operatorDuck: PresetDef = {
   // step 2 replaces Coming Soon (99-160), logo replaces the TG logo
   // step (160-220, drift keyframes kept). Empty step keeps that
   // original. Lettering fill is #30a3e6; logo mono-takes it too.
+  // The three steps are independent: step-1 words (`slot`), step-2
+  // words (`secondarySlot`) and the logo (`logoSlot`) all apply
+  // together when supplied — supplying a logo no longer discards
+  // the step words (or vice versa).
   id: 'operator-duck', category: 'characters', slotType: 'both', paid: true, priceStars: 50, name: 'Operator Duck', sub: 'Two-step words or your logo on the operator board',
   defaultText: '', defaultColour: '#30a3e6', defaultAccent: '#30a3e6', multiline: true,
   defaultFontId: 'fredoka', maxCharsPerLine: 12, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
@@ -1366,9 +1430,15 @@ const operatorDuck: PresetDef = {
   },
   // TG logo step world bounds x152..409 y84..293.
   logoSlot: { cx: 280, cy: 188, w: 250, h: 205 },
-  build(slot, { secondarySlot, content }) {
+  build(slot, { secondarySlot, content, logoSlot }) {
     const doc = cloneDoc(operatorDuckTemplate)
-    if (!slot.length && !secondarySlot?.length) return doc
+    // logoSlot explicitly supplied (even empty) => `slot` is the
+    // step-1 words. Legacy direct builds without logoSlot keep the
+    // old meaning: content:'logo' puts the logo groups in `slot`.
+    const logoGroups = logoSlot !== undefined ? logoSlot
+      : content === 'logo' ? slot : []
+    const step1 = logoSlot !== undefined || content !== 'logo' ? slot : []
+    if (!step1.length && !secondarySlot?.length && !logoGroups.length) return doc
     const comp = (doc.assets as LottieDoc[]).find(a => a.id === 'comp_0')
     if (!comp) throw new Error('Operator Duck comp not found')
     const layers = comp.layers as LottieDoc[]
@@ -1384,7 +1454,17 @@ const operatorDuck: PresetDef = {
       ao: 0, shapes: groups.map(g => grp(g.paths, { ...g })),
       ip, op, st: 0, bm: 0,
     })
-    if (content === 'logo' && slot.length) {
+    const made: LottieDoc[] = []
+    if (step1.length) {
+      hide(30); hide(31)
+      made.push(stepLayer(step1, 'Operator Duck step 1', 35, 0, 99))
+      made.push(stepLayer(step1, 'Operator Duck step 1', 36, 220, 240))
+    }
+    if (secondarySlot?.length) {
+      hide(32)
+      made.push(stepLayer(secondarySlot, 'Operator Duck step 2', 37, 99, 160))
+    }
+    if (logoGroups.length) {
       const logo = hide(33)
       if (!logo) throw new Error('Operator Duck logo layer not found')
       // Keep the original drift: logo position keyframes shifted so
@@ -1397,20 +1477,9 @@ const operatorDuck: PresetDef = {
           if (Array.isArray(kf.e)) kf.e = [r2(kf.e[0] - 301), r2(kf.e[1] - 168), 0]
         }
       }
-      const layer = stepLayer(slot, 'Operator Duck content', 35, 160, 220)
+      const layer = stepLayer(logoGroups, 'Operator Duck content', 38, 160, 220)
       layer.ks = { ...ks({ a: [0, 0], p: [0, 0] }), p: drift } as typeof layer.ks
-      layers.splice(at, 0, layer)
-      return doc
-    }
-    const made: LottieDoc[] = []
-    if (slot.length) {
-      hide(30); hide(31)
-      made.push(stepLayer(slot, 'Operator Duck step 1', 35, 0, 99))
-      made.push(stepLayer(slot, 'Operator Duck step 1', 36, 220, 240))
-    }
-    if (secondarySlot?.length) {
-      hide(32)
-      made.push(stepLayer(secondarySlot, 'Operator Duck step 2', 37, 99, 160))
+      made.push(layer)
     }
     layers.splice(at, 0, ...made)
     return doc
@@ -1763,6 +1832,34 @@ export function textToSlotGroups(
   return fitShapesToSlot([{ shapes }], slot, style, true)
 }
 
+/** Per-line slot groups (Hello Duck): same collective fit and line
+    layout as textToSlotGroups, but each line stays its own group
+    (top line first) so the preset can trim-erase line by line like
+    the original handwritten strokes. */
+export function textToLineSlotGroups(
+  text: string, font: Font, slot: SlotArea, style: SlotStyle,
+  maxLines = 4,
+): SlotGroup[] {
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
+    .slice(0, Math.max(1, maxLines))
+  const shown = lines.length ? lines : ['Sticker']
+  const SZ = 100, LH = 112
+  const groups: Array<{ shapes: ShapePath[] }> = []
+  shown.forEach((line, row) => {
+    let width = 0
+    for (const ch of line) width += (font.charToGlyph(ch).advanceWidth ?? font.unitsPerEm / 2) * SZ / font.unitsPerEm
+    let x = -width / 2
+    const shapes: ShapePath[] = []
+    for (const ch of line) {
+      const glyph = font.charToGlyph(ch)
+      if (ch !== ' ') shapes.push(...commandsToShapes(glyph.getPath(x, row * LH, SZ).commands))
+      x += (glyph.advanceWidth ?? font.unitsPerEm / 2) * SZ / font.unitsPerEm
+    }
+    if (shapes.length) groups.push({ shapes })
+  })
+  return fitShapesToSlot(groups, slot, style, true)
+}
+
 /** Per-glyph slot groups (notebook pen line): same collective fit as
     textToSlotGroups, but each character stays its own group so the
     preset can animate letters one by one. */
@@ -2070,7 +2167,8 @@ export function svgToSlotGroups(svg: string, slot: SlotArea, style: SlotStyle, c
 /* ---------- /api/preset endpoint ----------
    POST { action: 'card'|'preview'|'export'|'catalog'|'admin-get'|
           'admin-update', presetId, text,
-          secondaryText, content: 'text'|'logo', logoSvg, fontId,
+          secondaryText, content: 'text'|'logo'|'both', logoSvg,
+          includeText/includeLogo/textStyle/logoStyle (both), fontId,
           uploadedFontBase64, accent, mode, style: {...} }
    Auth: X-Telegram-Init-Data (HMAC-validated) or X-Dev-Key
    (SHA-256 checked, parent testing only). Unauthenticated: 401,
@@ -2102,14 +2200,26 @@ export type PresetParams = {
   presetId: string
   text?: string
   secondaryText?: string
-  content?: 'text' | 'logo'
+  /** 'both' = words AND logo are in the design. Single-content
+      designs keep the legacy 'text'/'logo' shape. */
+  content?: 'text' | 'logo' | 'both'
   logoSvg?: string
+  /** Explicit inclusion (sent with content:'both'): words/logo are
+      independent parts, each applied when included. Without these,
+      inclusion is derived — untouched default words do not ride
+      along with a supplied logo. */
+  includeText?: boolean
+  includeLogo?: boolean
   fontId?: string
   uploadedFontBase64?: string
   accent?: string
   mode?: AnimMode
   gentleMotion?: boolean
   style?: Partial<SlotStyle>
+  /** Per-part styles for both-content designs (placement differs;
+      colour/gradient/outline are shared). Fall back to `style`. */
+  textStyle?: Partial<SlotStyle>
+  logoStyle?: Partial<SlotStyle>
   /** Developer Saying shirt branding (optional second slot). */
   shirtContent?: 'keep' | 'logo' | 'text'
   shirtText?: string
@@ -2128,33 +2238,42 @@ const numOr = (v: unknown, fallback: number, min: number, max: number) =>
 export async function buildPresetFromParams(params: PresetParams): Promise<Record<string, unknown>> {
   const preset = PRESETS.find(p => p.id === params.presetId)
   if (!preset) throw new Error('Unknown preset.')
-  const st = params.style ?? {}
-  const style: SlotStyle = {
-    colour: hexOr(st.colour, preset.defaultColour),
-    gradient: Boolean(st.gradient),
-    gradientTo: hexOr(st.gradientTo, '#38bdf8'),
-    outline: Boolean(st.outline),
-    outlineWidth: numOr(st.outlineWidth, 6, 1, 20),
-    outlineColour: hexOr(st.outlineColour, '#16202b'),
-    size: numOr(st.size, 100, 50, 160),
-    dx: numOr(st.dx, 0, -90, 90),
-    dy: numOr(st.dy, 0, -90, 90),
-    rotation: numOr(st.rotation, 0, -45, 45),
+  const parseStyle = (raw: Partial<SlotStyle> | undefined): SlotStyle => {
+    const st = raw ?? {}
+    return {
+      colour: hexOr(st.colour, preset.defaultColour),
+      gradient: Boolean(st.gradient),
+      gradientTo: hexOr(st.gradientTo, '#38bdf8'),
+      outline: Boolean(st.outline),
+      outlineWidth: numOr(st.outlineWidth, 6, 1, 20),
+      outlineColour: hexOr(st.outlineColour, '#16202b'),
+      size: numOr(st.size, 100, 50, 160),
+      dx: numOr(st.dx, 0, -90, 90),
+      dy: numOr(st.dy, 0, -90, 90),
+      rotation: numOr(st.rotation, 0, -45, 45),
+    }
   }
+  const style = parseStyle(params.style)
+  // Both-content designs carry a style per part so words and logo
+  // keep their own size/offset/tilt; single-content uses `style`.
+  const textStyle = parseStyle(params.textStyle ?? params.style)
+  const logoStyle = parseStyle(params.logoStyle ?? params.style)
   const fixed = Boolean(preset.fixedFit)
   // Placement (size is always live; offset/tilt too on both-slot
   // templates that opt in — flag/cube/flex/badge/pepe) so logos of
   // any style/angle can be centred exactly; text-only fixed presets
   // (ducks/notebook) stay locked to their artwork.
   const placed = !fixed || Boolean(preset.placement)
-  const slotStyle: SlotStyle = {
-    ...style,
-    gradient: fixed ? false : style.gradient,
-    outline: fixed ? false : style.outline,
-    dx: placed ? style.dx : 0,
-    dy: placed ? style.dy : 0,
-    rotation: (placed ? style.rotation : 0) + (preset.slotRotation ?? 0),
-  }
+  const slotStyleFor = (part: SlotStyle): SlotStyle => ({
+    ...part,
+    gradient: fixed ? false : part.gradient,
+    outline: fixed ? false : part.outline,
+    dx: placed ? part.dx : 0,
+    dy: placed ? part.dy : 0,
+    rotation: (placed ? part.rotation : 0) + (preset.slotRotation ?? 0),
+  })
+  const textSlotStyle = slotStyleFor(textStyle)
+  const logoSlotStyle = slotStyleFor(logoStyle)
   const wrapNote = (value: string) => {
     const clean = value.trim().replace(/\s+/g, ' ').slice(0, 15)
     if (!clean.includes(' ')) return clean
@@ -2165,14 +2284,10 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
     }
     return best > 0 ? `${clean.slice(0, best).trim()}\n${clean.slice(best + 1).trim()}` : clean
   }
-  if (preset.slotType === 'text' && (params.content === 'logo' || params.logoSvg)) {
+  if (preset.slotType === 'text' && (params.content === 'logo' || params.content === 'both' || params.logoSvg)) {
     throw new Error(`${preset.name} takes words only — no logo.`)
   }
-  const content = preset.slotType === 'logo' ? 'logo'
-    : preset.slotType === 'text' ? 'text'
-    : params.content === 'logo' ? 'logo' : 'text'
   const accent = hexOr(params.accent, preset.defaultAccent)
-  let slot: SlotGroup[]
   let secondaryGlyphs: SlotGroup[] | undefined
   const loadFont = async (): Promise<Font> => {
     if (params.uploadedFontBase64) {
@@ -2184,21 +2299,45 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
     const fontId = SLOT_FONTS.some(f => f.id === params.fontId) ? String(params.fontId) : (preset.defaultFontId ?? 'baloo-2')
     return loadSlotFont(fontId)
   }
-  if (content === 'logo') {
-    const svg = String(params.logoSvg || '')
-    if (!svg) slot = []
-    else {
-      if (svg.length > 4_000_000) throw new Error('That logo could not be read.')
-      slot = svgToSlotGroups(svg, preset.logoSlot ?? preset.slot, slotStyle)
-    }
-  } else {
+  // Text, logo and secondary text are built independently and every
+  // included part is applied — `content` is only the editor's
+  // editing focus, not an either/or switch. (Previously logo mode
+  // discarded the words and text mode discarded the logo.)
+  const logoSvg = preset.slotType === 'text' ? '' : String(params.logoSvg || '')
+  const includeLogo = Boolean(logoSvg.trim()) && params.includeLogo !== false
+  const secondaryText = String(params.secondaryText || '').slice(0, 60)
+  const explicitText = typeof params.text === 'string' ? params.text : undefined
+  // Words count as set only when they differ from the preset
+  // default (mirrors the editor's inclusion rule): untouched
+  // default words — which the editor still sends in logo-only
+  // designs — must not ride along and overlay the logo, unless the
+  // caller explicitly includes the text side (content:'both' /
+  // includeText, e.g. default word with tuned font/placement).
+  const normWords = (value: string) =>
+    value.split('\n').map(line => line.trim()).filter(Boolean).join('\n')
+  const wordsSet = (value: string, defaultValue: string) =>
+    normWords(value) !== '' && normWords(value) !== normWords(defaultValue)
+  const fontTuned = Boolean(params.uploadedFontBase64)
+    || (typeof params.fontId === 'string'
+      && params.fontId !== (preset.defaultFontId ?? 'baloo-2'))
+  const includeText = preset.slotType === 'logo' ? false
+    : params.includeText !== undefined ? params.includeText
+    : params.content === 'both' ? true
+    : !includeLogo ? true
+    : wordsSet(explicitText ?? '', preset.defaultText)
+      || wordsSet(secondaryText, preset.secondary?.defaultText ?? '')
+      || ((normWords(explicitText ?? '') !== '' || normWords(secondaryText) !== '') && fontTuned)
+  const content = preset.slotType === 'logo' ? 'logo'
+    : preset.slotType === 'text' ? 'text'
+    : includeText && includeLogo ? 'both'
+    : includeLogo ? 'logo' : 'text'
+  let textSlot: SlotGroup[] = []
+  if (includeText) {
     // Bday candle number: digits only, locked original-style font.
     const text = preset.numeric
-      ? String(params.text ?? '').replace(/\D/g, '').slice(0, preset.maxCharsPerLine ?? 3)
-      : String(params.text ?? preset.defaultText).slice(0, 200)
-    if (EMPTY_EXACT.has(preset.id) && !text.trim()) {
-      slot = []
-    } else {
+      ? String(explicitText ?? '').replace(/\D/g, '').slice(0, preset.maxCharsPerLine ?? 3)
+      : String(explicitText ?? preset.defaultText).slice(0, 200)
+    if (!(EMPTY_EXACT.has(preset.id) && !text.trim())) {
       const font = preset.numeric
         ? await loadSlotFont(preset.defaultFontId ?? 'fredoka')
         : await loadFont()
@@ -2207,27 +2346,40 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
         ? shown.split('\n').slice(0, preset.maxLines ?? 4)
             .map(l => l.slice(0, preset.maxCharsPerLine)).join('\n')
         : shown
-      // Developer Saying pops word-by-word like the original.
-      slot = preset.id === 'developer-saying'
-        ? textToWordSlotGroups(limited, font, preset.slot, slotStyle, preset.maxLines)
-        : textToSlotGroups(limited, font, preset.slot, slotStyle, preset.multiline, preset.maxLines)
+      // Developer Saying pops word-by-word, Hello Duck erases
+      // line-by-line — both like their originals.
+      textSlot = preset.id === 'developer-saying'
+        ? textToWordSlotGroups(limited, font, preset.slot, textSlotStyle, preset.maxLines)
+        : preset.id === 'hello-duck'
+          ? textToLineSlotGroups(limited, font, preset.slot, textSlotStyle, preset.maxLines)
+          : textToSlotGroups(limited, font, preset.slot, textSlotStyle, preset.multiline, preset.maxLines)
     }
   }
-  if (preset.monoSlot && slot.length) {
+  let logoGroups: SlotGroup[] = []
+  if (includeLogo) {
+    if (logoSvg.length > 4_000_000) throw new Error('That logo could not be read.')
+    logoGroups = svgToSlotGroups(logoSvg, preset.logoSlot ?? preset.slot, logoSlotStyle)
+  }
+  if (preset.monoSlot) {
     // Announcement emblem: logo/text takes the emblem's default
     // colour (#fdb563, the original plane) like Press takes its
     // backdrop colour — a logo's own colours must not recolour the
     // emblem. User can still pick another swatch deliberately.
-    slot = slot.map(g => ({
+    // Applies to the words and the logo alike when both are present.
+    const mono = (groups: SlotGroup[]) => groups.map(g => ({
       ...g,
       fill: g.fill ? style.colour : g.fill,
       stroke: g.stroke ? style.colour : g.stroke,
       gradient: undefined,
     }))
+    textSlot = mono(textSlot)
+    logoGroups = mono(logoGroups)
   }
-  const secondaryText = String(params.secondaryText || '').slice(0, 60)
   let secondarySlot: SlotGroup[] | undefined
-  if (preset.secondary && content === 'text' && secondaryText.trim()) {
+  // Secondary words apply whenever the text side is included,
+  // logo or not (Operator step 2 must survive a supplied logo;
+  // Notebook/Developer have no logo mode).
+  if (preset.secondary && includeText && secondaryText.trim()) {
     const font = await loadFont()
     if (preset.secondary.multiline) {
       // Developer Saying part 2: whole-block line stack, same
@@ -2236,12 +2388,12 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
         .slice(0, preset.secondary.maxLines ?? 2)
         .map(l => l.slice(0, preset.secondary!.maxCharsPerLine ?? 10)).join('\n')
       secondarySlot = preset.id === 'developer-saying'
-        ? textToWordSlotGroups(limited, font, preset.secondary.slot, slotStyle, preset.secondary.maxLines)
-        : textToSlotGroups(limited, font, preset.secondary.slot, slotStyle, true, preset.secondary.maxLines)
+        ? textToWordSlotGroups(limited, font, preset.secondary.slot, textSlotStyle, preset.secondary.maxLines)
+        : textToSlotGroups(limited, font, preset.secondary.slot, textSlotStyle, true, preset.secondary.maxLines)
     } else {
       secondaryGlyphs = textToGlyphSlotGroups(
         wrapNote(secondaryText).replace('\n', ' '),
-        font, preset.secondary.slot, slotStyle)
+        font, preset.secondary.slot, textSlotStyle)
     }
   }
   let shirtSlot: SlotGroup[] | undefined
@@ -2271,14 +2423,27 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
       }
     }
   }
+  // Combine the independent parts. Operator's words/logo live on
+  // different board steps, so they stay separate (logoSlot option).
+  // Every other both-slot preset (Cube, Flex, Badge, Pepe,
+  // Announcement/Press/Store/Flying/Mobile, Flag, Club, Nokia) has
+  // one slot area and its build maps over every slot group, so the
+  // words and logo are combined into that slot — words first, i.e.
+  // in front (Lottie groups render front-to-back), logo behind.
+  let slot = preset.id === 'operator-duck' ? textSlot : [...textSlot, ...logoGroups]
   // Clean default preview (like duck/other presets): empty slot shows
   // the placeholder so the user sees where content goes. Export with
   // no customisation keeps the exact original (badge) / default text.
   // Face Card preview stays as-is (Durov face) so users recognise it.
-  if (params.preview && !slot.length && !AS_IS_PREVIEW.has(preset.id)) slot = placeholderSlot(preset, style.colour)
+  if (params.preview && !slot.length && !logoGroups.length &&
+      !secondarySlot?.length && !secondaryGlyphs?.length && !shirtSlot?.length &&
+      !AS_IS_PREVIEW.has(preset.id)) slot = placeholderSlot(preset, style.colour)
   return buildPreset(preset, slot, {
     accent,
     content,
+    // Explicit (possibly empty) for Operator so its build knows the
+    // slot is step-1 words, not the legacy logo-in-slot meaning.
+    logoSlot: preset.id === 'operator-duck' ? logoGroups : undefined,
     mode: params.mode === 'push' ? 'push' : 'normal',
     gentleMotion: Boolean(params.gentleMotion),
     secondaryGlyphs,
@@ -2627,6 +2792,13 @@ export function canonicalCreationParams(body: PresetParams): Record<string, unkn
     mode: body.mode ?? '', gentleMotion: Boolean(body.gentleMotion), style: body.style ?? {},
     shirtContent: body.shirtContent ?? '', shirtText: body.shirtText ?? '',
     shirtLogoSvg: body.shirtLogoSvg ?? '', shirtStyle: body.shirtStyle ?? {},
+    // Both-content fields bind into the hash only when present, so
+    // single-content designs keep their exact legacy hash (in-flight
+    // paid orders/unlock tokens stay valid).
+    ...(body.includeText !== undefined ? { includeText: Boolean(body.includeText) } : {}),
+    ...(body.includeLogo !== undefined ? { includeLogo: Boolean(body.includeLogo) } : {}),
+    ...(body.textStyle !== undefined ? { textStyle: body.textStyle } : {}),
+    ...(body.logoStyle !== undefined ? { logoStyle: body.logoStyle } : {}),
   }
 }
 export const creationHashFor = (body: PresetParams) => creationHash(canonicalCreationParams(body))

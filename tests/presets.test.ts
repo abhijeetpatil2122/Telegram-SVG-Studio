@@ -2,9 +2,9 @@ import { gzipSync } from 'node:zlib'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { PRESETS as CLIENT_PRESETS } from '../src/lib/presets.js'
-import { PRESETS, buildPreset, buildPresetFromParams, placeholderSlot, roundedRect } from '../api/preset.js'
+import { PRESETS, buildPreset, buildPresetFromParams, creationHashFor, placeholderSlot, roundedRect } from '../api/preset.js'
 import handler from '../api/preset.js'
-import { validateTelegramTgs } from '../api/lib/sticker.js'
+import { validateGeneralTelegramTgs, validateTelegramTgs, validateTelegramTgsBuffer } from '../api/lib/sticker.js'
 
 describe('v5.9 preset TGS templates (server-side)', () => {
   it('ships 21 presets in 4 clear categories, originals removed (v8.8.0), duck sets (v8.9.0/v8.11.0), developer saying (v8.10.0), nokia phone (v8.11.0)', () => {
@@ -49,15 +49,15 @@ describe('v5.9 preset TGS templates (server-side)', () => {
         fill: '#123abc',
       }]
       const doc = buildPreset(preset, slot, { accent: preset.defaultAccent })
-      if (['duck-tag','angry-duck','cube-text','gift-notebook','flex-button','verified-badge','pepe-banner','face-card','flag','after-dark','hello-duck','announcement-duck','press-duck','store-duck','developer-saying','bday-duck','flying-duck','mobile-duck','newspaper-duck','operator-duck','nokia-phone'].includes(preset.id)) {
-        // Real duck templates use precomp assets, which our strict
-        // validator rejects; check Telegram headline specs instead.
-        expect(doc.tgs).toBe(1); expect(doc.fr).toBe(60)
-        expect(doc.w).toBe(512); expect(doc.h).toBe(512)
-        expect(Number(doc.op) - Number(doc.ip)).toBeLessThanOrEqual(180)
-      } else {
-        expect(() => validateTelegramTgs(doc)).not.toThrow()
-      }
+      // Every preset (precomp templates included) passes the general
+      // download validator; the strict conversion validator is only
+      // for converter output and rejects precomp assets by design.
+      expect(() => validateGeneralTelegramTgs(doc)).not.toThrow()
+      expect(() => validateTelegramTgsBuffer(
+        gzipSync(Buffer.from(JSON.stringify(doc))))).not.toThrow()
+      expect(doc.tgs).toBe(1); expect(doc.fr).toBe(60)
+      expect(doc.w).toBe(512); expect(doc.h).toBe(512)
+      expect(Number(doc.op) - Number(doc.ip)).toBeLessThanOrEqual(180)
       const json = JSON.stringify(doc)
       // Slot colour present => injected shapes really are in the document.
       const [r, g, b] = [0x12 / 255, 0x3a / 255, 0xbc / 255].map(v => Math.round(v * 100) / 100)
@@ -75,7 +75,7 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     for (const preset of PRESETS) {
       const doc = buildPreset(preset, placeholderSlot(preset, preset.defaultColour),
         { accent: preset.defaultAccent })
-      if (!['duck-tag','angry-duck','cube-text','gift-notebook','flex-button','verified-badge','pepe-banner','face-card','flag','after-dark','hello-duck','announcement-duck','press-duck','store-duck','developer-saying','bday-duck','flying-duck','mobile-duck','newspaper-duck','operator-duck','nokia-phone'].includes(preset.id)) expect(() => validateTelegramTgs(doc)).not.toThrow()
+      expect(() => validateGeneralTelegramTgs(doc)).not.toThrow()
     }
   })
 
@@ -638,6 +638,46 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(content.ks.o).toEqual(hello.ks.o)
     expect([content.ip, content.op, content.st]).toEqual([hello.ip, hello.op, hello.st])
     expect(gzipSync(Buffer.from(JSON.stringify(texted))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    // Trim-path erase: original strokes wipe ind7 158-178.2,
+    // ind8 168-185.3, ind9 180-204.6 (comp time). A single custom
+    // line is one group wiping over that full window with the
+    // first stroke's easing, not just fading with the layer.
+    const origTrims = [7, 8, 9].map(ind =>
+      compOf(template).find((l: any) => l.ind === ind).shapes.find((s: any) => s.ty === 'tm'))
+    expect(origTrims.map((t: any) => [t.s.k[0].t, t.s.k.at(-1).t]))
+      .toEqual([[158, 178.22265625], [168, 185.33203125], [180, 204.556640625]])
+    const trimOf = (group: any) => group.it.find((i: any) => i.ty === 'tm')
+    expect(content.shapes).toHaveLength(1)
+    const singleTrim = trimOf(content.shapes[0])
+    expect(singleTrim.s.k.map((kf: any) => [kf.t, kf.s[0]]))
+      .toEqual([[158, 0], [204.556640625, 100]])
+    expect(singleTrim.s.k[0].i).toEqual(origTrims[0].s.k[0].i)
+    expect(singleTrim.s.k[0].o).toEqual(origTrims[0].s.k[0].o)
+    expect([singleTrim.e.k, singleTrim.o.k, singleTrim.m]).toEqual([100, 0, 1])
+    // Two lines stay two groups (not merged), each with its own
+    // trim: line 1 = first stroke's exact keyframes, line 2 = last
+    // stroke's, so the erase still runs top-to-bottom across the
+    // original window while opacity fades 165-210.
+    const twoLine = await buildPresetFromParams({
+      presetId: 'hello-duck', text: 'Hi\nthere', fontId: 'caveat',
+      accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
+    }) as any
+    const twoContent = compOf(twoLine).find((l: any) => l.nm === 'Hello Duck content')
+    expect(twoContent.shapes).toHaveLength(2)
+    expect(twoContent.shapes.map((g: any) => g.nm))
+      .toEqual(['Hello Duck line 1', 'Hello Duck line 2'])
+    expect(trimOf(twoContent.shapes[0])).toEqual(origTrims[0])
+    expect(trimOf(twoContent.shapes[1])).toEqual(origTrims[2])
+    // Line groups are vertically separated (line 1 above line 2).
+    const lineCy = (group: any) => {
+      const ys = group.it.filter((i: any) => i.ty === 'sh')
+        .flatMap((i: any) => i.ks.k.v.map((p: any) => p[1]))
+      return (Math.min(...ys) + Math.max(...ys)) / 2
+    }
+    expect(lineCy(twoContent.shapes[0])).toBeLessThan(lineCy(twoContent.shapes[1]))
+    expect(() => validateGeneralTelegramTgs(twoLine)).not.toThrow()
+    // Strict conversion validator still rejects this precomp doc.
+    expect(() => validateTelegramTgs(twoLine)).toThrow()
     // Logo mode removed (v8.8.0): server rejects logo requests.
     await expect(buildPresetFromParams({
       presetId: 'hello-duck', content: 'logo',
@@ -1216,16 +1256,19 @@ describe('v8.11.0 duck set 2 + Nokia Phone, v8.11.1 fixes', () => {
       accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
     }) as any
     expect(compLayers(one).find((l: any) => l.ind === 32).hd).toBeUndefined()
-    // Logo: replaces TG logo step only, centred on its bounds
-    // (280,188), mono blue by default, drift keyframes kept.
+    // Logo + step-2 words: both apply (secondary words are no
+    // longer discarded in logo mode); step 1 original kept. Logo
+    // centred on its bounds (280,188), mono blue, drift kept.
     const logoed = await buildPresetFromParams({
-      presetId: 'operator-duck', content: 'logo', logoSvg, secondaryText: 'ignored',
+      presetId: 'operator-duck', content: 'logo', logoSvg, secondaryText: 'Coming Soon',
       accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
     }) as any
     const ll = compLayers(logoed)
     expect(ll.find((l: any) => l.ind === 33).hd).toBe(true)
     expect(ll.find((l: any) => l.ind === 31).hd).toBeUndefined()
-    expect(ll.find((l: any) => l.ind === 32).hd).toBeUndefined()
+    expect(ll.find((l: any) => l.ind === 32).hd).toBe(true)
+    expect(ll.filter((l: any) => l.nm === 'Operator Duck step 2')
+      .map((l: any) => [l.ip, l.op])).toEqual([[99, 160]])
     const content = ll.find((l: any) => l.nm === 'Operator Duck content')
     expect([content.ip, content.op]).toEqual([160, 220])
     const lb = bounds(content)
@@ -1238,6 +1281,138 @@ describe('v8.11.0 duck set 2 + Nokia Phone, v8.11.1 fixes', () => {
     expect(fill[2]).toBeCloseTo(0xe6 / 255, 2)
     expect(gzipSync(Buffer.from(JSON.stringify(logoed))).byteLength).toBeLessThanOrEqual(64 * 1024)
   })
+
+  it('operator: step1 + step2 + logo all apply together', async () => {
+    const preset = PRESETS.find(p => p.id === 'operator-duck')!
+    for (const content of ['logo', 'text'] as const) {
+      const doc = await buildPresetFromParams({
+        presetId: 'operator-duck', content, logoSvg,
+        text: 'Big News', secondaryText: 'Coming Soon',
+        accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
+      }) as any
+      const layers = compLayers(doc)
+      for (const ind of [30, 31, 32, 33]) {
+        expect(layers.find((l: any) => l.ind === ind).hd, `${content} ind ${ind}`).toBe(true)
+      }
+      const windows = layers
+        .filter((l: any) => l.nm?.startsWith('Operator Duck'))
+        .map((l: any) => [l.nm, l.ip, l.op])
+      expect(windows).toContainEqual(['Operator Duck step 1', 0, 99])
+      expect(windows).toContainEqual(['Operator Duck step 1', 220, 240])
+      expect(windows).toContainEqual(['Operator Duck step 2', 99, 160])
+      expect(windows).toContainEqual(['Operator Duck content', 160, 220])
+      // No duplicate layer indices among the made steps.
+      const inds = layers.filter((l: any) => l.nm?.startsWith('Operator Duck')).map((l: any) => l.ind)
+      expect(new Set(inds).size).toBe(inds.length)
+      expect(() => validateGeneralTelegramTgs(doc)).not.toThrow()
+      expect(gzipSync(Buffer.from(JSON.stringify(doc))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    }
+  })
+
+  it('both-slot presets: words and logo both apply, neither discards the other', async () => {
+    // Audit of every slotType:'both' preset with a single slot area
+    // (Operator's separate steps are covered above). Each build maps
+    // over all slot groups, so combined text+logo groups must all
+    // land in the content container.
+    const contentShapes = (id: string, doc: any): any[] => {
+      const comp = (cid = 'comp_0') => doc.assets.find((a: any) => a.id === cid).layers
+      switch (id) {
+        case 'cube-text': return doc.assets[0].layers[0].shapes
+        case 'flex-button': return doc.layers.find((l: any) => l.ind === 11).shapes
+        case 'verified-badge': return doc.layers.find((l: any) => l.nm === 'Badge content').shapes
+        case 'pepe-banner': return doc.layers.find((l: any) => l.nm === 'Banner content').shapes
+        case 'announcement-duck': return comp().find((l: any) => l.nm === 'Announcement Duck content').shapes
+        case 'press-duck': return comp().find((l: any) => l.nm === 'Press Duck content').shapes
+        case 'store-duck': return comp().find((l: any) => l.nm === 'Store Duck content').shapes
+        case 'flying-duck': return comp().find((l: any) => l.nm === 'Flying Duck content').shapes
+        case 'mobile-duck': return comp().find((l: any) => l.ind === 2).shapes
+        case 'flag': return doc.layers.find((l: any) => l.nm === 'Flag content').shapes
+        case 'after-dark': return doc.layers.find((l: any) => l.nm === 'Club Dancer content').shapes
+        case 'nokia-phone': return comp('comp_2')[0].shapes // solid morph stage
+        default: throw new Error(id)
+      }
+    }
+    const ids = ['cube-text', 'flex-button', 'verified-badge', 'pepe-banner',
+      'announcement-duck', 'press-duck', 'store-duck', 'flying-duck',
+      'mobile-duck', 'flag', 'after-dark', 'nokia-phone']
+    // Sanity: the audit list is exactly the both-slot presets minus Operator.
+    expect(PRESETS.filter(p => p.slotType === 'both').map(p => p.id).sort())
+      .toEqual([...ids, 'operator-duck'].sort())
+    for (const id of ids) {
+      const preset = PRESETS.find(p => p.id === id)!
+      const base = {
+        presetId: id, fontId: 'inter', accent: preset.defaultAccent,
+        style: { colour: '#123abc', size: 100 },
+      }
+      const textOnly = await buildPresetFromParams({ ...base, content: 'text', text: 'AB' }) as any
+      const logoOnly = await buildPresetFromParams({ ...base, content: 'logo', logoSvg }) as any
+      // Logo mode with explicit words: words must survive.
+      const both = await buildPresetFromParams(
+        { ...base, content: 'logo', text: 'AB', logoSvg }) as any
+      const nText = contentShapes(id, textOnly).length
+      const nLogo = contentShapes(id, logoOnly).length
+      const nBoth = contentShapes(id, both).length
+      if (id === 'mobile-duck') {
+        // Content + shadow per part, ahead of the device artwork.
+        expect(nBoth, id).toBe(nText + 2)
+        expect(nBoth, id).toBe(nLogo + 2)
+      } else {
+        expect(nBoth, id).toBe(nText + nLogo)
+      }
+      // Logo-only must not gain default words (Cube/Flex defaults),
+      // and text-only is a single part.
+      expect(nLogo, id).toBe(id === 'press-duck' ? 12 : id === 'mobile-duck' ? nText : 1)
+      expect(() => validateGeneralTelegramTgs(both)).not.toThrow()
+      expect(gzipSync(Buffer.from(JSON.stringify(both))).byteLength, id)
+        .toBeLessThanOrEqual(64 * 1024)
+      if (!preset.monoSlot) {
+        // Words in the chosen colour AND the logo in its own red.
+        const json = JSON.stringify(contentShapes(id, both))
+        expect(json, id).toContain('[0.07,0.23,0.74,1]') // #123abc words
+        expect(json, id).toContain('[1,0,0,1]') // red logo
+      }
+    }
+    // Text mode with a logo supplied: logo must survive too.
+    const flagBoth = await buildPresetFromParams({
+      presetId: 'flag', content: 'text', text: 'AB', logoSvg, fontId: 'inter',
+      accent: '#ffffff', style: { colour: '#123abc', size: 100 },
+    }) as any
+    expect(contentShapes('flag', flagBoth)).toHaveLength(2)
+    // Untouched default words sent alongside a logo (editor
+    // logo-only design) do not ride along: Cube "FORGE" + logo is
+    // logo only, until the text side is explicitly included.
+    const cubeLogoOnly = await buildPresetFromParams({
+      presetId: 'cube-text', content: 'logo', text: 'FORGE', logoSvg,
+      accent: '#3b87ff', style: { colour: '#ffffff', size: 100 },
+    }) as any
+    expect(contentShapes('cube-text', cubeLogoOnly)).toHaveLength(1)
+    const cubeBothDefault = await buildPresetFromParams({
+      presetId: 'cube-text', content: 'both', includeText: true, includeLogo: true,
+      text: 'FORGE', logoSvg, accent: '#3b87ff',
+      style: { colour: '#ffffff', size: 100 },
+      textStyle: { colour: '#ffffff', size: 100, dx: -40 },
+      logoStyle: { colour: '#ffffff', size: 100, dx: 40 },
+    }) as any
+    const cubeGroups = contentShapes('cube-text', cubeBothDefault)
+    expect(cubeGroups).toHaveLength(2)
+    // Per-part placement: words shifted left, logo right.
+    const groupCx = (group: any) => {
+      const xs = group.it.filter((i: any) => i.ty === 'sh')
+        .flatMap((i: any) => i.ks.k.v.map((p: any) => p[0]))
+      return (Math.min(...xs) + Math.max(...xs)) / 2
+    }
+    expect(groupCx(cubeGroups[0])).toBeGreaterThan(210) // ~256-40 words
+    expect(groupCx(cubeGroups[0])).toBeLessThan(222)
+    expect(groupCx(cubeGroups[1])).toBeCloseTo(296, 0) // 256+40 logo
+    // Both-content fields bind into the paid creation hash;
+    // single-content params keep the legacy hash shape.
+    const legacy = { presetId: 'cube-text', content: 'logo' as const, text: 'FORGE', logoSvg }
+    expect(creationHashFor({ ...legacy, content: 'both', includeText: true, includeLogo: true }))
+      .not.toBe(creationHashFor(legacy))
+    expect(creationHashFor({ ...legacy, logoStyle: { dx: 40 } }))
+      .not.toBe(creationHashFor(legacy))
+    expect(creationHashFor(legacy)).toBe(creationHashFor({ ...legacy }))
+  }, 60000)
 
   it('nokia: pixel plane replaced per morph stage, no carrier slot', async () => {
     const preset = PRESETS.find(p => p.id === 'nokia-phone')!

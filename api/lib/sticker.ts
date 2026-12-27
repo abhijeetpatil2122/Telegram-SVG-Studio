@@ -732,6 +732,13 @@ function validateTgsShape(item: unknown, where: string) {
   validateTgsTransform(item, where)
 }
 
+/**
+ * Strict validator for our own conversion output (createTelegramTgs):
+ * one shape layer, no assets at all, only the shape types the
+ * converter emits. Preset templates are real supplied TGS documents
+ * with precomps/nulls/trim paths/mattes, so they cannot pass this —
+ * downloads/publishing use validateGeneralTelegramTgs below instead.
+ */
 export function validateTelegramTgs(document: unknown) {
   if (!isRecord(document)) throw new Error('TGS document must be a JSON object.')
   if (document.tgs !== 1) throw new Error('TGS marker is missing.')
@@ -763,6 +770,171 @@ export function validateTelegramTgs(document: unknown) {
     }
     layer.shapes.forEach((shape: unknown, shapeIndex: number) => validateTgsShape(shape, where + '.shapes[' + shapeIndex + ']'))
   })
+}
+
+/* ---------- General TGS validator (preset download / publish) ----------
+   Real preset templates carry precomp assets, null layers, trim
+   paths, ellipses/rects, merge paths, gradient strokes and track
+   mattes, none of which the strict conversion validator allows —
+   so preset creations were rejected at download/publish time.
+   This validator checks the Telegram headline specs plus the
+   safety properties that matter for a file leaving the server:
+   precomp assets only (no image/font assets, no external refs),
+   no image/text/solid layers, no fonts/chars/markers, no
+   expressions, every precomp reference resolves and is acyclic,
+   and every number in the document is finite. */
+
+const GENERAL_SHAPE_TYPES = new Set([
+  'gr', 'sh', 'fl', 'gf', 'st', 'gs', 'tr', 'tm', 'el', 'rc', 'sr', 'mm', 'rp',
+])
+
+function validateGeneralNumbers(value: unknown, where: string, depth = 0) {
+  if (depth > 64) throw new Error('TGS document is nested too deeply at ' + where + '.')
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) throw new Error('TGS contains a non-finite number at ' + where + '.')
+    return
+  }
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => validateGeneralNumbers(item, where + '[' + index + ']', depth + 1))
+    return
+  }
+  if (isRecord(value)) {
+    // An animated/static property carrying an expression string.
+    if ('a' in value && 'k' in value && typeof value.x === 'string') {
+      throw new Error('TGS expressions are not supported at ' + where + '.')
+    }
+    for (const [key, item] of Object.entries(value)) {
+      validateGeneralNumbers(item, where + '.' + key, depth + 1)
+    }
+  }
+}
+
+function validateGeneralShape(item: unknown, where: string) {
+  if (!isRecord(item) || typeof item.ty !== 'string' || !GENERAL_SHAPE_TYPES.has(item.ty)) {
+    throw new Error('Unsupported TGS shape type "' + String(isRecord(item) ? item.ty : item) + '" at ' + where + '.')
+  }
+  if (item.ty === 'gr') {
+    if (!Array.isArray(item.it)) throw new Error('Invalid TGS shape group at ' + where + '.')
+    item.it.forEach((child: unknown, index: number) =>
+      validateGeneralShape(child, where + '.it[' + index + ']'))
+  }
+}
+
+function validateGeneralLayer(layer: unknown, where: string, refs: string[]) {
+  if (!isRecord(layer)) throw new Error('Invalid TGS layer at ' + where + '.')
+  if (layer.ty === 2) throw new Error('TGS image layers are not supported at ' + where + '.')
+  if (layer.ty === 5 || 't' in layer) throw new Error('TGS text layers are not supported at ' + where + '.')
+  // 0 = precomp, 3 = null, 4 = shape. Solids (1) and anything else
+  // are not part of Telegram's animated-sticker format.
+  if (layer.ty !== 0 && layer.ty !== 3 && layer.ty !== 4) {
+    throw new Error('Unsupported TGS layer type "' + String(layer.ty) + '" at ' + where + '.')
+  }
+  if (layer.ddd !== undefined && layer.ddd !== 0) {
+    throw new Error('TGS must not use 3D layers at ' + where + '.')
+  }
+  if (layer.ao !== undefined && layer.ao !== 0) {
+    throw new Error('TGS auto-orient is not supported at ' + where + '.')
+  }
+  for (const key of ['ip', 'op', 'st', 'sr', 'ind', 'parent']) {
+    if (layer[key] !== undefined && !isFiniteNumber(layer[key])) {
+      throw new Error('Invalid TGS layer ' + key + ' at ' + where + '.')
+    }
+  }
+  if (layer.ks !== undefined && !isRecord(layer.ks)) {
+    throw new Error('Invalid TGS layer transform at ' + where + '.')
+  }
+  if (layer.ty === 0) {
+    if (typeof layer.refId !== 'string' || !layer.refId) {
+      throw new Error('TGS precomp layer has no asset reference at ' + where + '.')
+    }
+    refs.push(layer.refId)
+  }
+  if (layer.ty === 4) {
+    if (!Array.isArray(layer.shapes)) {
+      throw new Error('TGS shape layer has no shapes at ' + where + '.')
+    }
+    layer.shapes.forEach((shape: unknown, index: number) =>
+      validateGeneralShape(shape, where + '.shapes[' + index + ']'))
+  }
+}
+
+export function validateGeneralTelegramTgs(document: unknown) {
+  if (!isRecord(document)) throw new Error('TGS document must be a JSON object.')
+  if (document.tgs !== 1) throw new Error('TGS marker is missing.')
+  if (document.ddd !== undefined && document.ddd !== 0) throw new Error('TGS must not use 3D layers.')
+  if (document.fr !== 60) throw new Error('Telegram TGS must use 60 FPS.')
+  if (document.w !== 512 || document.h !== 512) throw new Error('Telegram TGS canvas must be 512 × 512.')
+  if (!isFiniteNumber(document.ip) || document.ip < 0 || !isFiniteNumber(document.op) || document.op <= document.ip || document.op - document.ip > 180) {
+    throw new Error('Telegram TGS duration must be between 1 and 180 frames.')
+  }
+  if ('markers' in document) throw new Error('TGS must not contain markers.')
+  if (document.fonts !== undefined || document.chars !== undefined) {
+    throw new Error('TGS must not contain font assets.')
+  }
+  if (!Array.isArray(document.layers) || document.layers.length === 0) {
+    throw new Error('TGS must contain at least one layer.')
+  }
+  const assets = document.assets === undefined ? [] : document.assets
+  if (!Array.isArray(assets)) throw new Error('TGS assets must be a list.')
+
+  // Precomp assets only: an asset with image fields (u/p/e) or
+  // without layers is an image/font asset and is rejected. w/h/fr
+  // alongside layers are fine (some exporters stamp them).
+  const assetIds = new Set<string>()
+  for (const [index, asset] of assets.entries()) {
+    const where = 'assets[' + index + ']'
+    if (!isRecord(asset) || typeof asset.id !== 'string' || !asset.id) {
+      throw new Error('Invalid TGS asset at ' + where + '.')
+    }
+    if (assetIds.has(asset.id)) throw new Error('Duplicate TGS asset id "' + asset.id + '".')
+    assetIds.add(asset.id)
+    if ('u' in asset || 'p' in asset || 'e' in asset || !Array.isArray(asset.layers) || asset.layers.length === 0) {
+      throw new Error('TGS image/font assets are not supported at ' + where + ' ("' + asset.id + '").')
+    }
+  }
+
+  // Every layer everywhere is checked for forbidden types/shapes,
+  // including inside unused assets. Reference resolution and cycle
+  // checks apply to comps reachable from the top level: supplied
+  // templates can carry a dead unused asset whose inner reference
+  // dangles (Verified Badge's exact original does), and it never
+  // renders, so it must not block the download.
+  const refsByAsset = new Map<string, string[]>()
+  for (const asset of assets as JsonRecord[]) {
+    const refs: string[] = []
+    ;(asset.layers as unknown[]).forEach((layer, index) =>
+      validateGeneralLayer(layer, 'assets.' + asset.id + '.layers[' + index + ']', refs))
+    refsByAsset.set(asset.id, refs)
+  }
+  const topRefs: string[] = []
+  document.layers.forEach((layer: unknown, index: number) =>
+    validateGeneralLayer(layer, 'layers[' + index + ']', topRefs))
+
+  const reachable = new Set<string>()
+  const queue = [...topRefs]
+  while (queue.length) {
+    const id = queue.pop()!
+    if (!assetIds.has(id)) {
+      throw new Error('TGS precomp layer references a missing asset ("' + id + '").')
+    }
+    if (reachable.has(id)) continue
+    reachable.add(id)
+    queue.push(...(refsByAsset.get(id) ?? []))
+  }
+
+  // Reachable precomp references must not cycle (a comp containing
+  // itself would hang Telegram's renderer).
+  const state = new Map<string, 'visiting' | 'done'>()
+  const visit = (id: string) => {
+    if (state.get(id) === 'done') return
+    if (state.get(id) === 'visiting') throw new Error('TGS precomp assets reference each other in a cycle ("' + id + '").')
+    state.set(id, 'visiting')
+    for (const ref of refsByAsset.get(id) ?? []) visit(ref)
+    state.set(id, 'done')
+  }
+  for (const id of reachable) visit(id)
+
+  validateGeneralNumbers(document, 'document')
 }
 
 function applyGradientTransform(point: Point, transform?: string): Point {
@@ -1048,15 +1220,37 @@ export function createTelegramSvg(svg: string, options: boolean | TgsOptions = t
   return output
 }
 
-export function validateTelegramTgsBuffer(buffer: Buffer): Record<string, unknown> {
+function parseTgsBuffer(buffer: Buffer): Record<string, unknown> {
   if (buffer.byteLength > 64 * 1024) throw new Error('TGS exceeds Telegram’s 64 KB limit.')
   if (buffer[0] !== 0x1f || buffer[1] !== 0x8b) throw new Error('TGS is not gzip-compressed.')
-  let document: unknown
   try {
-    document = JSON.parse(gunzipSync(buffer).toString('utf8'))
+    return JSON.parse(gunzipSync(buffer).toString('utf8')) as Record<string, unknown>
   } catch {
     throw new Error('TGS does not contain valid gzipped Lottie JSON.')
   }
+}
+
+/** Strict buffer check for conversion output only. */
+export function validateStrictTelegramTgsBuffer(buffer: Buffer): Record<string, unknown> {
+  const document = parseTgsBuffer(buffer)
   validateTelegramTgs(document)
-  return document as Record<string, unknown>
+  return document
+}
+
+/** General buffer check: precomp preset templates pass, image/font
+    assets and image/text layers are rejected. */
+export function validateGeneralTelegramTgsBuffer(buffer: Buffer): Record<string, unknown> {
+  const document = parseTgsBuffer(buffer)
+  validateGeneralTelegramTgs(document)
+  return document
+}
+
+/**
+ * Download/publish gate (api/export.ts, api/publish.ts): creations
+ * from presets carry precomp assets, so this is the general
+ * validator. Conversion keeps the strict validator internally
+ * (createTelegramTgs -> validateTelegramTgs).
+ */
+export function validateTelegramTgsBuffer(buffer: Buffer): Record<string, unknown> {
+  return validateGeneralTelegramTgsBuffer(buffer)
 }

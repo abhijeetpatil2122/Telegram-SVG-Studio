@@ -11,6 +11,7 @@ import { DEFAULT_BROWSE, type BrowseState } from '../lib/browse'
 import { loadSettings, readLocalSettings, saveSettings, type AppSettings } from '../lib/settings'
 import { applyTelegramTheme, getTelegramWebApp, haptic, isInsideTelegram } from '../lib/telegram'
 import { loadCreations, migrateLegacyCreations, saveCreations, telegramUserId } from '../lib/inventory'
+import { DOWNLOADS_KEY, FAVOURITES_KEY, THEME_KEY, readUserStorage, writeUserStorage } from '../lib/user-storage'
 
 /* StickerForge v8 shell. State, Telegram wiring and network live here;
    screens are small modules behind the Ctx seam, lazy-loaded except
@@ -95,19 +96,21 @@ export default function App() {
   const tg = useMemo(() => getTelegramWebApp(), [])
   const insideTelegram = isInsideTelegram(tg)
   const devBypass = useDevBypass()
+  // Per-user storage scope (v8.14.5): computed before theme/favourites
+  // state so their first read is already this account's, not global.
+  const userId = telegramUserId(tg)
   const [tab, setTab] = useState<Tab>('create')
   const [screen, setScreen] = useState<Screen>('create')
-  const [theme, setTheme] = useState<ThemeName>(() => themeFromStorage(window.localStorage.getItem('sf-theme')))
+  const [theme, setTheme] = useState<ThemeName>(() => themeFromStorage(readUserStorage(window.localStorage, THEME_KEY, userId)))
   const [favourites, setFavourites] = useState<string[]>(() => {
     // Filter to presets that still exist (v8.8.0 removed 8) so stale
     // favourite ids never inflate counts or break the favourites tab.
     try {
-      const saved = JSON.parse(window.localStorage.getItem('sf-fav-templates') || '[]') as unknown
+      const saved = JSON.parse(readUserStorage(window.localStorage, FAVOURITES_KEY, userId) || '[]') as unknown
       const ids = new Set(PRESETS.map(p => p.id))
       return Array.isArray(saved) ? [...new Set(saved.filter((x): x is string => typeof x === 'string' && ids.has(x)))] : []
     } catch { return [] }
   })
-  const userId = telegramUserId(tg)
   const [creations, setCreations] = useState<Creation[]>(() => loadCreations(window.localStorage, userId))
   const [notice, setNoticeState] = useState('')
   // Notice toast auto-dismisses (v8.2.1 — it used to stick forever).
@@ -146,7 +149,7 @@ export default function App() {
   const [sending, setSending] = useState('')
   // Settings: local mirror paints instantly; CloudStorage (source of
   // truth in Telegram) resolves before home previews fetch/play.
-  const [settings, setSettings] = useState<AppSettings>(() => readLocalSettings())
+  const [settings, setSettings] = useState<AppSettings>(() => readLocalSettings(undefined, userId))
   const [settingsReady, setSettingsReady] = useState(false)
   useEffect(() => {
     let alive = true
@@ -198,8 +201,8 @@ export default function App() {
     try { tg?.MainButton?.hide(); tg?.SecondaryButton?.hide() } catch { /* optional */ }
     applyTelegramTheme(tg)
   }, [tg])
-  useEffect(() => { document.documentElement.dataset.sfTheme = theme; window.localStorage.setItem('sf-theme', theme) }, [theme])
-  useEffect(() => { try { window.localStorage.setItem('sf-fav-templates', JSON.stringify(favourites)) } catch { /* quota */ } }, [favourites])
+  useEffect(() => { document.documentElement.dataset.sfTheme = theme; writeUserStorage(window.localStorage, THEME_KEY, userId, theme) }, [theme, userId])
+  useEffect(() => { writeUserStorage(window.localStorage, FAVOURITES_KEY, userId, JSON.stringify(favourites)) }, [favourites, userId])
   const toggleFavourite = useCallback((id: string) => {
     haptic(tg, 'selection')
     setFavourites(prev => prev.includes(id) ? prev.filter(x => x !== id) : [id, ...prev])
@@ -370,11 +373,11 @@ export default function App() {
         a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove()
         window.setTimeout(() => URL.revokeObjectURL(url), 1000)
         setNotice(`${filename} download started.`)
-        try { window.localStorage.setItem('sf-downloads', String(Number(window.localStorage.getItem('sf-downloads') || 0) + 1)) } catch { /* optional */ }
+        writeUserStorage(window.localStorage, DOWNLOADS_KEY, userId, String(Number(readUserStorage(window.localStorage, DOWNLOADS_KEY, userId) || 0) + 1))
       }
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Download failed.') }
     finally { if (!handed) setDownloading('') }
-  }, [downloading, insideTelegram, tg, setNotice])
+  }, [downloading, insideTelegram, tg, setNotice, userId])
 
   const saveCreation = useCallback(async (title: string, kind: string, blob: Blob | null, filename: string, thumbBlob?: Blob | null) => {
     const thumb = thumbBlob ? await thumbFromBlob(thumbBlob) : undefined

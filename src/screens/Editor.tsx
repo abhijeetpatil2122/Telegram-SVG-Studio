@@ -10,6 +10,8 @@ import type { AnimMode, PresetDef } from '../lib/presets'
 import { SLOT_FONTS, parseUploadedFont, type SlotStyle } from '../lib/slotshapes'
 import type { ArtworkTarget } from '../lib/image'
 import { haptic } from '../lib/telegram'
+import { telegramUserId } from '../lib/inventory'
+import { RECENT_COLOURS_KEY, readUserStorage, writeUserStorage } from '../lib/user-storage'
 import {
   clearPaidRecord, designFingerprint, loadPaidPointer, readPaidRecord, savePaidRecord,
 } from '../lib/payment-state'
@@ -35,12 +37,104 @@ export function setEditorBlurred(presetId: string, blurred: boolean): void {
    animation timing is untouched. Controls follow the preset slot
    type and fixed-fit rules — nothing generic that does nothing. */
 
+export type EditorPlacement = { size: number; dx: number; dy: number; rotation: number }
+export type EditorDesignState = {
+  text: string
+  secondaryText: string
+  logoSvg: string
+  fontId: string
+  hasCustomFont: boolean
+  colour: string
+  accent: string
+  gradient: boolean
+  gradientTo: string
+  outline: boolean
+  outlineWidth: number
+  outlineColour: string
+  placements: Record<'text' | 'logo', EditorPlacement>
+  mode: AnimMode
+  gentleMotion: boolean
+  shirtContent: 'keep' | 'logo' | 'text'
+  shirtText: string
+  shirtLogoSvg: string
+  shirtColour: string
+  shirtPlacement: EditorPlacement
+}
+
+const normWords = (value: string) =>
+  value.split('\n').map(line => line.trim()).filter(Boolean).join('\n')
+const sameColour = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+const placementChanged = (p: EditorPlacement) =>
+  p.size !== 100 || p.dx !== 0 || p.dy !== 0 || p.rotation !== 0
+/* Words count as set only when they would actually replace the
+   artwork: clearing a non-empty default (Cube "FORGE") falls back
+   to that same default server-side, and empty words on an
+   empty-default preset keep the exact original — neither is a
+   customisation on its own. */
+const wordsSet = (value: string, defaultValue: string) =>
+  normWords(value) !== '' && normWords(value) !== normWords(defaultValue)
+
+/** Which slot contents are part of the design. For slotType 'both'
+    the Words/Logo segmented control is only the editing focus:
+    words and logo are independent, switching focus never resets
+    the other, and both are included when both are set (Operator
+    Duck: step-1/step-2 words plus the logo step). Untouched
+    default words do NOT ride along with an uploaded logo — the
+    user must actually set words (or tune their font/placement)
+    for both to be included; clearing the words or removing the
+    logo is how either side is dropped again. */
+export function presetContentInclusion(
+  preset: PresetDef, design: EditorDesignState,
+): { includeText: boolean; includeLogo: boolean; both: boolean } {
+  const includeLogo = preset.slotType !== 'text' && design.logoSvg.trim() !== ''
+  let includeText: boolean
+  if (preset.slotType === 'logo') {
+    includeText = false
+  } else if (!includeLogo) {
+    includeText = true
+  } else {
+    const fontTuned = design.hasCustomFont
+      || design.fontId !== (preset.defaultFontId ?? 'baloo-2')
+    includeText = wordsSet(design.text, preset.defaultText)
+      || wordsSet(design.secondaryText, preset.secondary?.defaultText ?? '')
+      || ((normWords(design.text) !== '' || normWords(design.secondaryText) !== '')
+        && (fontTuned || placementChanged(design.placements.text)))
+  }
+  return { includeText, includeLogo, both: includeText && includeLogo }
+}
+
+/** True once the user has customised something meaningful versus
+    the preset defaults. The Buy/Create CTA stays disabled until
+    then (paid and free alike) so nobody pays for — or creates —
+    the untouched default/original. Merely switching the
+    Words/Logo editing focus, opening a section, or changing the
+    output target does not count; animation mode does. */
+export function isPresetCustomised(preset: PresetDef, design: EditorDesignState): boolean {
+  if (preset.slotType !== 'logo' && wordsSet(design.text, preset.defaultText)) return true
+  if (preset.secondary
+    && wordsSet(design.secondaryText, preset.secondary.defaultText)) return true
+  if (preset.slotType !== 'text' && design.logoSvg.trim() !== '') return true
+  if (preset.slotType !== 'logo'
+    && (design.hasCustomFont || design.fontId !== (preset.defaultFontId ?? 'baloo-2'))) return true
+  if (!sameColour(design.colour, preset.defaultColour)) return true
+  if (!sameColour(design.accent, preset.defaultAccent)) return true
+  // Gradient/outline toggles count; their sub-settings only count
+  // while the effect is on (changing them while off changes nothing).
+  if (design.gradient || design.outline) return true
+  if (preset.slotType !== 'logo' && placementChanged(design.placements.text)) return true
+  if (preset.slotType !== 'text' && placementChanged(design.placements.logo)) return true
+  if (design.mode !== 'normal' || design.gentleMotion) return true
+  if (preset.shirt && design.shirtContent === 'text' && design.shirtText.trim() !== '') return true
+  if (preset.shirt && design.shirtContent === 'logo' && design.shirtLogoSvg.trim() !== '') return true
+  return false
+}
+
 export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   // Paid-creation restore (v8.14.4): minimising can reload the
   // WebView, losing the in-memory unlock + design. A persisted
   // pending/paid order restores the exact design here; the server
   // re-issues the unlock only for a verified paid order.
-  const tgUserId = ctx.tg?.initDataUnsafe?.user?.id
+  const tgUserId = telegramUserId(ctx.tg) ?? undefined
   const [restoredPaid] = useState(() => readPaidRecord(preset.id, tgUserId))
   const restoredDesign = (restoredPaid?.design ?? {}) as Record<string, any>
   const restoredStyle = (restoredDesign.style ?? {}) as Record<string, any>
@@ -66,17 +160,26 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   const [outlineColour, setOutlineColour] = useState(typeof restoredStyle.outlineColour === 'string' ? restoredStyle.outlineColour : '#16202b')
   // Placement is per content mode: a logo's size/offset/tilt never
   // carries into the text placement (and vice versa) when switching.
-  type Placement = { size: number; dx: number; dy: number; rotation: number }
+  // Both placements are part of the design when both contents are
+  // set, so a restored paid design reads textStyle/logoStyle when
+  // present and falls back to the legacy single `style`.
+  type Placement = EditorPlacement
   const defaultPlacement: Placement = { size: 100, dx: 0, dy: 0, rotation: 0 }
-  const restoredPlacement: Placement = {
-    size: typeof restoredStyle.size === 'number' ? restoredStyle.size : 100,
-    dx: typeof restoredStyle.dx === 'number' ? restoredStyle.dx : 0,
-    dy: typeof restoredStyle.dy === 'number' ? restoredStyle.dy : 0,
-    rotation: typeof restoredStyle.rotation === 'number' ? restoredStyle.rotation : 0,
-  }
+  const placementFrom = (src: Record<string, any> | undefined): Placement => ({
+    size: typeof src?.size === 'number' ? src.size : 100,
+    dx: typeof src?.dx === 'number' ? src.dx : 0,
+    dy: typeof src?.dy === 'number' ? src.dy : 0,
+    rotation: typeof src?.rotation === 'number' ? src.rotation : 0,
+  })
   const [placements, setPlacements] = useState<Record<'text' | 'logo', Placement>>({
-    text: restoredPaid && restoredContent === 'text' ? restoredPlacement : { ...defaultPlacement },
-    logo: restoredPaid && restoredContent === 'logo' ? restoredPlacement : { ...defaultPlacement },
+    text: restoredPaid
+      ? placementFrom(restoredDesign.textStyle
+        ?? (restoredContent === 'text' ? restoredStyle : undefined))
+      : { ...defaultPlacement },
+    logo: restoredPaid
+      ? placementFrom(restoredDesign.logoStyle
+        ?? (restoredContent === 'logo' ? restoredStyle : undefined))
+      : { ...defaultPlacement },
   })
   const { size, dx, dy, rotation } = placements[content]
   const setPlacement = (patch: Partial<Placement>) =>
@@ -121,26 +224,51 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   const [unlock, setUnlock] = useState<{ signature: string; token: string } | null>(null)
   const fontInput = useRef<HTMLInputElement>(null)
   const recent = useMemo<string[]>(() => {
-    try { return JSON.parse(window.localStorage.getItem('sf-recent-colours') || '[]') as string[] } catch { return [] }
+    try { return JSON.parse(readUserStorage(window.localStorage, RECENT_COLOURS_KEY, tgUserId) || '[]') as string[] } catch { return [] }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [picker])
 
-  const style: SlotStyle = {
-    colour, gradient, gradientTo, outline, outlineWidth, outlineColour,
-    size, dx, dy, rotation,
+  const designState: EditorDesignState = {
+    text, secondaryText, logoSvg, fontId, hasCustomFont: Boolean(customFont),
+    colour, accent, gradient, gradientTo, outline, outlineWidth, outlineColour,
+    placements, mode, gentleMotion,
+    shirtContent, shirtText, shirtLogoSvg, shirtColour, shirtPlacement,
   }
+  const { includeLogo, both: bothIncluded } =
+    presetContentInclusion(preset, designState)
+  const customised = isPresetCustomised(preset, designState)
+  const styleFor = (placement: Placement): SlotStyle => ({
+    colour, gradient, gradientTo, outline, outlineWidth, outlineColour,
+    size: placement.size, dx: placement.dx, dy: placement.dy, rotation: placement.rotation,
+  })
+  const textStyle = styleFor(placements.text)
+  const logoStyle = styleFor(placements.logo)
+  // Legacy single-content `style`: the included content's style.
+  // Deliberately independent of the Words/Logo editing focus, so
+  // switching focus changes neither the preview params nor a paid
+  // design's signature.
+  const style: SlotStyle = includeLogo && !bothIncluded ? logoStyle : textStyle
 
   const presetParams = useCallback((action: 'preview' | 'export' | 'pay-create', unlockToken?: string) => ({
     ...(unlockToken ? { unlockToken } : {}),
-    action, presetId: preset.id, text, secondaryText, content,
-    logoSvg: content === 'logo' ? logoSvg : undefined,
+    action, presetId: preset.id, text, secondaryText,
+    // 'both' = words AND logo are in the design (see
+    // presetContentInclusion); single-content designs keep the
+    // exact legacy params shape so in-flight paid signatures and
+    // the server creation hash do not change under the user.
+    content: bothIncluded ? 'both' : includeLogo ? 'logo' : 'text',
+    logoSvg: preset.slotType !== 'text' && logoSvg ? logoSvg : undefined,
     fontId, uploadedFontBase64: customFont?.base64,
     accent, mode, gentleMotion, style,
+    ...(bothIncluded
+      ? { includeText: true, includeLogo: true, textStyle, logoStyle }
+      : {}),
     shirtContent, shirtText,
     shirtLogoSvg: shirtContent === 'logo' ? shirtLogoSvg : undefined,
     shirtStyle: { colour: shirtColour, ...shirtPlacement },
-  }), [preset.id, text, secondaryText, content, logoSvg, fontId, customFont, accent, mode, gentleMotion,
+  }), [preset.id, text, secondaryText, preset.slotType, bothIncluded, includeLogo, logoSvg, fontId, customFont, accent, mode, gentleMotion,
     shirtContent, shirtText, shirtLogoSvg, shirtColour, shirtPlacement,
-    colour, gradient, gradientTo, outline, outlineWidth, outlineColour, size, dx, dy, rotation]) // eslint-disable-line react-hooks/exhaustive-deps
+    colour, gradient, gradientTo, outline, outlineWidth, outlineColour, placements]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const locked = Boolean(preset.paid) && !(ctx.isAdmin && ctx.ownerFreeCreation)
   const priceStars = preset.priceStars ?? 50
@@ -313,7 +441,6 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     try {
       const parsed = await parseUploadedFont(file)
       setCustomFont(parsed)
-      try { window.localStorage.setItem('sf-custom-font-name', parsed.name) } catch { /* optional */ }
       ctx.setNotice(`Font “${parsed.name}” loaded and applied.`)
       haptic(ctx.tg, 'success')
     } catch {
@@ -347,6 +474,13 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   }
 
   const make = async (token = unlockToken) => {
+    // Untouched default: CTA is disabled, and this guard keeps any
+    // other path from creating it. A verified paid unlock for the
+    // exact design (paid before this gate existed) still creates.
+    if (!customised && !token) {
+      ctx.setNotice('Customise something first — the untouched default cannot be created.')
+      return
+    }
     if (locked && !token) {
       ctx.setNotice(`Pay ${priceStars} Stars for this creation first — preview stays free.`)
       return
@@ -368,7 +502,9 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
         stillFrame(built, px, 'image/webp'),
       ])
       setResult({ tgs, png, webp, bytes: tgs.size, signature: resultSignature })
-      await ctx.saveCreation(`${preset.name}: ${content === 'logo' ? (logoFile?.name || 'logo') : text}`,
+      await ctx.saveCreation(`${preset.name}: ${bothIncluded
+        ? `${text.trim() || secondaryText.trim() || 'words'} + ${logoFile?.name || 'logo'}`
+        : includeLogo ? (logoFile?.name || 'logo') : text}`,
         target === 'emoji' ? 'Preset emoji' : 'Preset sticker', tgs, `${preset.id}.tgs`, png)
       // Creation made + in Inventory: the paid record has done
       // its job, so a later visit starts a fresh design/payment.
@@ -381,6 +517,10 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
 
   const payToUnlock = async () => {
     if (paying || busy) return
+    if (!customised && !unlockToken) {
+      ctx.setNotice('Customise something first — there is nothing to pay for yet.')
+      return
+    }
     if (!ctx.tg?.openInvoice) {
       ctx.setNotice('Open StickerForge inside Telegram to pay with Stars.')
       return
@@ -530,18 +670,39 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   const fontName = customFont?.name ?? SLOT_FONTS.find(f => f.id === fontId)?.name ?? 'Font'
   const toggleSection = (id: string) => setOpenSection(prev => (prev === id ? null : id))
 
+  // Untouched default: Buy/Create stays disabled (paid and free)
+  // until something meaningful changes. A verified paid unlock
+  // for this exact design is the one exception, so a creation
+  // paid for before this gate can still be made. Tracing a logo
+  // also holds the CTA so nobody pays for a half-set design.
+  const awaitingCustomisation = !customised && !unlockToken
   useCta(ctx, {
     label: paying ? 'Waiting for payment…'
       : busy ? 'Making…'
+      : awaitingCustomisation ? 'Customise first to create'
       : locked && !creationUnlocked ? `Pay ${priceStars} Stars to create`
       : locked && creationUnlocked ? 'Create TGS sticker'
       : 'Make TGS sticker',
     onClick: () => void (locked && !creationUnlocked ? payToUnlock() : make()),
     busy: busy || paying,
+    disabled: awaitingCustomisation || logoBusy || shirtLogoBusy,
   })
   return (
     <section className="page">
       <div className="page-head"><p>{preset.sub}</p></div>
+      {awaitingCustomisation && (
+        <div className="paid-lock-wrap">
+          <span className="paid-lock-pill" role="note"
+            style={{ whiteSpace: 'normal', borderRadius: 18, lineHeight: 1.45 }}>
+            Customise something first — {preset.slotType === 'both'
+              ? 'add your words and/or logo, or change the colour, font or placement'
+              : preset.slotType === 'logo'
+                ? 'add your logo, or change the colour or placement'
+                : 'change the words, colour, font or placement'}
+            {' '}to unlock {locked ? 'payment and creation' : 'creation'}.
+          </span>
+        </div>
+      )}
       {locked && (
         <div className="paid-lock-wrap">
           <button type="button" className="paid-lock-pill" aria-expanded={paidInfoOpen}
@@ -582,16 +743,30 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
           )}
         </div>
         {preset.slotType === 'both' && (
-          <Segmented columns={2} value={content}
-            onChange={next => {
-              setContent(next)
-              // Sections that don't exist in the new mode close cleanly
-              // instead of leaving an open gap behind.
-              if (next === 'logo' && (openSection === 'typeface' || (openSection === 'colours' && preset.hideAccent && !preset.monoSlot))) {
-                setOpenSection(null)
-              }
-            }}
-            options={[{ value: 'text', label: 'Words' }, { value: 'logo', label: 'Logo / image' }]} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <Segmented columns={2} value={content}
+              onChange={next => {
+                // Editing focus only: switching never resets the
+                // other side's words, logo, font or placement.
+                setContent(next)
+                // Sections that don't exist in the new focus close
+                // cleanly instead of leaving an open gap behind
+                // (they stay when both contents are included).
+                if (!bothIncluded && next === 'logo' && (openSection === 'typeface' || (openSection === 'colours' && preset.hideAccent && !preset.monoSlot))) {
+                  setOpenSection(null)
+                }
+              }}
+              options={[{ value: 'text', label: 'Words' }, { value: 'logo', label: 'Logo / image' }]} />
+            <p className="hint" role="note" style={{ margin: 0, textAlign: 'center' }}>
+              {bothIncluded
+                ? 'Words and logo are both included — switching keeps both.'
+                : includeLogo
+                  ? 'Logo included. Add words too if you want both — switching keeps your logo.'
+                  : text.trim() || secondaryText.trim()
+                    ? 'Words set. Add a logo too if you want both — switching keeps your words.'
+                    : 'Set words, a logo, or both — switching keeps what you have set.'}
+            </p>
+          </div>
         )}
         {content === 'text' && preset.slotType !== 'logo' ? (
           <div className="words-block">
@@ -690,7 +865,15 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
               file={logoFile} onFile={f => void pickLogo(f)} />
             <p className="hint">{logoBusy
               ? 'Tracing your logo into the preset — watch the preview update.'
-              : 'Transparent PNG logos work best. Need a cleaner trace first? Use PNG to SVG on Create.'}</p>
+              : logoSvg
+                ? 'Logo included in this design. Choose another to replace it, or remove it below.'
+                : 'Transparent PNG logos work best. Need a cleaner trace first? Use PNG to SVG on Create.'}</p>
+            {(logoSvg || logoFile) && !logoBusy && (
+              <button type="button" className="chip" style={{ alignSelf: 'flex-start' }}
+                onClick={() => { setLogoFile(null); setLogoSvg(''); setResult(null) }}>
+                Remove logo
+              </button>
+            )}
           </div>
         )}
         {preset.motionOption && (
@@ -698,7 +881,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
             <Switch checked={gentleMotion} label="Gentle motion" onChange={setGentleMotion} />
           </div>
         )}
-        {preset.secondary && content === 'text' && preset.slotType !== 'logo' && (
+        {preset.secondary && (content === 'text' || bothIncluded) && preset.slotType !== 'logo' && (
           <div className="words-block">
             <div className="words-head">
               <p className="field-label">{preset.secondary.label}</p>
@@ -830,7 +1013,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
       </div>
 
       <div className="card accordion-group">
-      {preset.slotType !== 'logo' && content === 'text' && !preset.numeric && (
+      {((preset.slotType !== 'logo' && content === 'text') || bothIncluded) && !preset.numeric && (
       <Accordion key={`typeface-${content}`} title="Typeface" summary={[fontName]}
         open={openSection === 'typeface'} onToggle={() => toggleSection('typeface')}>
         <div className="font-grid">
@@ -848,12 +1031,13 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
       </Accordion>
       )}
 
-      {!((preset.hideAccent && !preset.monoSlot) && content === 'logo') && (
+      {(!((preset.hideAccent && !preset.monoSlot) && content === 'logo') || bothIncluded) && (
       <Accordion key={`colours-${content}`} title="Colours" summarySwatches={[colour, ...(preset.hideAccent ? [] : [accent])]}
         open={openSection === 'colours'} onToggle={() => toggleSection('colours')}>
         {fixed ? (<>
-          {content === 'text' && preset.slotType !== 'logo'
-            ? swatchRow('Word colour', preset.textSwatches, colour, setColour, 'colour')
+          {(content === 'text' || bothIncluded) && preset.slotType !== 'logo'
+            ? <>{swatchRow(bothIncluded && preset.monoSlot ? 'Word & logo colour' : 'Word colour', preset.textSwatches, colour, setColour, 'colour')}
+                {bothIncluded && !preset.monoSlot && <p className="hint">Your logo keeps its own colours here.</p>}</>
             : preset.monoSlot
               ? <>{swatchRow('Logo colour', preset.textSwatches, colour, setColour, 'colour')}
                   <p className="hint">Your logo takes the emblem colour, like the original artwork.</p></>
@@ -869,12 +1053,12 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
           </>)}
         </>) : (<>
         <div className="custom-colour">
-          {content === 'text' && colourRow('Word colour', colour, 'colour')}
+          {(content === 'text' || bothIncluded) && colourRow('Word colour', colour, 'colour')}
           {colourRow('Artwork colour', accent, 'accent')}
-          {content === 'text' && gradient && colourRow('Gradient to', gradientTo, 'gradientTo')}
+          {(content === 'text' || bothIncluded) && gradient && colourRow('Gradient to', gradientTo, 'gradientTo')}
           {outline && colourRow('Outline colour', outlineColour, 'outlineColour')}
         </div>
-        {content === 'text' && (
+        {(content === 'text' || bothIncluded) && (
         <div className="switch-row"><span>Gradient words</span>
           <Switch checked={gradient} label="Gradient words" onChange={setGradient} />
         </div>
@@ -890,17 +1074,16 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
             value={pickerValue} recent={recent} onChange={pickerSet}
             onClose={finalHex => {
               setPicker(null)
-              try {
-                const next = [finalHex, ...recent.filter(c => c !== finalHex)].slice(0, 12)
-                window.localStorage.setItem('sf-recent-colours', JSON.stringify(next))
-              } catch { /* quota */ }
+              const next = [finalHex, ...recent.filter(c => c !== finalHex)].slice(0, 12)
+              writeUserStorage(window.localStorage, RECENT_COLOURS_KEY, tgUserId, JSON.stringify(next))
             }} /></Suspense>
         )}
       </Accordion>
       )}
 
       <Accordion title="Fit & placement"
-        summary={[`${size}%`, ...((dx || dy || rotation) ? [`${dx},${dy} · ${rotation}°`] : [])]}
+        summary={[...(preset.slotType === 'both' ? [content === 'logo' ? 'Logo' : 'Words'] : []),
+          `${size}%`, ...((dx || dy || rotation) ? [`${dx},${dy} · ${rotation}°`] : [])]}
         open={openSection === 'fit'} onToggle={() => toggleSection('fit')}>
         <SliderRow icon={<Type size={17} />} tint="blue" label="Size" value={size} display={`${size}%`} min={50} max={160} onChange={setSize} />
         {(!fixed || preset.placement) ? (<>
@@ -913,7 +1096,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
             onClick={() => setPlacement({ ...defaultPlacement })}>
             Reset placement
           </button>
-          <p className="hint">Centred by default — nudge {content === 'logo' ? 'the logo' : 'the words'} from centre, tilt to match its angle. Saved separately for words and logo.</p>
+          <p className="hint">Centred by default — nudge {content === 'logo' ? 'the logo' : 'the words'} from centre, tilt to match its angle. Words and logo each keep their own placement, and both apply when both are included.</p>
         </div>
         </>) : (
         <p className="hint">Placement is locked to the artwork so words never drift off it — size is yours to play with.</p>

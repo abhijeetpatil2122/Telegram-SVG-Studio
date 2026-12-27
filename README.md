@@ -1,4 +1,4 @@
-# StickerForge — Preset TGS Sticker Studio (v8.14.4)
+# StickerForge — Preset TGS Sticker Studio (v8.14.6)
 
 StickerForge is a Telegram-only Mini App (@TgsForgeBot) built around
 **preset animated TGS templates**: pick a pre-made animation, drop in your
@@ -239,8 +239,11 @@ Pushing that branch creates a Vercel Preview deployment. Production remains on `
 Deployment protection must stay disabled for Telegram WebView testing; otherwise Telegram opens a Vercel login page instead of the Mini App.
 
 
-## Hero animation
+## Per-user local storage
 
-The Create screen hero plays `public/assets/hero-animation.tgs`. Replace that
-file with any valid Telegram TGS (512 x 512, 60 FPS, looped, under 64 KB) and
-it is used automatically.
+Favourites, download count, theme, recent colours and the settings
+mirror are scoped by Telegram user id in localStorage (v8.14.5), like
+Inventory before them — a second account in the same WebView starts
+with its own values. Legacy global values are claimed by the first
+real account that opens the updated app, so open your main account
+once before testing a second account on the same device.

@@ -5,6 +5,7 @@ import {
   loadSettings, parseSettings, saveSettings,
 } from '../src/lib/settings.js'
 import type { TelegramWebApp } from '../src/lib/telegram.js'
+import { scopedStorageKey } from '../src/lib/user-storage.js'
 import { profileForTier } from '../src/lib/perf.js'
 import { shrinkSvgText } from '../src/lib/image.js'
 
@@ -14,6 +15,7 @@ function localMock(seed: Record<string, string> = {}) {
     map,
     getItem: (k: string) => map.get(k) ?? null,
     setItem: (k: string, v: string) => { map.set(k, v) },
+    removeItem: (k: string) => { map.delete(k) },
   }
 }
 
@@ -51,11 +53,12 @@ describe('CloudStorage persistence', () => {
       },
     })
     await expect(loadSettings(tg, store)).resolves.toEqual({ autoplay: true })
-    expect(store.map.get(SETTINGS_KEY)).not.toContain('fullscreen')
+    expect(store.map.get(scopedStorageKey(SETTINGS_KEY, null))).not.toContain('fullscreen')
+    expect(store.map.has(SETTINGS_KEY)).toBe(false)
   })
 
   it('falls back to localStorage outside Telegram / on cloud error', async () => {
-    const store = localMock({ [SETTINGS_KEY]: JSON.stringify({ autoplay: true }) })
+    const store = localMock({ [scopedStorageKey(SETTINGS_KEY, null)]: JSON.stringify({ autoplay: true }) })
     await expect(loadSettings(undefined, store)).resolves.toEqual({ autoplay: true })
     const tg = tgMock({
       CloudStorage: { getItem: (_k, cb) => cb('boom'), setItem: vi.fn() },
@@ -69,7 +72,24 @@ describe('CloudStorage persistence', () => {
     const tg = tgMock({ CloudStorage: { getItem: (_k, cb) => cb(null, ''), setItem } })
     saveSettings(tg, { autoplay: true }, store)
     expect(setItem).toHaveBeenCalledWith(SETTINGS_KEY, JSON.stringify({ autoplay: true }))
-    expect(store.map.get(SETTINGS_KEY)).not.toContain('fullscreen')
+    expect(store.map.get(scopedStorageKey(SETTINGS_KEY, null))).not.toContain('fullscreen')
+    expect(store.map.has(SETTINGS_KEY)).toBe(false)
+  })
+  it('local mirror is scoped per user; legacy mirror claimed once (v8.14.5)', async () => {
+    const store = localMock({ [SETTINGS_KEY]: JSON.stringify({ autoplay: true }) })
+    const tgFor = (id: number) => tgMock({
+      initDataUnsafe: { user: { id } },
+      CloudStorage: { getItem: (_k, cb) => cb('boom'), setItem: vi.fn() },
+    } as Partial<TelegramWebApp>)
+    // First real account claims the legacy global mirror, then it is gone.
+    await expect(loadSettings(tgFor(111), store)).resolves.toEqual({ autoplay: true })
+    expect(store.map.has(SETTINGS_KEY)).toBe(false)
+    expect(store.map.get(scopedStorageKey(SETTINGS_KEY, 111))).toContain('true')
+    // Second account does not inherit the first account's mirror.
+    await expect(loadSettings(tgFor(222), store)).resolves.toEqual({ autoplay: false })
+    saveSettings(tgFor(222), { autoplay: true }, store)
+    expect(store.map.get(scopedStorageKey(SETTINGS_KEY, 222))).toContain('true')
+    await expect(loadSettings(tgFor(111), store)).resolves.toEqual({ autoplay: true })
   })
 })
 
