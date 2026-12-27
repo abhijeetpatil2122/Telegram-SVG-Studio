@@ -25,14 +25,15 @@ vi.mock('@vercel/blob', () => ({
 
 import handler, {
   addPreviewWatermark, creationHashFor, normalizeAdminSettings,
-  ownerFreeCreationFor, statsFromOrders,
+  ownerFreeCreationFor, paidExportGraceExpired, statsFromOrders,
 } from '../api/preset.js'
+import { PRESETS, applyPresetPricing } from '../src/lib/presets.js'
 import {
   applySuccessfulPayment, loadOrder, saveOrder, signUnlockToken,
   starsInvoiceParams, unlockTokenForOrder, validatePreCheckout,
   verifyUnlockToken, type PaymentOrder,
 } from '../api/lib/telegram.js'
-import { buildStartReply, BOT_COMMANDS } from '../api/bot.js'
+import { buildPaymentReply, buildStartReply, BOT_COMMANDS } from '../api/bot.js'
 
 const BOT_TOKEN = 'test-bot-token'
 const OWNER_ID = 424242
@@ -338,5 +339,139 @@ describe('v8.14.1 owner toggle, live pricing, subtle watermark, pill + menu', ()
     expect(css).toContain('grid-template-columns: minmax(0, 1fr) auto 20px')
     const admin = readFileSync(new URL('../src/components/AdminPanel.tsx', import.meta.url), 'utf8')
     expect(admin).toContain('Free creation for me')
+  })
+})
+
+
+describe('v8.14.2 payment UX + security fixes', () => {
+  it('unchanged catalog pricing keeps preset identity (no preview rebuild churn)', () => {
+    const pricing = PRESETS.map(p => ({ id: p.id, paid: Boolean(p.paid), priceStars: p.priceStars ?? 50 }))
+    expect(applyPresetPricing(PRESETS, pricing)).toBe(PRESETS)
+    const changed = applyPresetPricing(PRESETS,
+      pricing.map(p => (p.id === 'flag' ? { ...p, priceStars: 75 } : p)))
+    expect(changed).not.toBe(PRESETS)
+    expect(changed.find(p => p.id === 'flag')!.priceStars).toBe(75)
+    expect(changed.find(p => p.id === 'duck-tag')).toBe(PRESETS.find(p => p.id === 'duck-tag'))
+    const editor = readFileSync(new URL('../src/screens/Editor.tsx', import.meta.url), 'utf8')
+    expect(editor).toContain('lastPreviewSignature')
+    expect(editor).toContain('[preset.id, text,')
+    const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8')
+    expect(app).toContain('inFlight')
+  })
+
+  it('payment unlocks only: no auto-create, success notice, stale result cleared', () => {
+    const editor = readFileSync(new URL('../src/screens/Editor.tsx', import.meta.url), 'utf8')
+    expect(editor).not.toContain('await make(state.unlockToken)')
+    expect(editor).not.toContain('Paid — making your creation now')
+    expect(editor).toContain('Payment successful')
+    expect(editor).toContain('Tap Create TGS sticker to make it')
+    expect(editor).toContain('result.signature !== resultSignature')
+    expect(editor).toContain('result.signature === resultSignature')
+    // Inventory save happens only inside make(), after a real export.
+    expect(editor.match(/saveCreation/g)).toHaveLength(1)
+    expect(editor.indexOf('saveCreation')).toBeGreaterThan(editor.indexOf('const make ='))
+    expect(editor).toContain(
+      'One-time payment — check your creation carefully before paying; changing the design after paying is a new creation.')
+    const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+    expect(css).toContain('.paid-lock-warning { color: var(--tg-theme-destructive-text-color')
+  })
+
+  it('one payment is one creation: grace window then consumed', async () => {
+    const headers = env(999)
+    const body = { action: 'export', presetId: 'flag', text: 'VIP', content: 'text' }
+    const paidOrder = order({
+      status: 'paid', chargeId: 'charge-grace',
+      creationHash: creationHashFor(body as never),
+    })
+    await saveOrder(paidOrder, BOT_TOKEN)
+    const token = unlockTokenForOrder(paidOrder, BOT_TOKEN)
+    expect((await call({ ...body, unlockToken: token }, headers)).status).toBe(200)
+    const stamped = await loadOrder(paidOrder.id, BOT_TOKEN)
+    expect(stamped?.exportedAt).toBeTruthy()
+    expect(paidExportGraceExpired(stamped!)).toBe(false)
+    // Retry inside grace still works (lost response / Send retry).
+    expect((await call({ ...body, unlockToken: token }, headers)).status).toBe(200)
+    // After grace: export consumed, pay-status stops re-issuing tokens.
+    await saveOrder(
+      { ...stamped!, exportedAt: new Date(Date.now() - 16 * 60 * 1000).toISOString() }, BOT_TOKEN)
+    expect(paidExportGraceExpired((await loadOrder(paidOrder.id, BOT_TOKEN))!)).toBe(true)
+    const consumed = await call({ ...body, unlockToken: token }, headers)
+    expect(consumed.status).toBe(402)
+    expect(consumed.payload.consumed).toBe(true)
+    const status = await call(
+      { action: 'pay-status', presetId: 'flag', orderId: paidOrder.id }, headers)
+    expect(status.payload.consumed).toBe(true)
+    expect(status.payload.unlockToken).toBeUndefined()
+  })
+
+  it('transaction history paginates 20 per page over all records', () => {
+    const orders = Array.from({ length: 45 }, (_, i) => order({
+      id: `sf_${String(i).padStart(32, '0')}`,
+      status: i % 5 === 4 ? 'refunded' : 'paid',
+      paidAt: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(),
+      chargeId: `charge-${i}`,
+    }))
+    const page1 = statsFromOrders(orders, 1)
+    expect(page1.recentPayments).toHaveLength(20)
+    expect(page1.totalTransactions).toBe(45)
+    expect(page1.paymentTotalPages).toBe(3)
+    expect(page1.recentPayments[0].chargeId).toBe('charge-44')
+    const page3 = statsFromOrders(orders, 3)
+    expect(page3.recentPayments).toHaveLength(5)
+    expect(statsFromOrders(orders, 99).paymentPage).toBe(3)
+    // Sales/stars aggregate the whole ledger, not just the page.
+    expect(page1.sales).toBe(36)
+  })
+
+  it('manual refund by transaction id, with direct fallback by user id', async () => {
+    const headers = env(OWNER_ID)
+    await saveOrder(order({ status: 'paid', chargeId: 'charge-manual' }), BOT_TOKEN)
+    const calls: Array<Record<string, unknown>> = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { body?: string }) => {
+      // listOrders fetches Blob URLs; serve them from the mock store.
+      if (String(url).startsWith('https://blob.test/')) {
+        const value = blobStore.get(String(url).slice('https://blob.test/'.length))
+        return new Response(value ?? 'null', { headers: { 'Content-Type': 'application/json' } })
+      }
+      calls.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+      return new Response(JSON.stringify({ ok: true, result: true }),
+        { headers: { 'Content-Type': 'application/json' } })
+    }))
+    expect((await call({ action: 'admin-refund', chargeId: 'charge-manual' }, env(999))).status).toBe(403)
+    const found = await call({ action: 'admin-refund', chargeId: 'charge-manual' }, headers)
+    expect(found.status).toBe(200)
+    expect((await loadOrder(order().id, BOT_TOKEN))?.status).toBe('refunded')
+    // Unknown charge without user id: clear error, no refund call.
+    const missing = await call({ action: 'admin-refund', chargeId: 'charge-unknown' }, headers)
+    expect(missing.status).toBe(404)
+    expect(String(missing.payload.error)).toContain('user id')
+    // Unknown charge with user id refunds directly via Bot API.
+    const direct = await call(
+      { action: 'admin-refund', chargeId: 'charge-unknown', userId: 555 }, headers)
+    expect(direct.status).toBe(200)
+    expect(calls).toEqual([
+      { user_id: 999, telegram_payment_charge_id: 'charge-manual' },
+      { user_id: 555, telegram_payment_charge_id: 'charge-unknown' },
+    ])
+  })
+
+  it('bot payment confirmation names preset and stars; admin/inventory UI fixes present', () => {
+    const reply = buildPaymentReply(order({ status: 'paid' }))
+    expect(reply.chat_id).toBe(999)
+    expect(reply.text).toContain('Payment successful')
+    expect(reply.text).toContain('50 Stars')
+    expect(reply.text).toContain('Flag')
+    expect(reply.text).toContain('Create TGS sticker')
+    const bot = readFileSync(new URL('../api/bot.ts', import.meta.url), 'utf8')
+    expect(bot).toContain('buildPaymentReply(result.order)')
+    const admin = readFileSync(new URL('../src/components/AdminPanel.tsx', import.meta.url), 'utf8')
+    expect(admin).toContain('Undo2')
+    expect(admin).toContain('Manual refund')
+    expect(admin).toContain('kept indefinitely')
+    expect(admin).not.toContain("slice(0, 20)")
+    const ui = readFileSync(new URL('../src/components/ui.tsx', import.meta.url), 'utf8')
+    expect(ui).toContain('document.fonts?.ready')
+    expect(ui).toContain('width: `${indicator.w}px`')
+    expect(ui).not.toContain('scaleX(${indicator.w / 100})')
   })
 })

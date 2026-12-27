@@ -389,15 +389,21 @@ export function applyPresetPricing(
 ): PresetDef[] {
   if (!pricing?.length) return presets
   const byId = new Map(pricing.map(p => [p.id, p]))
-  return presets.map(preset => {
+  let changed = false
+  const next = presets.map(preset => {
     const override = byId.get(preset.id)
     if (!override) return preset
-    return {
-      ...preset,
-      paid: Boolean(override.paid),
-      priceStars: override.paid
-        ? Math.max(1, Math.floor(override.priceStars) || preset.priceStars || 50)
-        : Math.max(1, Math.floor(override.priceStars) || preset.priceStars || 50),
-    }
+    const paid = Boolean(override.paid)
+    const priceStars = Math.max(1, Math.floor(override.priceStars) || preset.priceStars || 50)
+    // Identity preservation (v8.14.2): the catalog re-fetches every
+    // 15s for live pricing. Returning fresh preset objects when
+    // nothing changed made the open editor rebuild its TGS preview
+    // on every poll ("updating multiple times"). Unchanged presets
+    // keep their object identity; an unchanged catalog returns the
+    // exact same array so React state does not churn at all.
+    if (Boolean(preset.paid) === paid && (preset.priceStars ?? 50) === priceStars) return preset
+    changed = true
+    return { ...preset, paid, priceStars }
   })
+  return changed ? next : presets
 }

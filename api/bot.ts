@@ -3,7 +3,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node'
 import {
   applySuccessfulPayment, callTelegramBotApi, loadOrder, saveOrder,
   validatePreCheckout, validateTelegramInitData,
-  type PreCheckoutQuery, type SuccessfulPayment,
+  type PaymentOrder, type PreCheckoutQuery, type SuccessfulPayment,
 } from './lib/telegram.js'
 import { ownerCreatesFree, paidUnlockValid, presetPaidLocked } from './preset.js'
 
@@ -101,6 +101,18 @@ export function buildStartReply(update: unknown, url: string): StartReply | null
     reply_markup: JSON.stringify({
       inline_keyboard: [[{ text: '✨ Open StickerForge', web_app: { url } }]],
     }),
+  }
+}
+
+/** Nice, simple payment confirmation (v8.14.2): sent once, only on
+    the successful_payment grant — never on a redelivery. */
+export function buildPaymentReply(order: PaymentOrder): { chat_id: number; text: string } {
+  return {
+    chat_id: order.userId,
+    text: `⭐ Payment successful\n\n` +
+      `You paid ${order.stars} Stars for a ${order.presetName} sticker creation.\n` +
+      `Open StickerForge and tap Create TGS sticker to make it.\n\n` +
+      `Need help? /paysupport`,
   }
 }
 
@@ -273,7 +285,11 @@ async function handleWebhook(req: VercelRequest, res: VercelResponse) {
       const order = await loadOrder(payment.invoice_payload, token).catch(() => null)
       if (order) {
         const result = applySuccessfulPayment(order, payment, update.message.from.id)
-        if (result.changed) await saveOrder(result.order, token)
+        if (result.changed) {
+          await saveOrder(result.order, token)
+          const confirmation = buildPaymentReply(result.order)
+          await callTelegramBotApi(token, 'sendMessage', confirmation).catch(() => undefined)
+        }
         else if (result.duplicateCharge) {
           // Duplicate/mismatched charge: refund it, never double-grant.
           await callTelegramBotApi(token, 'refundStarPayment', {

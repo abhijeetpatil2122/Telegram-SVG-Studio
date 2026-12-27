@@ -2384,6 +2384,13 @@ export type AdminPaymentStats = {
   totalStars: number
   unlocks: number
   unlocksByPreset: Record<string, number>
+  /** Transaction-history pagination (v8.14.2). Order records are
+      kept indefinitely in Blob (append-only ledger, nothing is
+      auto-deleted); the admin page lists them 20 per page. */
+  totalTransactions?: number
+  paymentPage?: number
+  paymentPageSize?: number
+  paymentTotalPages?: number
   recentPayments: Array<{
     id?: string; presetId?: string; presetName?: string
     stars?: number; username?: string; createdAt?: string
@@ -2663,32 +2670,64 @@ export function addPreviewWatermark(doc: Record<string, unknown>): Record<string
   return { ...doc, layers: [layer, ...layers] }
 }
 
+export async function paidUnlockOrder(
+  body: PresetParams, user: ValidatedInitData | null, presetId: string,
+): Promise<PaymentOrder | null> {
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim()
+  if (!token || !user) return null
+  const claims = verifyUnlockToken(body.unlockToken, token)
+  if (!claims || claims.uid !== user.user.id || claims.pid !== presetId
+    || claims.hash !== creationHashFor(body)) return null
+  const order = await loadOrder(claims.oid, token).catch(() => null)
+  return order && order.status === 'paid' && order.userId === user.user.id
+    && order.presetId === presetId && order.creationHash === claims.hash
+    ? order : null
+}
+
 export async function paidUnlockValid(
   body: PresetParams, user: ValidatedInitData | null, presetId: string,
 ): Promise<boolean> {
-  const token = process.env.TELEGRAM_BOT_TOKEN?.trim()
-  if (!token || !user) return false
-  const claims = verifyUnlockToken(body.unlockToken, token)
-  if (!claims || claims.uid !== user.user.id || claims.pid !== presetId
-    || claims.hash !== creationHashFor(body)) return false
-  const order = await loadOrder(claims.oid, token).catch(() => null)
-  return Boolean(order && order.status === 'paid' && order.userId === user.user.id
-    && order.presetId === presetId && order.creationHash === claims.hash)
+  return Boolean(await paidUnlockOrder(body, user, presetId))
 }
 
-export function statsFromOrders(orders: PaymentOrder[]): AdminPaymentStats & {
-  recentPayments: Array<{ orderId: string; presetId: string; presetName: string; stars: number; username?: string; createdAt: string; status: string }>
+/* One payment = one creation (v8.14.2). Before this, pay-status
+   re-issued an unlock token forever, so one payment re-exported
+   the same design indefinitely. Now the first successful export
+   stamps exportedAt; re-export / token re-issue are allowed only
+   inside a 15-minute grace window (lost response, Send retry),
+   then the creation is consumed and a new payment is required.
+   Sending the already-made file to chat stays allowed with the
+   token the editor holds (paidUnlockValid, no grace check). */
+export const PAID_EXPORT_GRACE_MS = 15 * 60 * 1000
+export function paidExportGraceExpired(
+  order: Pick<PaymentOrder, 'exportedAt'>, now = Date.now(),
+): boolean {
+  if (!order.exportedAt) return false
+  const exported = Date.parse(order.exportedAt)
+  return Number.isFinite(exported) && now - exported > PAID_EXPORT_GRACE_MS
+}
+
+export const PAYMENT_PAGE_SIZE = 20
+export function statsFromOrders(
+  orders: PaymentOrder[], page = 1, pageSize = PAYMENT_PAGE_SIZE,
+): AdminPaymentStats & {
+  recentPayments: Array<{ orderId: string; presetId: string; presetName: string; stars: number; username?: string; createdAt: string; status: string; chargeId?: string }>
 } {
   const paid = orders.filter(o => o.status === 'paid')
   const unlocksByPreset: Record<string, number> = {}
   for (const order of paid) unlocksByPreset[order.presetId] = (unlocksByPreset[order.presetId] ?? 0) + 1
-  const recent = [...orders]
+  const history = [...orders]
     .filter(o => o.status !== 'pending')
     .sort((a, b) => String(b.paidAt ?? b.createdAt).localeCompare(String(a.paidAt ?? a.createdAt)))
-    .slice(0, 50)
+  const safePageSize = Math.min(50, Math.max(1, Math.floor(pageSize) || PAYMENT_PAGE_SIZE))
+  const totalPages = Math.max(1, Math.ceil(history.length / safePageSize))
+  const safePage = Math.min(totalPages, Math.max(1, Math.floor(page) || 1))
+  const recent = history
+    .slice((safePage - 1) * safePageSize, safePage * safePageSize)
     .map(o => ({
       orderId: o.id, presetId: o.presetId, presetName: o.presetName, stars: o.stars,
       username: o.username, createdAt: o.paidAt ?? o.createdAt, status: o.status,
+      chargeId: o.chargeId,
     }))
   return {
     sales: paid.length,
@@ -2696,6 +2735,10 @@ export function statsFromOrders(orders: PaymentOrder[]): AdminPaymentStats & {
     unlocks: paid.length,
     unlocksByPreset,
     recentPayments: recent,
+    totalTransactions: history.length,
+    paymentPage: safePage,
+    paymentPageSize: safePageSize,
+    paymentTotalPages: totalPages,
   }
 }
 
@@ -2743,10 +2786,35 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (body.action === 'admin-refund') {
         const token = process.env.TELEGRAM_BOT_TOKEN?.trim()
         const orderId = String((body as { orderId?: unknown }).orderId || '')
+        // Manual refund (v8.14.2): by Telegram transaction/charge id.
+        // The order is looked up by charge id in the ledger; a charge
+        // with no local order can still be refunded when the owner
+        // also supplies the buyer's Telegram user id (refundStarPayment
+        // requires both).
+        const chargeId = String((body as { chargeId?: unknown }).chargeId || '').trim()
+        const manualUserId = Number((body as { userId?: unknown }).userId)
         if (!token || !process.env.BLOB_READ_WRITE_TOKEN) {
           return res.status(503).json({ error: 'Payments are not configured yet.' })
         }
-        const order = await loadOrder(orderId, token).catch(() => null)
+        let order = orderId ? await loadOrder(orderId, token).catch(() => null) : null
+        if (!order && chargeId) {
+          if (chargeId.length < 4 || chargeId.length > 256) {
+            return res.status(400).json({ error: 'That transaction id does not look right.' })
+          }
+          const orders = await listOrders().catch(() => [] as PaymentOrder[])
+          order = orders.find(o => o.chargeId === chargeId) ?? null
+          if (!order) {
+            if (!Number.isSafeInteger(manualUserId) || manualUserId <= 0) {
+              return res.status(404).json({
+                error: 'No StickerForge order has that transaction id. Add the buyer Telegram user id to refund it directly.',
+              })
+            }
+            await callTelegramBotApi(token, 'refundStarPayment', {
+              user_id: manualUserId, telegram_payment_charge_id: chargeId,
+            })
+            return res.status(200).json({ ok: true, manual: true })
+          }
+        }
         if (!order || order.status !== 'paid' || !order.chargeId) {
           return res.status(404).json({ error: 'That paid order was not found.' })
         }
@@ -2780,7 +2848,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           })),
           // Append-only order records are the ledger; legacy stats
           // file only fills in before the first real order exists.
-          stats: orders.length ? statsFromOrders(orders) : normalizePaymentStats(statsRaw),
+          stats: orders.length
+            ? statsFromOrders(orders, Number((body as { paymentPage?: unknown }).paymentPage) || 1)
+            : normalizePaymentStats(statsRaw),
           ownerFreeCreation: ownerFreeCreationFor(settings, admin.user.id),
         })
       }
@@ -2846,9 +2916,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!user || !token) return res.status(401).json({ error: 'Open StickerForge inside Telegram.' })
       const order = await loadOrder(orderId, token).catch(() => null)
       if (!order || order.userId !== user.user.id) return res.status(404).json({ error: 'Order not found.' })
+      // No token re-issue after the creation was exported and the
+      // grace window passed — one payment, one creation.
+      const consumed = order.status === 'paid' && paidExportGraceExpired(order)
       return res.status(200).json({
         status: order.status,
-        ...(order.status === 'paid' ? { unlockToken: unlockTokenForOrder(order, token) } : {}),
+        consumed,
+        ...(order.status === 'paid' && !consumed
+          ? { unlockToken: unlockTokenForOrder(order, token) } : {}),
       })
     }
 
@@ -2862,11 +2937,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (process.env.BLOB_READ_WRITE_TOKEN && !pricingReliable) {
         return res.status(503).json({ error: 'Pricing could not be verified — try again in a moment.' })
       }
-      if (locked && !(await paidUnlockValid(body, user, preset.id))) {
-        return res.status(402).json({
-          error: `This is a paid preset. Pay ${pricing.priceStars} Stars for this creation to unlock Make, Send and Download.`,
-          paid: true, priceStars: pricing.priceStars,
-        })
+      let paidOrder: PaymentOrder | null = null
+      if (locked) {
+        paidOrder = await paidUnlockOrder(body, user, preset.id)
+        if (!paidOrder) {
+          return res.status(402).json({
+            error: `This is a paid preset. Pay ${pricing.priceStars} Stars for this creation to unlock Make, Send and Download.`,
+            paid: true, priceStars: pricing.priceStars,
+          })
+        }
+        if (paidExportGraceExpired(paidOrder)) {
+          return res.status(402).json({
+            error: 'This payment already created its sticker. A new creation needs a new payment.',
+            paid: true, priceStars: pricing.priceStars, consumed: true,
+          })
+        }
       }
       const doc = await buildPresetFromParams({ ...body, preview: false })
       const tgs = gzipSync(Buffer.from(JSON.stringify(doc)))
@@ -2874,6 +2959,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(422).json({
           error: `This design is ${Math.ceil(tgs.byteLength / 1024)} KB, over Telegram's 64 KB TGS limit. Shorten the text or use a simpler logo.`,
         })
+      }
+      if (paidOrder && !paidOrder.exportedAt) {
+        const token = process.env.TELEGRAM_BOT_TOKEN?.trim()
+        if (token) {
+          await saveOrder(
+            { ...paidOrder, exportedAt: new Date().toISOString() }, token,
+          ).catch(() => undefined)
+        }
       }
       return res.status(200).json({ doc, tgsBase64: tgs.toString('base64'), tgsBytes: tgs.byteLength })
     }

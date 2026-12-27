@@ -208,6 +208,9 @@ export type PaymentOrder = {
   paidAt?: string
   chargeId?: string
   refundedAt?: string
+  /** First successful export of the paid creation (v8.14.2):
+      bounds token re-issue / re-export to a short grace window. */
+  exportedAt?: string
 }
 
 export function stableStringify(value: unknown): string {
@@ -266,12 +269,17 @@ export function blobOrderStore(): OrderStore {
       let cursor: string | undefined
       for (let page = 0; page < 10; page++) {
         const result = await list({ prefix, cursor, limit: 1000 })
-        const fetched = await Promise.all(result.blobs.map(async blob => {
-          try {
-            const response = await fetch(blob.url, { signal: AbortSignal.timeout(5000) })
-            return response.ok ? await response.json() as PaymentOrder : null
-          } catch { return null }
-        }))
+        // Batched: a full page is 1000 blobs; fetching them all in
+        // parallel stampedes Blob + the function. 25 at a time.
+        const fetched: Array<PaymentOrder | null> = []
+        for (let i = 0; i < result.blobs.length; i += 25) {
+          fetched.push(...await Promise.all(result.blobs.slice(i, i + 25).map(async blob => {
+            try {
+              const response = await fetch(blob.url, { signal: AbortSignal.timeout(5000) })
+              return response.ok ? await response.json() as PaymentOrder : null
+            } catch { return null }
+          })))
+        }
         orders.push(...fetched.filter((o): o is PaymentOrder => Boolean(o && o.id)))
         if (!result.hasMore || !result.cursor) break
         cursor = result.cursor

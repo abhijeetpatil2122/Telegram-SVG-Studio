@@ -1,4 +1,4 @@
-# StickerForge — Preset TGS Sticker Studio (v8.14.1)
+# StickerForge — Preset TGS Sticker Studio (v8.14.2)
 
 StickerForge is a Telegram-only Mini App (@TgsForgeBot) built around
 **preset animated TGS templates**: pick a pre-made animation, drop in your
@@ -42,6 +42,14 @@ paid orders. Payments use the official Stars flow: server
 `successful_payment` recorded exactly once by charge id → signed
 unlock token bound to user + preset + exact creation hash; export and
 send re-verify the paid order server-side (dev key cannot unlock).
+Payment only unlocks: the Mini App shows a success notice and the user
+taps Create themselves (nothing is created or saved to Inventory in
+the background; the bot also sends a payment confirmation naming the
+preset). One payment is one creation: the first export stamps the
+order, and re-export/token re-issue stop after a 15-minute grace
+window. Transaction history is kept indefinitely as append-only Blob
+order records and listed in admin 20 per page, with icon refunds per
+row plus a manual refund by Telegram transaction/charge id.
 Bot commands: /start, /create, /help, /terms, /support, /paysupport.
 After deploying, run bot setup once (`POST /api/bot?action=setup`) so
 the webhook allows `pre_checkout_query` updates.

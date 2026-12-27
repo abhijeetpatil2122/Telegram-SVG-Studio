@@ -106,7 +106,7 @@ describe('editor preview rebuild scope (v8.2.1)', () => {
     expect(editor).toContain('const { authHeaders, setNotice } = ctx')
     expect(editor).toContain('}, [presetParams, authHeaders])')
     expect(editor).not.toContain('[presetParams, ctx]')
-    expect(editor).toContain('}, [buildDoc, setNotice])')
+    expect(editor).toContain('}, [buildDoc, presetParams, locked, unlockToken, setNotice])')
   })
 
   it('ctx is memoized and notice/CTA are not ctx fields', () => {

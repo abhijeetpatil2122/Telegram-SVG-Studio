@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { RefreshCw, ShieldCheck } from 'lucide-react'
+import { ChevronLeft, ChevronRight, RefreshCw, ShieldCheck, Undo2 } from 'lucide-react'
 import type { Ctx } from '../app/types'
 import { Spinner, Switch, TelegramStar } from './ui'
 
@@ -30,7 +30,12 @@ type AdminStats = {
     username?: string
     createdAt?: string
     status?: string
+    chargeId?: string
   }>
+  totalTransactions?: number
+  paymentPage?: number
+  paymentPageSize?: number
+  paymentTotalPages?: number
 }
 
 const EMPTY_STATS: AdminStats = {
@@ -46,14 +51,17 @@ export function AdminScreen({ ctx }: { ctx: Ctx }) {
   const [ownerFreeBusy, setOwnerFreeBusy] = useState(false)
   const [busyId, setBusyId] = useState('')
   const [error, setError] = useState('')
+  const [manualChargeId, setManualChargeId] = useState('')
+  const [manualUserId, setManualUserId] = useState('')
+  const [manualBusy, setManualBusy] = useState(false)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (paymentPage = 1) => {
     setLoading(true)
     try {
       const response = await fetch('/api/preset', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...ctx.authHeaders() },
-        body: JSON.stringify({ action: 'admin-get' }),
+        body: JSON.stringify({ action: 'admin-get', paymentPage }),
       })
       const data = await response.json().catch(() => ({})) as {
         error?: string; presets?: AdminPreset[]; stats?: AdminStats; ownerFreeCreation?: boolean
@@ -103,11 +111,38 @@ export function AdminScreen({ ctx }: { ctx: Ctx }) {
       const data = await response.json().catch(() => ({})) as { error?: string }
       if (!response.ok) throw new Error(data.error || 'Refund failed.')
       ctx.setNotice('Stars refunded to the buyer.')
-      await load()
+      await load(stats.paymentPage ?? 1)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Refund failed.')
     } finally {
       setBusyId('')
+    }
+  }
+
+  const manualRefund = async () => {
+    const chargeId = manualChargeId.trim()
+    if (!chargeId || manualBusy) return
+    setManualBusy(true)
+    setError('')
+    try {
+      const response = await fetch('/api/preset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...ctx.authHeaders() },
+        body: JSON.stringify({
+          action: 'admin-refund', chargeId,
+          ...(manualUserId.trim() ? { userId: Number(manualUserId.trim()) } : {}),
+        }),
+      })
+      const data = await response.json().catch(() => ({})) as { error?: string }
+      if (!response.ok) throw new Error(data.error || 'Refund failed.')
+      ctx.setNotice('Stars refunded to the buyer.')
+      setManualChargeId('')
+      setManualUserId('')
+      await load(stats.paymentPage ?? 1)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Refund failed.')
+    } finally {
+      setManualBusy(false)
     }
   }
 
@@ -189,7 +224,7 @@ export function AdminScreen({ ctx }: { ctx: Ctx }) {
             <h2 className="group-head">Recent payments</h2>
             {stats.recentPayments.length ? (
               <div className="admin-recent">
-                {stats.recentPayments.slice(0, 20).map((payment, i) => (
+                {stats.recentPayments.map((payment, i) => (
                   <div key={payment.orderId ?? i} className="admin-recent-row">
                     <span className="row-text">
                       <strong>{payment.presetName || payment.presetId || 'Preset'}</strong>
@@ -203,10 +238,12 @@ export function AdminScreen({ ctx }: { ctx: Ctx }) {
                       <TelegramStar size={13} />{payment.stars ?? 0}
                     </span>
                     {payment.orderId && payment.status !== 'refunded' && (
-                      <button type="button" className="admin-save admin-refund"
+                      <button type="button" className="admin-refund-btn"
+                        aria-label={`Refund ${payment.presetName || 'payment'}`}
+                        title="Refund Stars"
                         disabled={busyId === payment.orderId}
                         onClick={() => void refund(payment.orderId!)}>
-                        {busyId === payment.orderId ? <Spinner size={14} /> : 'Refund'}
+                        {busyId === payment.orderId ? <Spinner size={16} /> : <Undo2 size={17} />}
                       </button>
                     )}
                   </div>
@@ -215,6 +252,47 @@ export function AdminScreen({ ctx }: { ctx: Ctx }) {
             ) : (
               <p className="admin-empty">No payments yet — sales, Stars and unlocks will appear here.</p>
             )}
+            {(stats.totalTransactions ?? 0) > 0 && (
+              <div className="admin-history-foot">
+                <span>
+                  {stats.totalTransactions} transactions · kept indefinitely ·{' '}
+                  page {stats.paymentPage ?? 1} of {stats.paymentTotalPages ?? 1}
+                </span>
+                <span className="admin-pager">
+                  <button type="button" aria-label="Previous payments page"
+                    disabled={loading || (stats.paymentPage ?? 1) <= 1}
+                    onClick={() => void load((stats.paymentPage ?? 1) - 1)}>
+                    <ChevronLeft size={17} />
+                  </button>
+                  <button type="button" aria-label="Next payments page"
+                    disabled={loading || (stats.paymentPage ?? 1) >= (stats.paymentTotalPages ?? 1)}
+                    onClick={() => void load((stats.paymentPage ?? 1) + 1)}>
+                    <ChevronRight size={17} />
+                  </button>
+                </span>
+              </div>
+            )}
+            <div className="admin-manual-refund">
+              <p className="field-label">Manual refund</p>
+              <div className="admin-manual-row">
+                <input className="text-input" value={manualChargeId}
+                  placeholder="Telegram transaction id"
+                  aria-label="Telegram transaction id for manual refund"
+                  autoCapitalize="off" autoCorrect="off" spellCheck={false}
+                  onChange={e => setManualChargeId(e.target.value)} />
+                <button type="button" className="admin-manual-btn"
+                  aria-label="Refund by transaction id" title="Refund by transaction id"
+                  disabled={!manualChargeId.trim() || manualBusy}
+                  onClick={() => void manualRefund()}>
+                  {manualBusy ? <Spinner size={16} /> : <Undo2 size={17} />}
+                </button>
+              </div>
+              <input className="text-input" value={manualUserId} inputMode="numeric"
+                placeholder="Buyer Telegram user id (only if not in history above)"
+                aria-label="Buyer Telegram user id for manual refund"
+                onChange={e => setManualUserId(e.target.value.replace(/[^0-9]/g, ''))} />
+              <p className="hint">Paste the charge/transaction id from Telegram. If it is in the history above, that is enough.</p>
+            </div>
           </div>
 
           <div className="card grouped-card">

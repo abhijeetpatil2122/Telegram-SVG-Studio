@@ -229,7 +229,18 @@ export default function App() {
   useEffect(() => {
     if (!insideTelegram && !devBypass) return
     let alive = true
+    let inFlight = false
+    let lastLoadAt = 0
     const loadCatalog = () => {
+      // Focus + visibilitychange fire together when returning from
+      // the invoice sheet; without this guard both fetched and the
+      // editor preview rebuilt twice. One in-flight load at a time,
+      // and event-driven reloads within 2s of the last are dropped
+      // (the 15s interval still keeps pricing live).
+      const now = Date.now()
+      if (inFlight || now - lastLoadAt < 2000) return
+      inFlight = true
+      lastLoadAt = now
       fetch('/api/preset', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders() },
@@ -240,6 +251,7 @@ export default function App() {
         setIsAdmin(Boolean(d.isAdmin))
         if (typeof d.ownerFreeCreation === 'boolean') setOwnerFreeCreationState(d.ownerFreeCreation)
       }).catch(() => { /* code defaults stay */ })
+        .finally(() => { inFlight = false })
     }
     loadCatalog()
     const timer = window.setInterval(loadCatalog, 15000)

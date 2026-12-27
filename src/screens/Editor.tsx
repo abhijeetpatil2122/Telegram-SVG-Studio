@@ -13,7 +13,7 @@ import { haptic } from '../lib/telegram'
 
 const ColourPicker = lazy(() => import('../components/ColourPicker').then(m => ({ default: m.ColourPicker })))
 
-type EditorResult = { tgs: Blob; png: Blob | null; webp: Blob | null; bytes: number }
+type EditorResult = { tgs: Blob; png: Blob | null; webp: Blob | null; bytes: number; signature: string }
 
 /* 18+ editor blur (v8.7.0): blurred presets open with the editor
    preview blurred too; the 18+ mark on the stage toggles it. State
@@ -108,7 +108,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     shirtContent, shirtText,
     shirtLogoSvg: shirtContent === 'logo' ? shirtLogoSvg : undefined,
     shirtStyle: { colour: shirtColour, ...shirtPlacement },
-  }), [preset, text, secondaryText, content, logoSvg, fontId, customFont, accent, mode, gentleMotion,
+  }), [preset.id, text, secondaryText, content, logoSvg, fontId, customFont, accent, mode, gentleMotion,
     shirtContent, shirtText, shirtLogoSvg, shirtColour, shirtPlacement,
     colour, gradient, gradientTo, outline, outlineWidth, outlineColour, size, dx, dy, rotation]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -144,8 +144,22 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     link.href = 'https://fonts.googleapis.com/css2?family=Anton&family=Roboto:wght@500;700;900&family=Open+Sans:wght@600;800&family=Montserrat:wght@600;800&family=Poppins:wght@600;800&family=Lobster&family=Luckiest+Guy&family=Baloo+2:wght@600;800&family=Big+Shoulders+Display:wght@700;900&family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Fredoka:wght@500;700&family=JetBrains+Mono:wght@700;800&family=Pacifico&family=Playfair+Display:wght@700;900&family=Rubik+Mono+One&family=Russo+One&family=Saira+Stencil+One&family=Space+Grotesk:wght@500;700&display=swap'
     document.head.appendChild(link)
   }, [])
-  const previewVersion = useRef(0)
+  // A made result belongs to one exact design (+ output target).
+  // Customising again removes the old "TGS ready" send/download
+  // section immediately instead of leaving a stale (locked) one.
+  const resultSignature = `${creationSignature}|${target}`
   useEffect(() => {
+    if (result && result.signature !== resultSignature) setResult(null)
+  }, [result, resultSignature])
+  const previewVersion = useRef(0)
+  const lastPreviewSignature = useRef('')
+  useEffect(() => {
+    // Dedupe (v8.14.2): identical preview params never rebuild —
+    // catalog polls / notice toasts / CTA changes must not restart
+    // the TGS player. Only a real design change rebuilds.
+    const signature = `${locked}|${unlockToken ?? ''}|${JSON.stringify(presetParams('preview'))}`
+    if (signature === lastPreviewSignature.current) return
+    lastPreviewSignature.current = signature
     const version = ++previewVersion.current
     setPreviewState(prev => (prev === 'ready' ? 'updating' : 'loading'))
     const timer = window.setTimeout(() => {
@@ -156,12 +170,13 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
         })
         .catch(error => {
           if (previewVersion.current !== version) return
+          lastPreviewSignature.current = '' // allow a retry of the same design
           setPreviewState('ready')
           setNotice(error instanceof Error ? error.message : 'Preview could not be built.')
         })
     }, 240)
     return () => window.clearTimeout(timer)
-  }, [buildDoc, setNotice])
+  }, [buildDoc, presetParams, locked, unlockToken, setNotice])
 
   const pickLogo = async (file: File, target: 'main' | 'shirt' = 'main') => {
     const setFile = target === 'shirt' ? setShirtLogoFile : setLogoFile
@@ -233,6 +248,10 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   }
 
   const make = async (token = unlockToken) => {
+    if (locked && !token) {
+      ctx.setNotice(`Pay ${priceStars} Stars for this creation first — preview stays free.`)
+      return
+    }
     setBusy(true); setResult(null)
     try {
       const response = await fetch('/api/preset', {
@@ -249,7 +268,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
         stillFrame(built, px, 'image/png'),
         stillFrame(built, px, 'image/webp'),
       ])
-      setResult({ tgs, png, webp, bytes: tgs.size })
+      setResult({ tgs, png, webp, bytes: tgs.size, signature: resultSignature })
       await ctx.saveCreation(`${preset.name}: ${content === 'logo' ? (logoFile?.name || 'logo') : text}`,
         target === 'emoji' ? 'Preset emoji' : 'Preset sticker', tgs, `${preset.id}.tgs`, png)
       haptic(ctx.tg, 'success')
@@ -258,7 +277,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     } finally { setBusy(false) }
   }
 
-  const payAndMake = async () => {
+  const payToUnlock = async () => {
     if (paying || busy) return
     if (!ctx.tg?.openInvoice) {
       ctx.setNotice('Open StickerForge inside Telegram to pay with Stars.')
@@ -296,14 +315,18 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
         })
         const state = await check.json().catch(() => ({})) as { status?: string; unlockToken?: string }
         if (state.status === 'paid' && state.unlockToken) {
+          // Payment only unlocks — nothing is created in the
+          // background and nothing enters Inventory here. The user
+          // taps Create themselves when ready.
           setUnlock({ signature: creationSignature, token: state.unlockToken })
-          ctx.setNotice('Paid — making your creation now.')
-          await make(state.unlockToken)
+          setPaidInfoOpen(false)
+          haptic(ctx.tg, 'success')
+          ctx.setNotice(`Payment successful — ${preset.name} is unlocked for this design. Tap Create TGS sticker to make it.`)
           return
         }
         await new Promise(resolve => window.setTimeout(resolve, 750))
       }
-      ctx.setNotice('Payment received is still confirming. Tap Make again in a moment — do not pay twice for the same design.')
+      ctx.setNotice('Payment is still confirming. Wait a moment, then tap the pay button again to check — do not pay twice for the same design.')
     } catch (error) {
       ctx.setNotice(error instanceof Error ? error.message : 'Payment failed.')
     } finally { setPaying(false) }
@@ -383,8 +406,9 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     label: paying ? 'Waiting for payment…'
       : busy ? 'Making…'
       : locked && !creationUnlocked ? `Pay ${priceStars} Stars to create`
+      : locked && creationUnlocked ? 'Create TGS sticker'
       : 'Make TGS sticker',
-    onClick: () => void (locked && !creationUnlocked ? payAndMake() : make()),
+    onClick: () => void (locked && !creationUnlocked ? payToUnlock() : make()),
     busy: busy || paying,
   })
   return (
@@ -402,9 +426,8 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
           {paidInfoOpen && (
             <div className="paid-lock-tip" role="note">
               Preview with your branding is free (lightly watermarked until paid).
-              Make, Send and Download unlock only after payment for this exact design.
-              One-time payment — check your creation carefully before paying;
-              changing the design after paying is a new creation.
+              Make, Send and Download unlock only after payment for this exact design.{' '}
+              <strong className="paid-lock-warning">One-time payment — check your creation carefully before paying; changing the design after paying is a new creation.</strong>
             </div>
           )}
         </div>
@@ -778,7 +801,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
       </div>
 
 
-      {result && (
+      {result && result.signature === resultSignature && (
         <section className="card result-card grouped-card">
           <p className="result-meta">TGS ready · {formatBytes(result.bytes)} · {preset.name}</p>
           <SendRow ctx={ctx} blob={result.tgs} filename={`${preset.id}.tgs`} type="application/x-tgsticker" label="TGS"

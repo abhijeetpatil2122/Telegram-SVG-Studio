@@ -122,7 +122,8 @@ export function GlideTabs<T extends string>({ options, value, onChange, label }:
     const measure = (scroll: boolean) => {
       const active = track.querySelector<HTMLElement>('[data-active="1"]')
       if (!active) return
-      setIndicator({ x: active.offsetLeft, w: active.offsetWidth })
+      setIndicator(prev => (prev && prev.x === active.offsetLeft && prev.w === active.offsetWidth
+        ? prev : { x: active.offsetLeft, w: active.offsetWidth }))
       // Only scroll on an actual selection change, and only when the
       // active tab is out of view. Scrolling on first measure made the
       // indicator visibly drift after it appeared.
@@ -135,16 +136,32 @@ export function GlideTabs<T extends string>({ options, value, onChange, label }:
     }
     measure(!firstMeasure.current)
     firstMeasure.current = false
-    const raf = requestAnimationFrame(() => setSettled(true))
+    // v8.14.2 (Inventory "All" pill wrong on first paint): the first
+    // measure can run before fonts/layout settle, and the track
+    // itself never resizes afterwards, so nothing corrected it.
+    // Re-measure on the next frames, when fonts land, on window
+    // resize, and whenever any tab button itself resizes.
+    const raf = requestAnimationFrame(() => {
+      measure(false)
+      requestAnimationFrame(() => { measure(false); setSettled(true) })
+    })
+    document.fonts?.ready.then(() => measure(false)).catch(() => {})
+    const onResize = () => measure(false)
+    window.addEventListener('resize', onResize)
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => measure(false)) : null
     ro?.observe(track)
-    return () => { cancelAnimationFrame(raf); ro?.disconnect() }
+    track.querySelectorAll('button').forEach(button => ro?.observe(button))
+    return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener('resize', onResize)
+      ro?.disconnect()
+    }
   }, [value, options.length])
   return (
     <div ref={trackRef} className={`chip-row pill-tabs glide-tabs${settled ? ' is-settled' : ''}`} role="tablist" aria-label={label}>
       {indicator && (
         <span className="glide-indicator" aria-hidden="true"
-          style={{ transform: `translateX(${indicator.x}px) scaleX(${indicator.w / 100})` }} />
+          style={{ width: `${indicator.w}px`, transform: `translateX(${indicator.x}px)` }} />
       )}
       {options.map(option => (
         <button key={option.value} type="button" role="tab"

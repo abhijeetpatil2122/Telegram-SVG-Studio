@@ -1,4 +1,4 @@
-/* StickerForge v8.14.1 design system — Telegram Android grouped style.
+/* StickerForge v8.14.2 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
@@ -2196,3 +2196,38 @@ button.preset-blur-badge.editor-blur-toggle.is-off { opacity: .5; }
   animation: category-menu-in .2s var(--glide, ease);
 }
 .admin-owner-free small { display: block; color: var(--muted); font-weight: 500; margin-top: 2px; }
+
+/* ---------- v8.14.2: payment UX fixes ---------- */
+/* Exact one-time-payment warning in Telegram destructive colour. */
+.paid-lock-warning { color: var(--tg-theme-destructive-text-color, var(--danger)); font-weight: 700; }
+/* Glide indicator carries its real width now (scaleX of a 100px
+   base distorted the radius on the small first Inventory pill). */
+.glide-indicator { transition: transform .28s var(--glide, ease); }
+/* Admin refund: compact icon button, not a small long-text pill. */
+.admin-refund-btn, .admin-manual-btn {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 38px; height: 38px; border-radius: 999px;
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
+  color: var(--danger);
+  transition: transform .18s var(--glide, ease), opacity .18s ease;
+}
+.admin-refund-btn:active, .admin-manual-btn:active { transform: scale(.94); }
+.admin-refund-btn:disabled, .admin-manual-btn:disabled { opacity: .45; }
+.admin-history-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding-top: 10px; color: var(--muted); font-size: 12.5px;
+}
+.admin-pager { display: inline-flex; gap: 6px; flex: none; }
+.admin-pager button {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; border-radius: 999px;
+  background: var(--surface-2); color: var(--text);
+}
+.admin-pager button:disabled { opacity: .4; }
+.admin-manual-refund {
+  display: flex; flex-direction: column; gap: 8px;
+  margin-top: 14px; padding-top: 14px;
+  border-top: 1px solid var(--separator);
+}
+.admin-manual-row { display: flex; gap: 8px; align-items: center; }
+.admin-manual-row .text-input { flex: 1; min-width: 0; }
