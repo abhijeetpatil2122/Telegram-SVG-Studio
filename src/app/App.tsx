@@ -521,8 +521,9 @@ export default function App() {
         </div>
       </div>
       {cta && (
-        <div className="action-bar">
-          <button type="button" className="btn btn-primary cta-main" disabled={cta.disabled || cta.busy} onClick={cta.onClick}>
+        <div className={`action-bar${cta.hidden ? ' is-hidden' : ''}`} aria-hidden={cta.hidden || undefined}>
+          <button type="button" className="btn btn-primary cta-main" disabled={cta.disabled || cta.busy || cta.hidden}
+            tabIndex={cta.hidden ? -1 : undefined} onClick={cta.onClick}>
             {cta.busy ? <Spinner size={18} /> : <Wand2 size={18} />} {cta.label}
           </button>
         </div>

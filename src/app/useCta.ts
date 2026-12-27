@@ -11,5 +11,5 @@ export function useCta(ctx: Ctx, cta: CtaState) {
     ctx.setCta({ ...ref.current, onClick: () => ref.current.onClick() })
     return () => ctx.setCta(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cta.label, cta.disabled, cta.busy])
+  }, [cta.label, cta.disabled, cta.busy, cta.hidden])
 }

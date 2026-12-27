@@ -715,13 +715,20 @@ const pepeBanner: PresetDef = {
    opacity cloned from ind 9 (same fade), originals hidden, slot
    authored in parent space at the settled hello bounds
    (x-4..185, y16..107, centre 91,62). Slot groups arrive one per
-   LINE (textToLineSlotGroups); each line group carries a trim-path
-   erase extracted from the original stroke layers above — a single
-   line wipes over the full 158-204.6 window, two lines take the
-   first stroke's exact keyframes (158-178.2) and the last
-   stroke's (180-204.6), more groups interpolate across the three
-   extracted timings. Card/preview AS-IS with the
-   original hello; empty slot exports the exact supplied original. */
+   LINE (textToLineSlotGroups). Erase (v8.14.7): the original
+   trim-paths wipe OPEN strokes along the writing path, but custom
+   words are closed filled glyph outlines — trimming those chases
+   each letter's contour (letters dissolve piecemeal, and lottie-web
+   vs rlottie disagree on a trim placed after the fill). So each
+   line is its own layer under an alpha-matte rect (td/tt, the
+   Store Duck in-comp pattern) anchored at the line's right edge;
+   the matte scale-x 100->0 sweeps the erase front left-to-right
+   across the line bbox on the original stroke timings/easing — a
+   single line over the full 158-204.6 window, two lines take the
+   first stroke's exact window (158-178.2) and the last stroke's
+   (180-204.6), more groups interpolate across the three extracted
+   timings. Card/preview AS-IS with the original hello; empty slot
+   exports the exact supplied original. */
 const helloDuck: PresetDef = {
   id: 'hello-duck', category: 'characters', slotType: 'text', name: 'Hello Duck', sub: 'Duck writing your words on paper',
   defaultText: '', defaultColour: '#3a4772', defaultAccent: '#3a4772', multiline: true,
@@ -739,56 +746,93 @@ const helloDuck: PresetDef = {
     if (hello.some(l => !l)) throw new Error('Hello Duck hello layers not found')
     // Extract the original per-stroke trim-path erases BEFORE hiding
     // the hello layers: ind 7 wipes 158-178.2, ind 8 168-185.3,
-    // ind 9 180-204.6 (comp time). Custom lines reuse these exact
-    // keyframes/easing instead of just fading with the layer.
+    // ind 9 180-204.6 (comp time). Only their windows/easing are
+    // reused (see the matte note above) — never the trim itself.
     const trims = hello.map(l =>
       (l!.shapes as LottieDoc[]).find(s => s.ty === 'tm') as LottieDoc | undefined)
     if (trims.some(t => !t)) throw new Error('Hello Duck trim paths not found')
-    const trimFor = (index: number, count: number): LottieDoc => {
+    // Erase window for a line: { t0, t1, ease } where ease is the
+    // original stroke's start-keyframe i/o. The matte scale-x runs
+    // 100->0 with that same easing, so the front's progress curve
+    // is exactly the original trim's (renderer interpolates
+    // 100 + (0-100) * easedProgress).
+    const windowFor = (index: number, count: number) => {
       const first = trims[0]!, last = trims[trims.length - 1]!
+      const win = (tm: LottieDoc) => ({
+        t0: tm.s.k[0].t as number,
+        t1: tm.s.k[tm.s.k.length - 1].t as number,
+        i: cloneDoc(tm.s.k[0].i), o: cloneDoc(tm.s.k[0].o),
+      })
       if (count <= 1) {
         // One line wipes across the whole original erase window.
-        const tm = cloneDoc(first)
-        tm.s.k = [cloneDoc(first.s.k[0]), cloneDoc(last.s.k[last.s.k.length - 1])]
-        return tm
+        return { ...win(first), t1: win(last).t1 }
       }
       // Spread lines across the extracted stroke timings: first line
       // = first stroke, last line = last stroke, in between exact
-      // clones (3 groups) or interpolated start/end (4+ groups).
+      // windows (3 groups) or interpolated start/end (4+ groups).
       const pos = index * (trims.length - 1) / (count - 1)
       const lo = Math.floor(pos), hi = Math.ceil(pos)
-      if (lo === hi) return cloneDoc(trims[lo]!)
-      const a = trims[lo]!, b = trims[hi]!, f = pos - lo
-      const tm = cloneDoc(a)
-      const start = a.s.k[0], end = a.s.k[a.s.k.length - 1]
-      const bStart = b.s.k[0], bEnd = b.s.k[b.s.k.length - 1]
-      tm.s.k = [
-        { ...cloneDoc(start), t: r2(start.t + (bStart.t - start.t) * f) },
-        { ...cloneDoc(end), t: r2(end.t + (bEnd.t - end.t) * f) },
-      ]
-      return tm
+      if (lo === hi) return win(trims[lo]!)
+      const a = win(trims[lo]!), b = win(trims[hi]!), f = pos - lo
+      return { ...a, t0: r2(a.t0 + (b.t0 - a.t0) * f), t1: r2(a.t1 + (b.t1 - a.t1) * f) }
     }
     for (const l of hello) l!.hd = true
     // Clone-method sync: same parent (paper flip) and the hello
     // layers' own opacity keyframes (fade in/out), shapes swapped.
-    // One group per line, each with its trim-path erase inserted
-    // before the group transform (the notebook pen-line pattern).
-    const content = {
-      ddd: 0, ind: 31, ty: 4, nm: 'Hello Duck content', parent: 2, sr: 1,
-      ks: {
-        o: cloneDoc(hello[2]!.ks.o), r: stat(0),
-        p: stat([0, 0, 0]), a: stat([0, 0, 0]), s: stat([100, 100, 100]),
-      },
-      ao: 0,
-      shapes: slot.map((g, i) => {
-        const group = grp(g.paths, { ...g })
-        group.nm = `Hello Duck line ${i + 1}`
-        group.it.splice(group.it.length - 1, 0, trimFor(i, slot.length))
-        return group
-      }),
-      ip: 0, op: 300, st: 0, bm: 0,
-    }
-    layers.splice(layers.indexOf(hello[0]!), 0, content)
+    // One content layer per line, each directly under its own
+    // alpha-matte rect (td=1 above tt=1) that sweeps the erase
+    // front left-to-right across that line's bbox.
+    const built: LottieDoc[] = []
+    slot.forEach((g, i) => {
+      const b = boundsOf(g.paths)
+      // Pad past outline stroke + antialiasing so nothing is
+      // clipped before its erase window starts.
+      const pad = (g.strokeWidth ?? 0) / 2 + 3
+      const left = r2(b.minX - pad), right = r2(b.maxX + pad)
+      const top = r2(b.minY - pad), bottom = r2(b.maxY + pad)
+      const cy = r2((top + bottom) / 2)
+      const w = windowFor(i, slot.length)
+      const rect: ShapePath = {
+        v: [[left, top], [right, top], [right, bottom], [left, bottom]],
+        i: [[0, 0], [0, 0], [0, 0], [0, 0]],
+        o: [[0, 0], [0, 0], [0, 0], [0, 0]],
+        c: true,
+      }
+      const matteGroup = grp([rect], { fill: '#000000' })
+      matteGroup.nm = `Hello Duck erase ${i + 1}`
+      // Anchor at the right edge: scale-x 100->0 pulls the left
+      // (erase-front) edge across to the right edge.
+      matteGroup.it[matteGroup.it.length - 1] = {
+        ty: 'tr',
+        p: stat([right, cy]), a: stat([right, cy]),
+        s: { a: 1, k: [
+          { i: w.i, o: w.o, t: w.t0, s: [100, 100] },
+          { t: w.t1, s: [0, 100] },
+        ] },
+        r: stat(0), o: stat(100), nm: 'Transform',
+      }
+      built.push({
+        ddd: 0, ind: 31 + i * 2, ty: 4, nm: `Hello Duck erase matte ${i + 1}`,
+        parent: 2, td: 1, sr: 1,
+        ks: {
+          o: stat(100), r: stat(0),
+          p: stat([0, 0, 0]), a: stat([0, 0, 0]), s: stat([100, 100, 100]),
+        },
+        ao: 0, shapes: [matteGroup], ip: 0, op: 300, st: 0, bm: 0,
+      })
+      const group = grp(g.paths, { ...g })
+      group.nm = `Hello Duck line ${i + 1}`
+      built.push({
+        ddd: 0, ind: 32 + i * 2, ty: 4, nm: i === 0 ? 'Hello Duck content' : `Hello Duck content ${i + 1}`,
+        parent: 2, tt: 1, sr: 1,
+        ks: {
+          o: cloneDoc(hello[2]!.ks.o), r: stat(0),
+          p: stat([0, 0, 0]), a: stat([0, 0, 0]), s: stat([100, 100, 100]),
+        },
+        ao: 0, shapes: [group], ip: 0, op: 300, st: 0, bm: 0,
+      })
+    })
+    layers.splice(layers.indexOf(hello[0]!), 0, ...built)
     return doc
   },
 }

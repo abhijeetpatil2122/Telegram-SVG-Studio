@@ -246,7 +246,7 @@ async function handleSend(req: VercelRequest, res: VercelResponse) {
    lives only in Vercel env (TELEGRAM_BOT_TOKEN); never hardcode it.
    Setup (once, after adding the token + redeploying):
      setWebhook  url=https://<deployment>/api/bot  secret_token=<TELEGRAM_WEBHOOK_SECRET>
-     setChatMenuButton  menu_button={"type":"web_app","text":"Open StickerForge","web_app":{"url":"<MINIAPP_URL>"}}
+     setChatMenuButton  menu_button={"type":"web_app","text":"StickerForge","web_app":{"url":"<MINIAPP_URL>"}}
    See README "Bot (@TgsForgeBot)". */
 async function handleWebhook(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
@@ -363,7 +363,7 @@ async function handleSetup(req: VercelRequest, res: VercelResponse) {
     })
     step='setChatMenuButton'
     const menuButton = await callTelegramBotApi(token, 'setChatMenuButton', {
-      menu_button: JSON.stringify({ type: 'web_app', text: 'Open StickerForge', web_app: { url } }),
+      menu_button: JSON.stringify({ type: 'web_app', text: 'StickerForge', web_app: { url } }),
     })
     step='setMyCommands'
     const commands = await callTelegramBotApi(token, 'setMyCommands', {

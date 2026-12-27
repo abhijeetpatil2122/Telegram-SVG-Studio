@@ -10,7 +10,7 @@ import {
 import type { Ctx } from '../src/app/types.js'
 
 /* Untouched-default gate + both text/logo customisation.
-   Default preset: Buy/Create CTA disabled with a clear hint until
+   Default preset: no Buy/Create CTA and no hint line until
    something meaningful changes (paid and free). slotType 'both':
    words and logo are independent — switching the Words/Logo
    editing focus resets neither, and params carry both when both
@@ -97,32 +97,42 @@ describe('untouched default cannot be bought/created', () => {
     })).toBe(false)
   })
 
-  it('CTA is disabled with a hint pill until customised; paid unlock excepted', () => {
+  it('CTA hidden (no hint line) until customised; paid unlock excepted', () => {
     const editor = readFileSync(new URL('../src/screens/Editor.tsx', import.meta.url), 'utf8')
     expect(editor).toContain('const awaitingCustomisation = !customised && !unlockToken')
+    expect(editor).toContain('hidden: awaitingCustomisation')
     expect(editor).toContain('disabled: awaitingCustomisation || logoBusy || shirtLogoBusy')
-    expect(editor).toContain("'Customise first to create'")
-    expect(editor).toContain('Customise something first')
-    expect(editor).toContain('to unlock {locked ?')
-    // Defence in depth behind the disabled CTA.
+    // No customise-first hint line or label anywhere (v8.14.7).
+    expect(editor).not.toContain('Customise something first')
+    expect(editor).not.toContain('Customise first to create')
+    // Defence in depth behind the hidden CTA.
     expect(editor).toContain('if (!customised && !token)')
     expect(editor).toContain('if (!customised && !unlockToken)')
+    // Shell keeps the bar mounted and glides it in/out.
+    const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8')
+    expect(app).toContain("cta.hidden ? ' is-hidden' : ''")
+    const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+    expect(css).toContain('.action-bar.is-hidden')
+    expect(css).toContain('pointer-events: none')
+    // Remove logo + line-remove use Telegram destructive colour.
+    expect(editor).toContain('chip chip-danger')
+    expect(css).toContain('.chip-danger')
+    expect(css).toContain('.line-remove { color: var(--tg-theme-destructive-text-color, var(--danger)); }')
     // Convert already disables its CTA without a file — left as-is.
     const convert = readFileSync(new URL('../src/screens/Convert.tsx', import.meta.url), 'utf8')
     expect(convert).toContain('disabled: !file')
   })
 
-  it('default paid and free editors render the customise-first hint', () => {
+  it('default paid and free editors render no customise-first hint', () => {
     const ctx = {
       tg: undefined, isAdmin: false, ownerFreeCreation: false,
       authHeaders: () => ({}), setNotice: () => undefined, setCta: () => undefined,
     } as unknown as Ctx
     for (const id of ['flag', 'cube-text', 'operator-duck']) {
       const html = renderToString(<EditorScreen ctx={ctx} preset={byId(id)} />)
-      expect(html, id).toContain('Customise something first')
+      expect(html, id).not.toContain('Customise something first')
     }
     const operator = renderToString(<EditorScreen ctx={ctx} preset={byId('operator-duck')} />)
-    expect(operator).toContain('add your words and/or logo')
     expect(operator).toContain('Set words, a logo, or both')
   })
 })

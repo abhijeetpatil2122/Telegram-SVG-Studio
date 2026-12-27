@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   buildStartReply, miniAppUrl, parseSendRequest, sendTarget, verifyWebhookSecret,
@@ -16,6 +17,12 @@ describe('bot /start reply', () => {
     }
     expect(markup.inline_keyboard[0][0].text).toContain('Open StickerForge')
     expect(markup.inline_keyboard[0][0].web_app.url).toBe('https://example.vercel.app')
+  })
+
+  it('chat menu button text is just StickerForge (setup rerun applies it)', () => {
+    const bot = readFileSync(new URL('../api/bot.ts', import.meta.url), 'utf8')
+    expect(bot).toContain("menu_button: JSON.stringify({ type: 'web_app', text: 'StickerForge', web_app: { url } })")
+    expect(bot).not.toContain("text: 'Open StickerForge'")
   })
 
   it('only replies to /start /create /help, ignores every other message', () => {

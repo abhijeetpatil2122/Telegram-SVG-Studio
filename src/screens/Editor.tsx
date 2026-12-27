@@ -477,10 +477,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     // Untouched default: CTA is disabled, and this guard keeps any
     // other path from creating it. A verified paid unlock for the
     // exact design (paid before this gate existed) still creates.
-    if (!customised && !token) {
-      ctx.setNotice('Customise something first — the untouched default cannot be created.')
-      return
-    }
+    if (!customised && !token) return
     if (locked && !token) {
       ctx.setNotice(`Pay ${priceStars} Stars for this creation first — preview stays free.`)
       return
@@ -517,10 +514,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
 
   const payToUnlock = async () => {
     if (paying || busy) return
-    if (!customised && !unlockToken) {
-      ctx.setNotice('Customise something first — there is nothing to pay for yet.')
-      return
-    }
+    if (!customised && !unlockToken) return
     if (!ctx.tg?.openInvoice) {
       ctx.setNotice('Open StickerForge inside Telegram to pay with Stars.')
       return
@@ -670,39 +664,27 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   const fontName = customFont?.name ?? SLOT_FONTS.find(f => f.id === fontId)?.name ?? 'Font'
   const toggleSection = (id: string) => setOpenSection(prev => (prev === id ? null : id))
 
-  // Untouched default: Buy/Create stays disabled (paid and free)
-  // until something meaningful changes. A verified paid unlock
-  // for this exact design is the one exception, so a creation
-  // paid for before this gate can still be made. Tracing a logo
-  // also holds the CTA so nobody pays for a half-set design.
+  // Untouched default: no Buy/Create button at all (paid and
+  // free) — it pops in once something meaningful changes and
+  // pops back out if the design returns to default. A verified
+  // paid unlock for this exact design is the one exception, so a
+  // creation paid for before this gate can still be made. Tracing
+  // a logo also holds the CTA so nobody pays for a half-set design.
   const awaitingCustomisation = !customised && !unlockToken
   useCta(ctx, {
     label: paying ? 'Waiting for payment…'
       : busy ? 'Making…'
-      : awaitingCustomisation ? 'Customise first to create'
       : locked && !creationUnlocked ? `Pay ${priceStars} Stars to create`
       : locked && creationUnlocked ? 'Create TGS sticker'
       : 'Make TGS sticker',
     onClick: () => void (locked && !creationUnlocked ? payToUnlock() : make()),
     busy: busy || paying,
     disabled: awaitingCustomisation || logoBusy || shirtLogoBusy,
+    hidden: awaitingCustomisation,
   })
   return (
     <section className="page">
       <div className="page-head"><p>{preset.sub}</p></div>
-      {awaitingCustomisation && (
-        <div className="paid-lock-wrap">
-          <span className="paid-lock-pill" role="note"
-            style={{ whiteSpace: 'normal', borderRadius: 18, lineHeight: 1.45 }}>
-            Customise something first — {preset.slotType === 'both'
-              ? 'add your words and/or logo, or change the colour, font or placement'
-              : preset.slotType === 'logo'
-                ? 'add your logo, or change the colour or placement'
-                : 'change the words, colour, font or placement'}
-            {' '}to unlock {locked ? 'payment and creation' : 'creation'}.
-          </span>
-        </div>
-      )}
       {locked && (
         <div className="paid-lock-wrap">
           <button type="button" className="paid-lock-pill" aria-expanded={paidInfoOpen}
@@ -869,7 +851,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
                 ? 'Logo included in this design. Choose another to replace it, or remove it below.'
                 : 'Transparent PNG logos work best. Need a cleaner trace first? Use PNG to SVG on Create.'}</p>
             {(logoSvg || logoFile) && !logoBusy && (
-              <button type="button" className="chip" style={{ alignSelf: 'flex-start' }}
+              <button type="button" className="chip chip-danger" style={{ alignSelf: 'flex-start' }}
                 onClick={() => { setLogoFile(null); setLogoSvg(''); setResult(null) }}>
                 Remove logo
               </button>

@@ -33,7 +33,7 @@ export type ConvertResult = {
   note: string
 }
 
-export type CtaState = { label: string; onClick: () => void; disabled?: boolean; busy?: boolean }
+export type CtaState = { label: string; onClick: () => void; disabled?: boolean; busy?: boolean; hidden?: boolean }
 
 /** The one seam between the shell (state, Telegram, network) and screens. */
 export type Ctx = {

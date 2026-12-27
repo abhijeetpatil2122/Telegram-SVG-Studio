@@ -638,43 +638,76 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(content.ks.o).toEqual(hello.ks.o)
     expect([content.ip, content.op, content.st]).toEqual([hello.ip, hello.op, hello.st])
     expect(gzipSync(Buffer.from(JSON.stringify(texted))).byteLength).toBeLessThanOrEqual(64 * 1024)
-    // Trim-path erase: original strokes wipe ind7 158-178.2,
-    // ind8 168-185.3, ind9 180-204.6 (comp time). A single custom
-    // line is one group wiping over that full window with the
-    // first stroke's easing, not just fading with the layer.
+    // Erase (v8.14.7): original strokes wipe ind7 158-178.2,
+    // ind8 168-185.3, ind9 180-204.6 (comp time) via trim-paths
+    // on open strokes. Custom filled glyphs must NOT be trimmed
+    // (contour-chasing dissolve); each line sits under an alpha
+    // matte rect sweeping left-to-right on those exact windows.
     const origTrims = [7, 8, 9].map(ind =>
       compOf(template).find((l: any) => l.ind === ind).shapes.find((s: any) => s.ty === 'tm'))
     expect(origTrims.map((t: any) => [t.s.k[0].t, t.s.k.at(-1).t]))
       .toEqual([[158, 178.22265625], [168, 185.33203125], [180, 204.556640625]])
-    const trimOf = (group: any) => group.it.find((i: any) => i.ty === 'tm')
+    const matteOf = (doc: any, i: number) =>
+      compOf(doc).find((l: any) => l.nm === `Hello Duck erase matte ${i + 1}`)
+    const scaleKfs = (matte: any) => matte.shapes[0].it.at(-1).s.k
+    // Single line: one matte+content pair, full original window,
+    // first stroke's easing, scale-x 100->0 anchored right.
+    expect(content.tt).toBe(1)
     expect(content.shapes).toHaveLength(1)
-    const singleTrim = trimOf(content.shapes[0])
-    expect(singleTrim.s.k.map((kf: any) => [kf.t, kf.s[0]]))
-      .toEqual([[158, 0], [204.556640625, 100]])
-    expect(singleTrim.s.k[0].i).toEqual(origTrims[0].s.k[0].i)
-    expect(singleTrim.s.k[0].o).toEqual(origTrims[0].s.k[0].o)
-    expect([singleTrim.e.k, singleTrim.o.k, singleTrim.m]).toEqual([100, 0, 1])
-    // Two lines stay two groups (not merged), each with its own
-    // trim: line 1 = first stroke's exact keyframes, line 2 = last
-    // stroke's, so the erase still runs top-to-bottom across the
-    // original window while opacity fades 165-210.
+    expect(content.shapes[0].it.some((i: any) => i.ty === 'tm')).toBe(false)
+    const singleMatte = matteOf(texted, 0)
+    expect(singleMatte.td).toBe(1)
+    expect(singleMatte.parent).toBe(2)
+    // Matte sits immediately above its content layer.
+    expect(layers.indexOf(singleMatte)).toBe(layers.indexOf(content) - 1)
+    expect(scaleKfs(singleMatte).map((kf: any) => [kf.t, kf.s]))
+      .toEqual([[158, [100, 100]], [204.556640625, [0, 100]]])
+    expect(scaleKfs(singleMatte)[0].i).toEqual(origTrims[0].s.k[0].i)
+    expect(scaleKfs(singleMatte)[0].o).toEqual(origTrims[0].s.k[0].o)
+    // Matte rect covers the line bbox; anchor = right edge.
+    const rectPts = singleMatte.shapes[0].it[0].ks.k.v
+    const glyphPts = content.shapes[0].it.filter((i: any) => i.ty === 'sh')
+      .flatMap((i: any) => i.ks.k.v)
+    expect(Math.min(...rectPts.map((q: any) => q[0])))
+      .toBeLessThan(Math.min(...glyphPts.map((q: any) => q[0])))
+    expect(Math.max(...rectPts.map((q: any) => q[0])))
+      .toBeGreaterThan(Math.max(...glyphPts.map((q: any) => q[0])))
+    const matteTr = singleMatte.shapes[0].it.at(-1)
+    expect(matteTr.a.k[0]).toBe(Math.max(...rectPts.map((q: any) => q[0])))
+    expect(matteTr.p.k).toEqual(matteTr.a.k)
+    // Two lines: two matte+content pairs, line 1 = first stroke's
+    // exact window/easing, line 2 = last stroke's, so the erase
+    // runs top line then bottom line across the original window
+    // while opacity fades 165-210.
     const twoLine = await buildPresetFromParams({
       presetId: 'hello-duck', text: 'Hi\nthere', fontId: 'caveat',
       accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
     }) as any
-    const twoContent = compOf(twoLine).find((l: any) => l.nm === 'Hello Duck content')
-    expect(twoContent.shapes).toHaveLength(2)
-    expect(twoContent.shapes.map((g: any) => g.nm))
-      .toEqual(['Hello Duck line 1', 'Hello Duck line 2'])
-    expect(trimOf(twoContent.shapes[0])).toEqual(origTrims[0])
-    expect(trimOf(twoContent.shapes[1])).toEqual(origTrims[2])
+    const twoLayers = compOf(twoLine)
+    const line1 = twoLayers.find((l: any) => l.nm === 'Hello Duck content')
+    const line2 = twoLayers.find((l: any) => l.nm === 'Hello Duck content 2')
+    expect(line1.shapes[0].nm).toBe('Hello Duck line 1')
+    expect(line2.shapes[0].nm).toBe('Hello Duck line 2')
+    expect(twoLayers.indexOf(matteOf(twoLine, 0))).toBe(twoLayers.indexOf(line1) - 1)
+    expect(twoLayers.indexOf(matteOf(twoLine, 1))).toBe(twoLayers.indexOf(line2) - 1)
+    expect(scaleKfs(matteOf(twoLine, 0)).map((kf: any) => [kf.t, kf.s[0]]))
+      .toEqual([[158, 100], [178.22265625, 0]])
+    expect(scaleKfs(matteOf(twoLine, 0))[0].i).toEqual(origTrims[0].s.k[0].i)
+    expect(scaleKfs(matteOf(twoLine, 1)).map((kf: any) => [kf.t, kf.s[0]]))
+      .toEqual([[180, 100], [204.556640625, 0]])
+    expect(scaleKfs(matteOf(twoLine, 1))[0].i).toEqual(origTrims[2].s.k[0].i)
+    expect(scaleKfs(matteOf(twoLine, 1))[0].o).toEqual(origTrims[2].s.k[0].o)
+    // No trim-path anywhere in the custom content/mattes.
+    for (const l of [line1, line2, matteOf(twoLine, 0), matteOf(twoLine, 1)]) {
+      expect(JSON.stringify(l.shapes)).not.toContain('"ty":"tm"')
+    }
     // Line groups are vertically separated (line 1 above line 2).
-    const lineCy = (group: any) => {
-      const ys = group.it.filter((i: any) => i.ty === 'sh')
+    const lineCy = (layer: any) => {
+      const ys = layer.shapes[0].it.filter((i: any) => i.ty === 'sh')
         .flatMap((i: any) => i.ks.k.v.map((p: any) => p[1]))
       return (Math.min(...ys) + Math.max(...ys)) / 2
     }
-    expect(lineCy(twoContent.shapes[0])).toBeLessThan(lineCy(twoContent.shapes[1]))
+    expect(lineCy(line1)).toBeLessThan(lineCy(line2))
     expect(() => validateGeneralTelegramTgs(twoLine)).not.toThrow()
     // Strict conversion validator still rejects this precomp doc.
     expect(() => validateTelegramTgs(twoLine)).toThrow()

@@ -1,4 +1,4 @@
-/* StickerForge v8.14.6 design system — Telegram Android grouped style.
+/* StickerForge v8.14.7 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
@@ -2248,3 +2248,30 @@ button.preset-blur-badge.editor-blur-toggle.is-off { opacity: .5; }
 .inventory-page .glide-tabs .chip {
   flex: 1 1 0; min-width: 0; padding: 0 8px; justify-content: center;
 }
+
+/* ---------- v8.14.7 ---------- */
+/* Buy/Create pops in only once the design differs from default
+   (and back out if it returns): the bar stays mounted so the
+   height/opacity/transform glide both ways, moderate and
+   transform/opacity-led for low-end. No hint line. */
+.action-bar {
+  height: 52px; overflow: hidden;
+  transition: height .28s var(--glide, ease), margin-top .28s var(--glide, ease),
+    opacity .22s var(--glide, ease), transform .28s var(--glide, ease);
+}
+.action-bar.is-hidden {
+  height: 0; margin-top: 0; opacity: 0;
+  transform: translateY(14px) scale(.98);
+  pointer-events: none;
+}
+:root[data-sf-perf="low"] .action-bar { transition-duration: .22s, .22s, .18s, .22s; }
+@media (prefers-reduced-motion: reduce) {
+  .action-bar { transition: none; }
+}
+/* Remove/delete actions in Telegram destructive colour. */
+.chip-danger {
+  color: var(--tg-theme-destructive-text-color, var(--danger));
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
+}
+.line-remove { color: var(--tg-theme-destructive-text-color, var(--danger)); }
+.line-remove:active { color: var(--tg-theme-destructive-text-color, var(--danger)); }

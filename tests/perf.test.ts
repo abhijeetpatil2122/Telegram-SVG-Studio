@@ -112,7 +112,12 @@ describe('v8.12.2 moderate motion', () => {
     expect(v).toContain('section-in .24s')
     expect(v).toContain('toast-in .28s')
     expect(v).not.toContain('backdrop-filter')
-    expect(v).not.toMatch(/transition:[^;]*(width|height|top|left|margin|padding) \./)
+    // Sole layout-transition exception (v8.14.7): the Buy/Create
+    // bar collapses its own height when the design is back at
+    // default, so no empty gap sits above the dock. Everything
+    // else stays transform/opacity only.
+    const noCtaPop = v.replace(/transition: height[^;]*;/, '')
+    expect(noCtaPop).not.toMatch(/transition:[^;]*(width|height|top|left|margin|padding) \./)
   })
   it('low tier keeps glide, reduced motion removes it', () => {
     expect(v).toContain(':root[data-sf-perf="low"] .dock-indicator')
