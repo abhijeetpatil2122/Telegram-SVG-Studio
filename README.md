@@ -1,4 +1,4 @@
-# StickerForge — Preset TGS Sticker Studio (v8.13.1)
+# StickerForge — Preset TGS Sticker Studio (v8.14.0)
 
 StickerForge is a Telegram-only Mini App (@TgsForgeBot) built around
 **preset animated TGS templates**: pick a pre-made animation, drop in your
@@ -19,20 +19,29 @@ stops use of the app; like any web app, the JS bundle itself is still
 fetchable by a determined person.)
 
 Browse separation: All | Free | Paid tabs, category menu and pagination;
-paid presets carry the Telegram Stars badge (tagging only — creation is
-not locked yet).
+paid presets carry the Telegram Stars badge and are locked per
+creation: preview with your branding is free (watermarked until paid),
+Make/Send/Download unlock after a one-time Stars payment for that
+exact design (changing the design is a new creation). The owner
+creates free.
 
-Owner admin (v8.13.1): set `ADMIN_TELEGRAM_IDS` in Vercel to the owner's
+Owner admin (v8.14.0): set `ADMIN_TELEGRAM_IDS` in Vercel to the owner's
 numeric Telegram user ID (comma-separated for more than one). That user —
 server-verified from Mini App initData, everyone else gets 403 and no
-admin row — sees Profile → Settings → Admin panel: toggle each animation
-Free/Paid, set its Stars price, and view sales / Stars / unlocks / recent
-payments. Pricing overrides and payment stats are JSON in the existing
-Vercel Blob store (`stickerforge/admin/preset-overrides.json`,
-`stickerforge/admin/payment-stats.json`), merged over code defaults via
-the existing `/api/preset` endpoint (no new API function). Future:
-Telegram Stars payments (pay per creation / unlock presets) are planned
-but not implemented yet; the bot commands are /start, /create, /help.
+admin row — sees Profile → Settings → Admin page: toggle each animation
+Free/Paid, set its Stars price, view sales / Stars / unlocks bars /
+recent payments, and refund a payment. Pricing overrides are JSON in
+the existing Vercel Blob store; each Stars order is an append-only Blob
+record (`stickerforge/orders/…`, unguessable path) and stats aggregate
+paid orders. Payments use the official Stars flow: server
+`createInvoiceLink` (XTR, empty provider token) → Mini App
+`openInvoice` → bot `pre_checkout_query` answered within 10 seconds →
+`successful_payment` recorded exactly once by charge id → signed
+unlock token bound to user + preset + exact creation hash; export and
+send re-verify the paid order server-side (dev key cannot unlock).
+Bot commands: /start, /create, /help, /terms, /support, /paysupport.
+After deploying, run bot setup once (`POST /api/bot?action=setup`) so
+the webhook allows `pre_checkout_query` updates.
 
 ## Settings
 

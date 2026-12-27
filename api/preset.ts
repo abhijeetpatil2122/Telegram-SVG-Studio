@@ -2080,7 +2080,11 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
 import { gzipSync } from 'node:zlib'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { validateTelegramInitData, type ValidatedInitData } from './lib/telegram.js'
+import {
+  callTelegramBotApi, creationHash, listOrders, loadOrder, newOrderId,
+  saveOrder, starsInvoiceParams, unlockTokenForOrder, validateTelegramInitData,
+  verifyUnlockToken, type PaymentOrder, type ValidatedInitData,
+} from './lib/telegram.js'
 import { get as blobGet, put as blobPut } from '@vercel/blob'
 
 const DEV_KEY_HASH = '0e2129614134a7c23f12f22d488445ed8dbcb1e1dfb21a315c3bb15b0a42fdee'
@@ -2113,6 +2117,7 @@ export type PresetParams = {
   shirtStyle?: Partial<SlotStyle>
   /** Preview/card builds may show a clean placeholder slot; export never does. */
   preview?: boolean
+  unlockToken?: string
 }
 
 const hexOr = (v: unknown, fallback: string) =>
@@ -2540,6 +2545,102 @@ function requireAdmin(req: VercelRequest, res: VercelResponse): ValidatedInitDat
 }
 
 
+
+/* ---------- Paid lock + Stars checkout (v8.14.0) ----------
+   Preview stays free (watermarked for paid presets until paid);
+   creation (export) is per-creation paid: the invoice order is
+   bound to the hash of the exact params, and export re-verifies
+   a signed unlock token AND the paid order record server-side.
+   The dev key has no Telegram user, so it cannot unlock paid
+   presets; the owner admin creates free. Pricing read failure
+   with Blob configured fails closed on export. */
+export function canonicalCreationParams(body: PresetParams): Record<string, unknown> {
+  return {
+    presetId: body.presetId, text: body.text ?? '', secondaryText: body.secondaryText ?? '',
+    content: body.content ?? '', logoSvg: body.logoSvg ?? '', fontId: body.fontId ?? '',
+    uploadedFontBase64: body.uploadedFontBase64 ?? '', accent: body.accent ?? '',
+    mode: body.mode ?? '', gentleMotion: Boolean(body.gentleMotion), style: body.style ?? {},
+    shirtContent: body.shirtContent ?? '', shirtText: body.shirtText ?? '',
+    shirtLogoSvg: body.shirtLogoSvg ?? '', shirtStyle: body.shirtStyle ?? {},
+  }
+}
+export const creationHashFor = (body: PresetParams) => creationHash(canonicalCreationParams(body))
+
+let pricingReliable = true
+async function loadPricing(): Promise<Map<string, PresetPricing>> {
+  const read = await readAdminBlob(PRESET_OVERRIDES_BLOB)
+  if (read.status === 'error' && !overridesCache) {
+    pricingReliable = false
+    return new Map(mergedPresetPricing({}).map(item => [item.id, item]))
+  }
+  pricingReliable = true
+  const overrides = read.status === 'error'
+    ? (overridesCache?.value ?? {})
+    : normalizePresetOverrides(read.status === 'ok' ? read.value : null)
+  if (read.status !== 'error') {
+    overridesCache = { expires: Date.now() + OVERRIDES_CACHE_MS, value: overrides }
+  }
+  return new Map(mergedPresetPricing(overrides).map(item => [item.id, item]))
+}
+
+/** Diagonal preview watermark so the free preview document cannot
+    be lifted as a clean creation. Removed once paid / for owner. */
+export function addPreviewWatermark(doc: Record<string, unknown>): Record<string, unknown> {
+  const layers = Array.isArray(doc.layers) ? doc.layers as Array<Record<string, unknown>> : []
+  const maxInd = layers.reduce((m, l) => Math.max(m, Number(l.ind) || 0), 0)
+  const bars = [-160, 0, 160, 320, 480].map(y =>
+    poly([[-80, y + 70], [592, y - 70], [592, y - 38], [-80, y + 102]]))
+  const stars = [90, 256, 422].map(x => star(x, 256, 34, 15))
+  const layer = {
+    ddd: 0, ind: maxInd + 1, ty: 4, nm: 'StickerForge preview', sr: 1,
+    ks: ks({ a: [256, 256], p: [256, 256], o: 100 }),
+    ao: 0,
+    shapes: [
+      grp(bars, { fill: '#ffffff', fillOpacity: 0.16 }),
+      grp(bars, { fill: '#000000', fillOpacity: 0.10, trSpec: { p: [0, 14] } }),
+      grp(stars, { fill: '#f5a623', fillOpacity: 0.35 }),
+    ],
+    ip: 0, op: Number(doc.op) || 180, st: 0, bm: 0,
+  }
+  return { ...doc, layers: [layer, ...layers] }
+}
+
+export async function paidUnlockValid(
+  body: PresetParams, user: ValidatedInitData | null, presetId: string,
+): Promise<boolean> {
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim()
+  if (!token || !user) return false
+  const claims = verifyUnlockToken(body.unlockToken, token)
+  if (!claims || claims.uid !== user.user.id || claims.pid !== presetId
+    || claims.hash !== creationHashFor(body)) return false
+  const order = await loadOrder(claims.oid, token).catch(() => null)
+  return Boolean(order && order.status === 'paid' && order.userId === user.user.id
+    && order.presetId === presetId && order.creationHash === claims.hash)
+}
+
+export function statsFromOrders(orders: PaymentOrder[]): AdminPaymentStats & {
+  recentPayments: Array<{ orderId: string; presetId: string; presetName: string; stars: number; username?: string; createdAt: string; status: string }>
+} {
+  const paid = orders.filter(o => o.status === 'paid')
+  const unlocksByPreset: Record<string, number> = {}
+  for (const order of paid) unlocksByPreset[order.presetId] = (unlocksByPreset[order.presetId] ?? 0) + 1
+  const recent = [...orders]
+    .filter(o => o.status !== 'pending')
+    .sort((a, b) => String(b.paidAt ?? b.createdAt).localeCompare(String(a.paidAt ?? a.createdAt)))
+    .slice(0, 50)
+    .map(o => ({
+      orderId: o.id, presetId: o.presetId, presetName: o.presetName, stars: o.stars,
+      username: o.username, createdAt: o.paidAt ?? o.createdAt, status: o.status,
+    }))
+  return {
+    sales: paid.length,
+    totalStars: paid.reduce((sum, o) => sum + o.stars, 0),
+    unlocks: paid.length,
+    unlocksByPreset,
+    recentPayments: recent,
+  }
+}
+
 /** Card previews only need geometry/animation — strip names and editor
     metadata to shrink the payload phones must download + parse.
     EXCEPTION: stroke dash entries ({n:'d'|'g'|'o', nm:'dash'|'gap'|
@@ -2577,13 +2678,32 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   // Admin actions check identity themselves and answer 403 for
   // everyone else (including dev-key and unauthenticated calls).
-  if (body?.action === 'admin-get' || body?.action === 'admin-update') {
+  if (body?.action === 'admin-get' || body?.action === 'admin-update' || body?.action === 'admin-refund') {
     if (!requireAdmin(req, res)) return
     try {
+      if (body.action === 'admin-refund') {
+        const token = process.env.TELEGRAM_BOT_TOKEN?.trim()
+        const orderId = String((body as { orderId?: unknown }).orderId || '')
+        if (!token || !process.env.BLOB_READ_WRITE_TOKEN) {
+          return res.status(503).json({ error: 'Payments are not configured yet.' })
+        }
+        const order = await loadOrder(orderId, token).catch(() => null)
+        if (!order || order.status !== 'paid' || !order.chargeId) {
+          return res.status(404).json({ error: 'That paid order was not found.' })
+        }
+        await callTelegramBotApi(token, 'refundStarPayment', {
+          user_id: order.userId, telegram_payment_charge_id: order.chargeId,
+        })
+        const refunded = { ...order, status: 'refunded' as const, refundedAt: new Date().toISOString() }
+        await saveOrder(refunded, token)
+        return res.status(200).json({ ok: true, order: { id: refunded.id, status: refunded.status } })
+      }
       if (body.action === 'admin-get') {
-        const [overrides, statsRaw] = await Promise.all([
+        const [overrides, statsRaw, orders] = await Promise.all([
           loadPresetOverrides(true),
           readBlobJson(PAYMENT_STATS_BLOB),
+          process.env.BLOB_READ_WRITE_TOKEN
+            ? listOrders().catch(() => [] as PaymentOrder[]) : Promise.resolve([] as PaymentOrder[]),
         ])
         const pricing = new Map(mergedPresetPricing(overrides).map(item => [item.id, item]))
         return res.status(200).json({
@@ -2592,7 +2712,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             paid: pricing.get(preset.id)!.paid,
             priceStars: pricing.get(preset.id)!.priceStars,
           })),
-          stats: normalizePaymentStats(statsRaw),
+          // Append-only order records are the ledger; legacy stats
+          // file only fills in before the first real order exists.
+          stats: orders.length ? statsFromOrders(orders) : normalizePaymentStats(statsRaw),
         })
       }
       const preset = PRESETS.find(item => item.id === body.presetId)
@@ -2618,24 +2740,66 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   if (!isAuthed(req)) return res.status(401).json({ error: 'Open StickerForge inside Telegram.' })
   try {
+    const user = authenticatedUser(req)
+    const isOwner = Boolean(user && isAdminUserId(user.user.id))
     if (body?.action === 'catalog') {
-      const user = authenticatedUser(req)
       return res.status(200).json({
-        presets: mergedPresetPricing(await loadPresetOverrides()),
-        isAdmin: Boolean(user && isAdminUserId(user.user.id)),
+        presets: [...(await loadPricing()).values()],
+        isAdmin: isOwner,
       })
     }
     if (!body || typeof body.presetId !== 'string') return res.status(400).json({ error: 'Missing preset.' })
     const preset = PRESETS.find(p => p.id === body.presetId)
     if (!preset) return res.status(404).json({ error: 'Unknown preset.' })
+    const pricing = (await loadPricing()).get(preset.id)!
+    const locked = pricing.paid && !isOwner
+
+    if (body.action === 'pay-create') {
+      if (!locked) return res.status(400).json({ error: 'This preset is free to create.' })
+      const token = process.env.TELEGRAM_BOT_TOKEN?.trim()
+      if (!user) return res.status(401).json({ error: 'Open StickerForge inside Telegram to pay with Stars.' })
+      if (!token || !process.env.BLOB_READ_WRITE_TOKEN) {
+        return res.status(503).json({ error: 'Stars payments are not configured yet.' })
+      }
+      const order: PaymentOrder = {
+        id: newOrderId(), userId: user.user.id, username: user.user.username,
+        presetId: preset.id, presetName: preset.name, stars: pricing.priceStars,
+        creationHash: creationHashFor(body), status: 'pending',
+        createdAt: new Date().toISOString(),
+      }
+      await saveOrder(order, token)
+      const invoiceLink = await callTelegramBotApi<string>(token, 'createInvoiceLink', starsInvoiceParams(order))
+      return res.status(200).json({ orderId: order.id, invoiceLink, stars: order.stars })
+    }
+    if (body.action === 'pay-status') {
+      const token = process.env.TELEGRAM_BOT_TOKEN?.trim()
+      const orderId = String((body as { orderId?: unknown }).orderId || '')
+      if (!user || !token) return res.status(401).json({ error: 'Open StickerForge inside Telegram.' })
+      const order = await loadOrder(orderId, token).catch(() => null)
+      if (!order || order.userId !== user.user.id) return res.status(404).json({ error: 'Order not found.' })
+      return res.status(200).json({
+        status: order.status,
+        ...(order.status === 'paid' ? { unlockToken: unlockTokenForOrder(order, token) } : {}),
+      })
+    }
+
     if (body.action === 'card') {
       const doc = AS_IS_PREVIEW.has(preset.id)
         ? buildPreset(preset, [], { accent: preset.defaultAccent })
         : buildPreset(preset, placeholderSlot(preset, preset.defaultColour), { accent: preset.defaultAccent })
-      return res.status(200).json({ doc: stripCardDoc(doc) })
+      return res.status(200).json({ doc: stripCardDoc(locked ? addPreviewWatermark(doc) : doc) })
     }
-    const doc = await buildPresetFromParams({ ...body, preview: body.action !== 'export' })
     if (body.action === 'export') {
+      if (process.env.BLOB_READ_WRITE_TOKEN && !pricingReliable) {
+        return res.status(503).json({ error: 'Pricing could not be verified — try again in a moment.' })
+      }
+      if (locked && !(await paidUnlockValid(body, user, preset.id))) {
+        return res.status(402).json({
+          error: `This is a paid preset. Pay ${pricing.priceStars} Stars for this creation to unlock Make, Send and Download.`,
+          paid: true, priceStars: pricing.priceStars,
+        })
+      }
+      const doc = await buildPresetFromParams({ ...body, preview: false })
       const tgs = gzipSync(Buffer.from(JSON.stringify(doc)))
       if (tgs.byteLength > 64 * 1024) {
         return res.status(422).json({
@@ -2644,8 +2808,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       return res.status(200).json({ doc, tgsBase64: tgs.toString('base64'), tgsBytes: tgs.byteLength })
     }
-    return res.status(200).json({ doc })
+    // Preview: free with branding, watermarked while a paid preset
+    // is unpaid so the preview document is not a clean creation.
+    const doc = await buildPresetFromParams({ ...body, preview: true })
+    const clean = !locked || (await paidUnlockValid(body, user, preset.id))
+    return res.status(200).json({ doc: clean ? doc : addPreviewWatermark(doc), paid: pricing.paid, priceStars: pricing.priceStars, locked: locked && !clean })
   } catch (error) {
     return res.status(422).json({ error: error instanceof Error ? error.message : 'Preset could not be built.' })
   }
+}
+
+/** For /api/bot?action=send: is this preset currently paid-locked
+    for a non-owner? Pricing read failure fails closed. */
+export async function presetPaidLocked(presetId: string): Promise<boolean> {
+  const pricing = (await loadPricing()).get(presetId)
+  if (!pricing) return true
+  if (process.env.BLOB_READ_WRITE_TOKEN && !pricingReliable) return true
+  return pricing.paid
 }

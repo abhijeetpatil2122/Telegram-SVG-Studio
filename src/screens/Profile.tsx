@@ -3,7 +3,6 @@ import { BadgeCheck, BookOpen, ChevronDown, ChevronRight, Package, Palette, Play
 import { THEMES } from '../app/themes'
 import type { Ctx } from '../app/types'
 import { Sheet } from '../components/Sheet'
-import { AdminPanel } from '../components/AdminPanel'
 import { Switch } from '../components/ui'
 
 /* Profile: Telegram-profile layout — centred avatar/name/username,
@@ -46,7 +45,6 @@ export function ProfileScreen({ ctx }: { ctx: Ctx }) {
   const name = user ? [user.first_name, user.last_name].filter(Boolean).join(' ') : 'Guest'
   const [photoOk, setPhotoOk] = useState(true)
   const [guideOpen, setGuideOpen] = useState(false)
-  const [adminOpen, setAdminOpen] = useState(false)
   const appearanceRef = useRef<HTMLDivElement>(null)
   const downloads = Number(window.localStorage.getItem('sf-downloads') || 0)
   const packs = ctx.creations.filter(c => /strip|pack/i.test(c.kind)).length
@@ -97,7 +95,7 @@ export function ProfileScreen({ ctx }: { ctx: Ctx }) {
         {ctx.isAdmin && (
           <div className="card grouped-card settings-card admin-settings-card">
             <h2 className="group-head">Owner</h2>
-            <button type="button" className="inset-row admin-row-btn" onClick={() => setAdminOpen(true)}>
+            <button type="button" className="inset-row admin-row-btn" onClick={() => ctx.go('admin')}>
               <span className="row-icon tint-violet"><ShieldCheck size={20} /></span>
               <span className="row-text"><strong>Admin panel</strong><small>Free / Paid, Stars prices and payment stats</small></span>
               <ChevronRight size={18} className="row-chevron" aria-hidden="true" />
@@ -132,7 +130,6 @@ export function ProfileScreen({ ctx }: { ctx: Ctx }) {
         </button>
       </div>
       {guideOpen && <GuideSheet onClose={() => setGuideOpen(false)} />}
-      {adminOpen && ctx.isAdmin && <AdminPanel ctx={ctx} onClose={() => setAdminOpen(false)} />}
     </section>
   )
 }

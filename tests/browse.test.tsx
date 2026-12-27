@@ -137,9 +137,10 @@ describe('v8.12.0 browse UI wiring', () => {
     expect(app).not.toContain("screen === 'editor' ? 'presets'")
   })
 
-  it('no payment lock yet: editor creation is untouched by paid flags', () => {
+  it('v8.14.0 payment lock: editor gates creation on paid flags', () => {
     const editor = readFileSync(new URL('../src/screens/Editor.tsx', import.meta.url), 'utf8')
-    expect(editor).not.toContain('preset.paid')
-    expect(editor).not.toContain('priceStars')
+    expect(editor).toContain('preset.paid')
+    expect(editor).toContain('priceStars')
+    expect(editor).toContain('openInvoice')
   })
 })

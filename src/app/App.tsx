@@ -25,6 +25,7 @@ const PresetsScreen = lazy(() => import('../screens/Library').then(m => ({ defau
 const EditorScreen = lazy(() => import('../screens/Editor').then(m => ({ default: m.EditorScreen })))
 const InventoryScreen = lazy(() => import('../screens/Inventory').then(m => ({ default: m.InventoryScreen })))
 const ProfileScreen = lazy(() => import('../screens/Profile').then(m => ({ default: m.ProfileScreen })))
+const AdminScreen = lazy(() => import('../components/AdminPanel').then(m => ({ default: m.AdminScreen })))
 const ToSvgScreen = lazy(() => import('../screens/Convert').then(m => ({ default: m.ToSvgScreen })))
 const SvgToTgsScreen = lazy(() => import('../screens/Convert').then(m => ({ default: m.SvgToTgsScreen })))
 const SvgToolsScreen = lazy(() => import('../screens/Convert').then(m => ({ default: m.SvgToolsScreen })))
@@ -38,7 +39,7 @@ const TABS = [
 const SCREEN_TITLES: Record<Screen, string> = {
   create: 'Create', inventory: 'Inventory', profile: 'Profile',
   presets: 'Preset library', editor: 'Preset',
-  tosvg: 'PNG to SVG', svgtotgs: 'SVG to TGS', svgtools: 'SVG tools',
+  tosvg: 'PNG to SVG', svgtotgs: 'SVG to TGS', svgtools: 'SVG tools', admin: 'Admin',
 }
 
 function loadCreations(): Creation[] {
@@ -171,7 +172,7 @@ export default function App() {
       .catch(() => setSendConfigured(false))
   }, [])
   const canSend = insideTelegram && sendConfigured && Boolean(tg?.initData)
-  const sendToChat = useCallback(async (blob: Blob | null, filename: string) => {
+  const sendToChat = useCallback(async (blob: Blob | null, filename: string, paid?: { presetId: string; unlockToken?: string; creationParams?: Record<string, unknown> }) => {
     if (!blob || sending) return
     if (!tg?.initData) { setNotice('Open StickerForge inside Telegram to send to chat.'); return }
     setSending(filename)
@@ -181,7 +182,7 @@ export default function App() {
       for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
       const response = await fetch('/api/bot?action=send', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ initData: tg.initData, filename, mime: blob.type, dataBase64: btoa(binary) }),
+        body: JSON.stringify({ initData: tg.initData, filename, mime: blob.type, dataBase64: btoa(binary), ...paid }),
       })
       const data = await response.json().catch(() => ({})) as { ok?: boolean; error?: string; deliveredAs?: string }
       if (!response.ok || !data.ok) throw new Error(data.error || 'Send to chat failed.')
@@ -298,7 +299,8 @@ export default function App() {
       if (screen === 'editor') {
         pendingRestore.current = { ...editorOrigin.current }
         go(editorOrigin.current.screen)
-      } else go('create')
+      } else if (screen === 'admin') go('profile')
+      else go('create')
     }
     try { back.onClick(onBack); back.show() } catch { /* optional */ }
     return () => { try { back.offClick(onBack) } catch { /* optional */ } }
@@ -456,6 +458,7 @@ export default function App() {
             {screen === 'editor' && <EditorScreen key={presetDef.id} ctx={ctx} preset={presetDef} />}
             {screen === 'inventory' && <InventoryScreen ctx={ctx} />}
             {screen === 'profile' && <ProfileScreen ctx={ctx} />}
+            {screen === 'admin' && ctx.isAdmin && <AdminScreen ctx={ctx} />}
             {screen === 'tosvg' && <ToSvgScreen ctx={ctx} />}
             {screen === 'svgtotgs' && <SvgToTgsScreen ctx={ctx} />}
             {screen === 'svgtools' && <SvgToolsScreen ctx={ctx} />}

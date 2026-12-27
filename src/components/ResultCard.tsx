@@ -20,18 +20,19 @@ function useObjectUrl(blob: Blob | null | undefined): string {
   return url
 }
 
-export function SendRow({ ctx, blob, filename, type, label }: {
+export function SendRow({ ctx, blob, filename, type, label, paid }: {
   ctx: Ctx
   blob: Blob
   filename: string
   type: string
   label: string
+  paid?: { presetId: string; unlockToken?: string; creationParams?: Record<string, unknown> }
 }) {
   if (ctx.canSend) {
     return (
       <div className="send-row">
         <button type="button" className="btn btn-primary send-main" disabled={Boolean(ctx.sending)}
-          onClick={() => void ctx.sendToChat(blob, filename)}>
+          onClick={() => void ctx.sendToChat(blob, filename, paid)}>
           {ctx.sending === filename ? <Spinner /> : <TelegramPlane size={20} />}
           {ctx.sending === filename ? 'Sending…' : 'Send to chat'}
         </button>

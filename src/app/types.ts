@@ -6,7 +6,7 @@ import type { AppSettings } from '../lib/settings'
 import type { TelegramWebApp } from '../lib/telegram'
 import type { ThemeName } from './themes'
 
-export type Screen = 'inventory' | 'create' | 'profile' | 'presets' | 'editor' | 'svgtools' | 'tosvg' | 'svgtotgs'
+export type Screen = 'inventory' | 'create' | 'profile' | 'presets' | 'editor' | 'svgtools' | 'tosvg' | 'svgtotgs' | 'admin'
 export type Tab = 'inventory' | 'create' | 'profile'
 export type Motion = 'still' | 'bounce' | 'pulse' | 'wiggle' | 'float' | 'pop' | 'spin'
 
@@ -46,7 +46,7 @@ export type Ctx = {
   authHeaders: () => Record<string, string>
   canSend: boolean
   sending: string
-  sendToChat: (blob: Blob | null, filename: string) => Promise<void>
+  sendToChat: (blob: Blob | null, filename: string, paid?: { presetId: string; unlockToken?: string; creationParams?: Record<string, unknown> }) => Promise<void>
   downloading: string
   download: (blob: Blob | null, filename: string, type: string) => Promise<void>
   saveCreation: (title: string, kind: string, blob: Blob | null, filename: string, thumb?: Blob | null) => Promise<void>

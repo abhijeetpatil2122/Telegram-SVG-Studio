@@ -1,6 +1,11 @@
 import { timingSafeEqual } from 'node:crypto'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { callTelegramBotApi, validateTelegramInitData } from './lib/telegram.js'
+import {
+  applySuccessfulPayment, callTelegramBotApi, loadOrder, saveOrder,
+  validatePreCheckout, validateTelegramInitData,
+  type PreCheckoutQuery, type SuccessfulPayment,
+} from './lib/telegram.js'
+import { isAdminUserId, paidUnlockValid, presetPaidLocked } from './preset.js'
 
 /* Single bot endpoint, consolidated to stay within the Vercel Hobby
    12 serverless function limit (formerly api/bot.ts + api/send.ts +
@@ -37,7 +42,12 @@ export function verifyWebhookSecret(
 }
 
 type TelegramUpdate = {
-  message?: { chat?: { id?: number }; text?: string; from?: { first_name?: string } }
+  pre_checkout_query?: PreCheckoutQuery
+  message?: {
+    chat?: { id?: number }; text?: string
+    from?: { id?: number; first_name?: string; username?: string }
+    successful_payment?: SuccessfulPayment
+  }
   edited_message?: { chat?: { id?: number }; text?: string }
   callback_query?: { message?: { chat?: { id?: number } } }
 }
@@ -53,6 +63,9 @@ export const BOT_COMMANDS = [
   { command: 'start', description: 'Open StickerForge' },
   { command: 'create', description: 'Create a preset TGS sticker' },
   { command: 'help', description: 'How StickerForge works' },
+  { command: 'terms', description: 'Terms for paid creations' },
+  { command: 'support', description: 'Get support' },
+  { command: 'paysupport', description: 'Payment support and refunds' },
 ]
 
 export function buildStartReply(update: unknown, url: string): StartReply | null {
@@ -61,8 +74,17 @@ export function buildStartReply(update: unknown, url: string): StartReply | null
   if (!Number.isSafeInteger(chatId)) return null
   const name = u.message?.from?.first_name?.trim()
   const command = (u.message?.text || '').trim().split(/\s+/)[0].replace(/@\w+$/, '').toLowerCase()
-  if (!['/start', '/create', '/help'].includes(command)) return null
-  const text = command === '/help'
+  if (!['/start', '/create', '/help', '/terms', '/support', '/paysupport'].includes(command)) return null
+  const text = command === '/terms'
+    ? '📜 StickerForge terms\n\nPaid presets are charged in Telegram Stars per creation. ' +
+      'Preview is free; Make, Send and Download unlock for that exact creation after payment. ' +
+      'Check your design carefully before paying — a changed design is a new creation. ' +
+      'For payment problems use /paysupport.'
+    : command === '/support' || command === '/paysupport'
+      ? '🛟 StickerForge support\n\nFor payment issues, refunds or a paid creation that did not unlock, ' +
+        'contact the StickerForge owner with your payment date and preset name. ' +
+        'Telegram support cannot help with purchases made via this bot.'
+      : command === '/help'
     ? '🛠 How StickerForge works\n\n' +
       '1. Open the studio below and pick a preset animation (ducks, Pepe, badge, flag, cube and more).\n' +
       '2. Add your text or logo, choose a font (or upload your own), colours, size and speed.\n' +
@@ -103,6 +125,9 @@ export function sanitizeFilename(value: unknown): string {
 }
 
 export type SendRequest = {
+  presetId?: string
+  unlockToken?: string
+  creationParams?: Record<string, unknown>
   initData: string
   filename: string
   mime: string
@@ -130,7 +155,13 @@ export function parseSendRequest(body: unknown): SendRequest {
       throw new Error('Only StickerForge-hosted files can be sent by URL.')
     }
   }
-  return { initData, filename, mime: target.mime, dataBase64, blobUrl }
+  return {
+    initData, filename, mime: target.mime, dataBase64, blobUrl,
+    presetId: typeof b.presetId === 'string' ? b.presetId : undefined,
+    unlockToken: typeof b.unlockToken === 'string' ? b.unlockToken : undefined,
+    creationParams: b.creationParams && typeof b.creationParams === 'object'
+      ? b.creationParams as Record<string, unknown> : undefined,
+  }
 }
 
 /* Send a made sticker straight to the user's chat with @TgsForgeBot.
@@ -146,7 +177,24 @@ async function handleSend(req: VercelRequest, res: VercelResponse) {
   }
   try {
     const request = parseSendRequest(req.body)
-    const { user } = validateTelegramInitData(request.initData, botToken)
+    const validated = validateTelegramInitData(request.initData, botToken)
+    const { user } = validated
+    // Paid creation lock on send too: a paid preset file can only
+    // be sent with the unlock token for that exact creation
+    // (owner admin exempt). Filename fallback catches old clients.
+    // Only editor sends carry presetId; re-sending an already-made
+    // Inventory file to your own chat is not a new creation.
+    const sendPresetId = request.presetId || ''
+    if (sendPresetId && !isAdminUserId(user.id) && await presetPaidLocked(sendPresetId)) {
+      const ok = request.creationParams
+        ? await paidUnlockValid(
+            { ...request.creationParams, presetId: sendPresetId, unlockToken: request.unlockToken } as never,
+            validated, sendPresetId)
+        : false
+      if (!ok) {
+        return res.status(402).json({ error: 'This paid creation is locked. Pay for this creation in StickerForge first.' })
+      }
+    }
     let data: Buffer
     if (request.dataBase64) {
       data = Buffer.from(request.dataBase64, 'base64')
@@ -205,6 +253,42 @@ async function handleWebhook(req: VercelRequest, res: VercelResponse) {
   // Always 200 for updates so Telegram does not retry-storm us.
   if (!configured) return res.status(200).json({ ok: true, configured: false })
   try {
+    const token = (process.env.TELEGRAM_BOT_TOKEN as string).trim()
+    const update = (req.body || {}) as TelegramUpdate
+    if (update.pre_checkout_query) {
+      // Answer within 10 seconds, validated against our order only.
+      const query = update.pre_checkout_query
+      const order = query.invoice_payload
+        ? await loadOrder(query.invoice_payload, token).catch(() => null) : null
+      const verdict = validatePreCheckout(order, query)
+      await callTelegramBotApi(token, 'answerPreCheckoutQuery', verdict.ok
+        ? { pre_checkout_query_id: query.id, ok: true }
+        : { pre_checkout_query_id: query.id, ok: false, error_message: verdict.error })
+      return res.status(200).json({ ok: true, configured: true })
+    }
+    const payment = update.message?.successful_payment
+    if (payment?.invoice_payload && update.message?.from?.id) {
+      // successful_payment is the only proof of payment; grant
+      // exactly once keyed on telegram_payment_charge_id.
+      const order = await loadOrder(payment.invoice_payload, token).catch(() => null)
+      if (order) {
+        const result = applySuccessfulPayment(order, payment, update.message.from.id)
+        if (result.changed) await saveOrder(result.order, token)
+        else if (result.duplicateCharge) {
+          // Duplicate/mismatched charge: refund it, never double-grant.
+          await callTelegramBotApi(token, 'refundStarPayment', {
+            user_id: update.message.from.id,
+            telegram_payment_charge_id: result.duplicateCharge,
+          }).catch(() => undefined)
+        }
+      } else if (payment.telegram_payment_charge_id) {
+        await callTelegramBotApi(token, 'refundStarPayment', {
+          user_id: update.message.from.id,
+          telegram_payment_charge_id: payment.telegram_payment_charge_id,
+        }).catch(() => undefined)
+      }
+      return res.status(200).json({ ok: true, configured: true })
+    }
     const reply = buildStartReply(req.body, miniAppUrl())
     if (reply) {
       await callTelegramBotApi((process.env.TELEGRAM_BOT_TOKEN as string).trim(), 'sendMessage', {
@@ -246,7 +330,7 @@ async function handleSetup(req: VercelRequest, res: VercelResponse) {
     const webhook = await callTelegramBotApi(token, 'setWebhook', {
       url: `${url}/api/bot`,
       secret_token: process.env.TELEGRAM_WEBHOOK_SECRET || undefined,
-      allowed_updates: JSON.stringify(['message', 'callback_query']),
+      allowed_updates: JSON.stringify(['message', 'callback_query', 'pre_checkout_query']),
       drop_pending_updates: true,
     })
     step='setChatMenuButton'

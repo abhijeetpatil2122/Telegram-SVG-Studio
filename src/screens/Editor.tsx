@@ -4,7 +4,7 @@ import type { Ctx } from '../app/types'
 import { useCta } from '../app/useCta'
 import { PresetPreview, staticFrame } from '../components/Preview'
 import { DownloadButtons, SendRow } from '../components/ResultCard'
-import { Accordion, Segmented, SliderRow, Spinner, Switch, UploadZone } from '../components/ui'
+import { Accordion, Segmented, SliderRow, Spinner, Switch, TelegramStar, UploadZone } from '../components/ui'
 import { formatBytes } from '../lib/format'
 import type { AnimMode, PresetDef } from '../lib/presets'
 import { SLOT_FONTS, parseUploadedFont, type SlotStyle } from '../lib/slotshapes'
@@ -86,6 +86,8 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   const [doc, setDoc] = useState<Record<string, unknown> | null>(null)
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<EditorResult | null>(null)
+  const [paying, setPaying] = useState(false)
+  const [unlock, setUnlock] = useState<{ signature: string; token: string } | null>(null)
   const fontInput = useRef<HTMLInputElement>(null)
   const recent = useMemo<string[]>(() => {
     try { return JSON.parse(window.localStorage.getItem('sf-recent-colours') || '[]') as string[] } catch { return [] }
@@ -96,7 +98,8 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     size, dx, dy, rotation,
   }
 
-  const presetParams = useCallback((action: 'preview' | 'export') => ({
+  const presetParams = useCallback((action: 'preview' | 'export' | 'pay-create', unlockToken?: string) => ({
+    ...(unlockToken ? { unlockToken } : {}),
     action, presetId: preset.id, text, secondaryText, content,
     logoSvg: content === 'logo' ? logoSvg : undefined,
     fontId, uploadedFontBase64: customFont?.base64,
@@ -107,6 +110,12 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   }), [preset, text, secondaryText, content, logoSvg, fontId, customFont, accent, mode, gentleMotion,
     shirtContent, shirtText, shirtLogoSvg, shirtColour, shirtPlacement,
     colour, gradient, gradientTo, outline, outlineWidth, outlineColour, size, dx, dy, rotation]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const locked = Boolean(preset.paid) && !ctx.isAdmin
+  const priceStars = preset.priceStars ?? 50
+  const creationSignature = JSON.stringify(presetParams('export'))
+  const unlockToken = unlock && unlock.signature === creationSignature ? unlock.token : undefined
+  const creationUnlocked = !locked || Boolean(unlockToken)
 
   // Narrow deps (v8.2.1): buildDoc only needs authHeaders (stable in
   // App), not the whole ctx object — depending on ctx rebuilt the
@@ -222,13 +231,13 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     } catch { return null }
   }
 
-  const make = async () => {
+  const make = async (token = unlockToken) => {
     setBusy(true); setResult(null)
     try {
       const response = await fetch('/api/preset', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...ctx.authHeaders() },
-        body: JSON.stringify(presetParams('export')),
+        body: JSON.stringify(presetParams('export', token)),
       })
       const data = await response.json().catch(() => ({})) as { doc?: Record<string, unknown>; tgsBase64?: string; error?: string }
       if (!response.ok || !data.doc || !data.tgsBase64) throw new Error(data.error || 'Could not make it.')
@@ -246,6 +255,57 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     } catch (error) {
       ctx.setNotice(error instanceof Error ? error.message : 'Could not make it.')
     } finally { setBusy(false) }
+  }
+
+  const payAndMake = async () => {
+    if (paying || busy) return
+    if (!ctx.tg?.openInvoice) {
+      ctx.setNotice('Open StickerForge inside Telegram to pay with Stars.')
+      return
+    }
+    setPaying(true)
+    try {
+      const response = await fetch('/api/preset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...ctx.authHeaders() },
+        body: JSON.stringify(presetParams('pay-create')),
+      })
+      const data = await response.json().catch(() => ({})) as {
+        orderId?: string; invoiceLink?: string; error?: string
+      }
+      if (!response.ok || !data.orderId || !data.invoiceLink) {
+        throw new Error(data.error || 'Payment could not be started.')
+      }
+      const status = await new Promise<string>(resolve => {
+        ctx.tg!.openInvoice!(data.invoiceLink!, resolve)
+      })
+      if (status !== 'paid') {
+        ctx.setNotice(status === 'cancelled'
+          ? 'Payment cancelled — your design is still here.'
+          : 'Payment was not completed. Nothing was charged for this creation.')
+        return
+      }
+      // openInvoice is only a client hint: poll the server until the
+      // bot webhook records successful_payment and issues the token.
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const check = await fetch('/api/preset', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...ctx.authHeaders() },
+          body: JSON.stringify({ action: 'pay-status', presetId: preset.id, orderId: data.orderId }),
+        })
+        const state = await check.json().catch(() => ({})) as { status?: string; unlockToken?: string }
+        if (state.status === 'paid' && state.unlockToken) {
+          setUnlock({ signature: creationSignature, token: state.unlockToken })
+          ctx.setNotice('Paid — making your creation now.')
+          await make(state.unlockToken)
+          return
+        }
+        await new Promise(resolve => window.setTimeout(resolve, 750))
+      }
+      ctx.setNotice('Payment received is still confirming. Tap Make again in a moment — do not pay twice for the same design.')
+    } catch (error) {
+      ctx.setNotice(error instanceof Error ? error.message : 'Payment failed.')
+    } finally { setPaying(false) }
   }
 
   const colourRow = (label: string, value: string, key: typeof picker) => (
@@ -318,10 +378,29 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   const fontName = customFont?.name ?? SLOT_FONTS.find(f => f.id === fontId)?.name ?? 'Font'
   const toggleSection = (id: string) => setOpenSection(prev => (prev === id ? null : id))
 
-  useCta(ctx, { label: busy ? 'Making…' : 'Make TGS sticker', onClick: () => void make(), busy })
+  useCta(ctx, {
+    label: paying ? 'Waiting for payment…'
+      : busy ? 'Making…'
+      : locked && !creationUnlocked ? `Pay ${priceStars} Stars to create`
+      : 'Make TGS sticker',
+    onClick: () => void (locked && !creationUnlocked ? payAndMake() : make()),
+    busy: busy || paying,
+  })
   return (
     <section className="page">
       <div className="page-head"><p>{preset.sub}</p></div>
+      {locked && (
+        <div className="card paid-lock-card" role="note">
+          <TelegramStar size={20} />
+          <p>
+            <strong>{creationUnlocked ? 'Paid for this creation.' : `Paid preset · ${priceStars} Stars per creation.`}</strong>{' '}
+            Preview with your branding is free (watermarked until paid).
+            Make, Send and Download unlock only after payment for this exact design.
+            One-time payment — check your creation carefully before paying;
+            changing the design after paying is a new creation.
+          </p>
+        </div>
+      )}
       <div className="card editor-card grouped-card">
         
         <div className={`preset-stage checker${previewBusy ? ' is-updating' : ''}${preset.blurred && editorBlurred ? ' is-blurred' : ''}`} aria-busy={previewBusy}>
@@ -694,7 +773,8 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
       {result && (
         <section className="card result-card grouped-card">
           <p className="result-meta">TGS ready · {formatBytes(result.bytes)} · {preset.name}</p>
-          <SendRow ctx={ctx} blob={result.tgs} filename={`${preset.id}.tgs`} type="application/x-tgsticker" label="TGS" />
+          <SendRow ctx={ctx} blob={result.tgs} filename={`${preset.id}.tgs`} type="application/x-tgsticker" label="TGS"
+            paid={{ presetId: preset.id, unlockToken, creationParams: presetParams('export') }} />
           <DownloadButtons ctx={ctx} files={[
             { blob: result.png, filename: `${preset.id}.png`, type: 'image/png', label: 'PNG still' },
             { blob: result.webp, filename: `${preset.id}.webp`, type: 'image/webp', label: 'WebP still' },

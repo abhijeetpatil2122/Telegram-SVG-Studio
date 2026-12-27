@@ -182,3 +182,223 @@ export function parseEmojiList(value: unknown): string[] {
   const unique = [...new Set(expanded)].slice(0, 20)
   return unique.length ? unique : ['✨']
 }
+
+/* ---------- Telegram Stars payments (v8.14.0) ----------
+   Official flow (core.telegram.org/bots/payments-stars + Bot API):
+   createInvoiceLink (currency XTR, provider_token empty, one
+   LabeledPrice) -> WebApp.openInvoice -> pre_checkout_query
+   answered within 10s -> successful_payment is the only proof of
+   payment; store telegram_payment_charge_id for refundStarPayment.
+   Orders are append-only Blob records (one JSON per order at an
+   unguessable HMAC path); admin stats aggregate paid orders, so
+   there is no shared stats file to race or wipe. */
+import { createHash, randomUUID } from 'node:crypto'
+
+export type PaymentOrderStatus = 'pending' | 'paid' | 'refunded'
+export type PaymentOrder = {
+  id: string
+  userId: number
+  username?: string
+  presetId: string
+  presetName: string
+  stars: number
+  creationHash: string
+  status: PaymentOrderStatus
+  createdAt: string
+  paidAt?: string
+  chargeId?: string
+  refundedAt?: string
+}
+
+export function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null'
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`
+  const record = value as Record<string, unknown>
+  const keys = Object.keys(record).filter(k => record[k] !== undefined).sort()
+  return `{${keys.map(k => `${JSON.stringify(k)}:${stableStringify(record[k])}`).join(',')}}`
+}
+
+/** Binds a payment to one exact creation (preset + all params). */
+export function creationHash(params: unknown): string {
+  return createHash('sha256').update(stableStringify(params)).digest('hex')
+}
+
+export function newOrderId(): string {
+  return `sf_${randomUUID().replace(/-/g, '')}`
+}
+
+export function orderBlobPath(orderId: string, botToken: string): string {
+  const digest = createHmac('sha256', botToken).update(`order:${orderId}`).digest('hex').slice(0, 40)
+  return `stickerforge/orders/${digest}.json`
+}
+
+export type OrderStore = {
+  get: (pathname: string) => Promise<PaymentOrder | null>
+  put: (pathname: string, order: PaymentOrder) => Promise<void>
+  list: (prefix: string) => Promise<PaymentOrder[]>
+}
+
+let defaultStore: OrderStore | null = null
+export function blobOrderStore(): OrderStore {
+  if (defaultStore) return defaultStore
+  defaultStore = {
+    async get(pathname) {
+      const { get } = await import('@vercel/blob')
+      const result = await get(pathname, {
+        access: 'public', useCache: false, abortSignal: AbortSignal.timeout(5000),
+      }).catch(() => null)
+      if (!result || result.statusCode !== 200 || !result.stream) return null
+      try {
+        return JSON.parse(await new Response(result.stream).text()) as PaymentOrder
+      } catch { return null }
+    },
+    async put(pathname, order) {
+      const { put } = await import('@vercel/blob')
+      await put(pathname, JSON.stringify(order), {
+        access: 'public', contentType: 'application/json',
+        addRandomSuffix: false, allowOverwrite: true, cacheControlMaxAge: 0,
+        abortSignal: AbortSignal.timeout(8000),
+      })
+    },
+    async list(prefix) {
+      const { list } = await import('@vercel/blob')
+      const orders: PaymentOrder[] = []
+      let cursor: string | undefined
+      for (let page = 0; page < 10; page++) {
+        const result = await list({ prefix, cursor, limit: 1000 })
+        const fetched = await Promise.all(result.blobs.map(async blob => {
+          try {
+            const response = await fetch(blob.url, { signal: AbortSignal.timeout(5000) })
+            return response.ok ? await response.json() as PaymentOrder : null
+          } catch { return null }
+        }))
+        orders.push(...fetched.filter((o): o is PaymentOrder => Boolean(o && o.id)))
+        if (!result.hasMore || !result.cursor) break
+        cursor = result.cursor
+      }
+      return orders
+    },
+  }
+  return defaultStore
+}
+
+export async function saveOrder(order: PaymentOrder, botToken: string, store = blobOrderStore()): Promise<void> {
+  await store.put(orderBlobPath(order.id, botToken), order)
+}
+export async function loadOrder(orderId: string, botToken: string, store = blobOrderStore()): Promise<PaymentOrder | null> {
+  if (!/^sf_[0-9a-f]{32}$/.test(orderId)) return null
+  const order = await store.get(orderBlobPath(orderId, botToken))
+  return order && order.id === orderId ? order : null
+}
+export async function listOrders(store = blobOrderStore()): Promise<PaymentOrder[]> {
+  return store.list('stickerforge/orders/')
+}
+
+/* Signed unlock token: issued only after successful_payment (or
+   verified paid order on pay-status), bound to user + preset +
+   exact creation hash, short-lived. Export/send re-verify the
+   paid order server-side, so a forged/replayed token alone and
+   the dev key cannot unlock a paid creation. */
+export type UnlockClaims = { oid: string; uid: number; pid: string; hash: string; exp: number }
+const b64url = (value: string) => Buffer.from(value).toString('base64url')
+
+export function signUnlockToken(claims: UnlockClaims, botToken: string): string {
+  const payload = b64url(JSON.stringify(claims))
+  const sig = createHmac('sha256', botToken).update(`unlock:${payload}`).digest('base64url')
+  return `${payload}.${sig}`
+}
+
+export function verifyUnlockToken(
+  token: unknown, botToken: string, nowSeconds = Math.floor(Date.now() / 1000),
+): UnlockClaims | null {
+  if (typeof token !== 'string' || token.length > 1024) return null
+  const [payload, sig, extra] = token.split('.')
+  if (!payload || !sig || extra) return null
+  const expected = createHmac('sha256', botToken).update(`unlock:${payload}`).digest('base64url')
+  const a = Buffer.from(sig), b = Buffer.from(expected)
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null
+  try {
+    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString()) as UnlockClaims
+    if (!claims.oid || !Number.isSafeInteger(claims.uid) || !claims.pid
+      || !/^[0-9a-f]{64}$/.test(claims.hash) || claims.exp < nowSeconds) return null
+    return claims
+  } catch { return null }
+}
+
+export function unlockTokenForOrder(order: PaymentOrder, botToken: string, ttlSeconds = 3600): string {
+  return signUnlockToken({
+    oid: order.id, uid: order.userId, pid: order.presetId,
+    hash: order.creationHash, exp: Math.floor(Date.now() / 1000) + ttlSeconds,
+  }, botToken)
+}
+
+/** createInvoiceLink params for Stars: XTR, empty provider_token,
+    exactly one price, payload = our pending order id. */
+export function starsInvoiceParams(order: PaymentOrder): Record<string, string | number> {
+  return {
+    title: `${order.presetName} sticker creation`.slice(0, 32),
+    description: `One-time payment to create this ${order.presetName} sticker. Check your design carefully before paying — each creation is paid separately.`.slice(0, 255),
+    payload: order.id,
+    provider_token: '',
+    currency: 'XTR',
+    prices: JSON.stringify([{ label: order.presetName.slice(0, 32), amount: order.stars }]),
+  }
+}
+
+export type PreCheckoutQuery = {
+  id: string
+  from?: { id?: number }
+  currency?: string
+  total_amount?: number
+  invoice_payload?: string
+}
+
+/** Validate against our own order only (fast, no slow lookups
+    beyond the order record) — Telegram cancels after 10 seconds. */
+export function validatePreCheckout(
+  order: PaymentOrder | null, query: PreCheckoutQuery,
+): { ok: true } | { ok: false; error: string } {
+  if (!order) return { ok: false, error: 'This order was not found. Please start the payment again from StickerForge.' }
+  if (order.status === 'paid') return { ok: false, error: 'This creation is already paid for.' }
+  if (order.status === 'refunded') return { ok: false, error: 'This order was refunded. Please start a new payment.' }
+  if (query.from?.id !== order.userId) return { ok: false, error: 'This invoice belongs to another user.' }
+  if (query.currency !== 'XTR' || query.total_amount !== order.stars) {
+    return { ok: false, error: 'The payment amount does not match this order.' }
+  }
+  return { ok: true }
+}
+
+export type SuccessfulPayment = {
+  currency?: string
+  total_amount?: number
+  invoice_payload?: string
+  telegram_payment_charge_id?: string
+}
+
+/** Exactly-once grant: a redelivered successful_payment with the
+    same charge id is a no-op; a different charge for a paid order
+    is flagged so the caller can refund the duplicate. */
+export function applySuccessfulPayment(
+  order: PaymentOrder, payment: SuccessfulPayment, userId: number,
+): { order: PaymentOrder; changed: boolean; duplicateCharge?: string } {
+  if (payment.currency !== 'XTR' || payment.total_amount !== order.stars
+    || userId !== order.userId || !payment.telegram_payment_charge_id) {
+    return { order, changed: false, duplicateCharge: payment.telegram_payment_charge_id }
+  }
+  if (order.status === 'paid') {
+    return order.chargeId === payment.telegram_payment_charge_id
+      ? { order, changed: false }
+      : { order, changed: false, duplicateCharge: payment.telegram_payment_charge_id }
+  }
+  if (order.status === 'refunded') {
+    return { order, changed: false, duplicateCharge: payment.telegram_payment_charge_id }
+  }
+  return {
+    order: {
+      ...order, status: 'paid',
+      paidAt: new Date().toISOString(),
+      chargeId: payment.telegram_payment_charge_id,
+    },
+    changed: true,
+  }
+}

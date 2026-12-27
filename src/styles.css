@@ -1,4 +1,4 @@
-/* StickerForge v8.13.1 design system — Telegram Android grouped style.
+/* StickerForge v8.14.0 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
@@ -2070,7 +2070,7 @@ button.preset-blur-badge.editor-blur-toggle.is-off { opacity: .5; }
   .preset-card, .preset-card-stage { transition-duration: .01ms; }
 }
 
-/* ---------- v8.13.1: Telegram Star badge + owner admin ---------- */
+/* ---------- v8.14.0: Telegram Star badge + owner admin ---------- */
 .telegram-star { flex: none; display: block; color: #f5a623; }
 .preset-paid-badge { color: var(--text); gap: 5px; }
 .admin-settings-card { margin-top: 18px; }
@@ -2135,3 +2135,32 @@ button.preset-blur-badge.editor-blur-toggle.is-off { opacity: .5; }
   background: var(--accent); color: #fff; font-weight: 750;
 }
 .admin-save:disabled { opacity: .45; }
+
+/* ---------- v8.14.0: admin page, stats bars, paid lock ---------- */
+.admin-page { display: flex; flex-direction: column; gap: 18px; }
+.admin-head-row { display: flex; align-items: center; justify-content: space-between; }
+.admin-refresh {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; border-radius: 999px; background: var(--surface-2); color: var(--text);
+}
+.admin-bars { display: flex; flex-direction: column; gap: 7px; }
+.admin-bar-row {
+  display: grid; grid-template-columns: minmax(92px, 1.1fr) minmax(0, 2fr) 28px;
+  align-items: center; gap: 10px; font-size: 13px;
+}
+.admin-bar-name { color: var(--muted); font-weight: 600; line-height: 1.25; }
+.admin-bar-track { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.admin-bar-fill {
+  display: block; height: 100%; min-width: 0; border-radius: 999px;
+  background: var(--accent); transform-origin: left center; transition: transform .28s var(--glide, ease);
+}
+.admin-bar-count { text-align: right; font-weight: 750; font-variant-numeric: tabular-nums; }
+.admin-recent { display: flex; flex-direction: column; }
+.admin-refund { min-height: 34px; padding: 0 12px; }
+.paid-lock-card {
+  display: flex; gap: 12px; align-items: flex-start; margin-bottom: 18px;
+  padding: 16px; border-radius: 20px;
+}
+.paid-lock-card svg { flex: none; margin-top: 2px; }
+.paid-lock-card p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.paid-lock-card strong { color: var(--text); }
