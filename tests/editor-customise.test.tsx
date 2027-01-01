@@ -209,7 +209,7 @@ describe('both text+logo presets customise both at once', () => {
   })
 })
 
-describe('v8.14.9 New Year Duck locked year + tummy gate', () => {
+describe('v8.14.10 New Year Duck locked year + tummy customisation gate', () => {
   it('unchanged year hides CTA; changed year pops it; style tweaks do not', () => {
     const preset = byId('new-year-duck')
     expect(preset.lockedStyle).toBe(true)
@@ -224,6 +224,11 @@ describe('v8.14.9 New Year Duck locked year + tummy gate', () => {
     tweaked.placements.text = { size: 150, dx: 20, dy: 20, rotation: 20 }
     expect(isPresetCustomised(preset, tweaked)).toBe(false)
     const editor = readFileSync(new URL('../src/screens/Editor.tsx', import.meta.url), 'utf8')
-    expect(editor).toContain('!preset.lockedStyle &&')
+    // Tummy customisation sections exist and are labelled as
+    // tummy-only; the year has no style controls.
+    expect(editor).toContain('Tummy typeface')
+    expect(editor).toContain('Tummy text colour')
+    expect(editor).toContain('Tummy fit & placement')
+    expect(editor).not.toContain('!preset.lockedStyle &&')
   })
 })

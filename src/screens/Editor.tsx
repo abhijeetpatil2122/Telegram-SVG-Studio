@@ -111,8 +111,9 @@ export function presetContentInclusion(
     output target does not count; animation mode does. */
 export function isPresetCustomised(preset: PresetDef, design: EditorDesignState): boolean {
   // Locked-style year slot: only a changed year (or tummy text)
-  // counts — colour/font/placement have no controls and are
-  // ignored server-side, so they must never pop Buy/Create for
+  // counts. Font/colour/placement customise the tummy text
+  // only, so tweaking them with no tummy text (and the default
+  // year) changes nothing and must never pop Buy/Create for
   // the untouched original.
   if (preset.lockedStyle) return wordsSet(design.text, preset.defaultText)
     || wordsSet(design.secondaryText, preset.secondary?.defaultText ?? '')
@@ -619,7 +620,8 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   const fixed = Boolean(preset.fixedFit)
   // Offset range scales with the slot so small slots (flex button)
   // can't be pushed clean off their artwork.
-  const offsetRange = Math.round(Math.min(90, Math.max(30, preset.slot.w * 0.35)))
+  const offsetRange = preset.lockedStyle ? 40
+    : Math.round(Math.min(90, Math.max(30, preset.slot.w * 0.35)))
   /* Multiline words (v8.8.0): a stack of line inputs with an
      "+ Add line" pill — no row-count picker to decode. Each line
      is one row on the artwork; words auto-fit, so adding a line
@@ -1001,8 +1003,8 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
       </div>
 
       <div className="card accordion-group">
-      {((preset.slotType !== 'logo' && content === 'text') || bothIncluded) && !preset.numeric && (
-      <Accordion key={`typeface-${content}`} title="Typeface" summary={[fontName]}
+      {((preset.slotType !== 'logo' && content === 'text') || bothIncluded) && (!preset.numeric || preset.lockedStyle) && (
+      <Accordion key={`typeface-${content}`} title={preset.lockedStyle ? 'Tummy typeface' : 'Typeface'} summary={[fontName]}
         open={openSection === 'typeface'} onToggle={() => toggleSection('typeface')}>
         <div className="font-grid">
           {SLOT_FONTS.map(f => (
@@ -1015,16 +1017,19 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
           <input ref={fontInput} type="file" accept=".ttf,.otf,.woff,.woff2,font/*" hidden
             onChange={e => { const f = e.target.files?.[0]; if (f) void pickFont(f); e.target.value = '' }} />
         </div>
-        <p className="hint">Clean defaults up top, display faces below. Upload your own .ttf / .otf / .woff and it applies instantly.</p>
+        <p className="hint">{preset.lockedStyle
+          ? 'This typeface is for the tummy text only — the year keeps its original digit style. Upload your own .ttf / .otf / .woff and it applies instantly.'
+          : 'Clean defaults up top, display faces below. Upload your own .ttf / .otf / .woff and it applies instantly.'}</p>
       </Accordion>
       )}
 
-      {!preset.lockedStyle && (!((preset.hideAccent && !preset.monoSlot) && content === 'logo') || bothIncluded) && (
+      {(!((preset.hideAccent && !preset.monoSlot) && content === 'logo') || bothIncluded) && (
       <Accordion key={`colours-${content}`} title="Colours" summarySwatches={[colour, ...(preset.hideAccent ? [] : [accent])]}
         open={openSection === 'colours'} onToggle={() => toggleSection('colours')}>
         {fixed ? (<>
           {(content === 'text' || bothIncluded) && preset.slotType !== 'logo'
-            ? <>{swatchRow(bothIncluded && preset.monoSlot ? 'Word & logo colour' : 'Word colour', preset.textSwatches, colour, setColour, 'colour')}
+            ? <>{swatchRow(preset.lockedStyle ? 'Tummy text colour' : bothIncluded && preset.monoSlot ? 'Word & logo colour' : 'Word colour', preset.textSwatches, colour, setColour, 'colour')}
+                {preset.lockedStyle && <p className="hint">Normal text colour for the tummy — the year keeps its original blue.</p>}
                 {bothIncluded && !preset.monoSlot && <p className="hint">Your logo keeps its own colours here.</p>}</>
             : preset.monoSlot
               ? <>{swatchRow('Logo colour', preset.textSwatches, colour, setColour, 'colour')}
@@ -1069,8 +1074,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
       </Accordion>
       )}
 
-      {!preset.lockedStyle && (
-      <Accordion title="Fit & placement"
+      <Accordion title={preset.lockedStyle ? 'Tummy fit & placement' : 'Fit & placement'}
         summary={[...(preset.slotType === 'both' ? [content === 'logo' ? 'Logo' : 'Words'] : []),
           `${size}%`, ...((dx || dy || rotation) ? [`${dx},${dy} · ${rotation}°`] : [])]}
         open={openSection === 'fit'} onToggle={() => toggleSection('fit')}>
@@ -1085,13 +1089,14 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
             onClick={() => setPlacement({ ...defaultPlacement })}>
             Reset placement
           </button>
-          <p className="hint">Centred by default — nudge {content === 'logo' ? 'the logo' : 'the words'} from centre, tilt to match its angle. Words and logo each keep their own placement, and both apply when both are included.</p>
+          <p className="hint">{preset.lockedStyle
+            ? 'Centred on the tummy by default — size, nudge and tilt the tummy text here. The year never moves.'
+            : `Centred by default — nudge ${content === 'logo' ? 'the logo' : 'the words'} from centre, tilt to match its angle. Words and logo each keep their own placement, and both apply when both are included.`}</p>
         </div>
         </>) : (
         <p className="hint">Placement is locked to the artwork so words never drift off it — size is yours to play with.</p>
         )}
       </Accordion>
-      )}
 
       <Accordion title="Output" summary={[target === 'sticker' ? 'Sticker 512' : 'Emoji 100']}
         open={openSection === 'output'} onToggle={() => toggleSection('output')}>

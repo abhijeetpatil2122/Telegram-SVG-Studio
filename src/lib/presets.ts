@@ -86,8 +86,9 @@ export type PresetDef = {
   slotRotation?: number
   /** Number-only slot (Bday candle): digits input, locked typeface. */
   numeric?: boolean
-  /** Year-only slot (New Year Duck): digits in the original style;
-      no typeface/colour/placement controls at all. */
+  /** Year slot (New Year Duck): year digits locked to the
+      original style; editor font/colour/placement customise
+      only the secondary (tummy) text. */
   lockedStyle?: boolean
   /** Logo mode fits this area instead of slot (Operator board logo
       sits lower/larger than the step lettering). */
@@ -379,11 +380,13 @@ const nokiaPhone: PresetDef = {
 }
 
 const newYearDuck: PresetDef = {
-  // Year numbers only, in the original digit style (blue fill,
-  // dark outline + extrude). No logo/words/colour/font/placement.
+  // Year numbers in the original digit style (blue fill, dark
+  // outline + extrude, locked); tummy text below is normal text
+  // with its own font/colour/placement. defaultColour is the
+  // tummy colour (normal dark on the yellow tummy).
   id: 'new-year-duck', category: 'characters', slotType: 'text', name: 'New Year Duck', sub: 'Change the year, add tummy text',
-  defaultText: '2025', defaultColour: '#00c3ff', defaultAccent: '#008fca', multiline: false,
-  defaultFontId: 'fredoka', maxCharsPerLine: 4, maxLines: 1, fixedFit: true, hideAccent: true, numeric: true, lockedStyle: true,
+  defaultText: '2025', defaultColour: '#16202b', defaultAccent: '#008fca', multiline: false,
+  defaultFontId: 'fredoka', maxCharsPerLine: 4, maxLines: 1, fixedFit: true, placement: true, hideAccent: true, numeric: true, lockedStyle: true,
   textLabel: 'Year',
   textHint: 'Up to 4 digits, in the same style as the original 2025.',
   // Optional tummy text, in body layer (ind 22) local space: the
@@ -396,7 +399,7 @@ const newYearDuck: PresetDef = {
     placeholder: 'Your name',
     slot: { cx: -25, cy: 28, w: 168, h: 72 },
   },
-  textSwatches: ['#00c3ff'],
+  textSwatches: ['#16202b', '#ffffff', '#008fca', '#e5484d', '#7d3c98', '#1e7a46'],
   // Year lettering across the top (digit centres x79..437 world,
   // ~165 tall); slot is that whole area.
   slot: { cx: 60, cy: 45, w: 480, h: 170 },

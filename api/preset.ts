@@ -145,7 +145,9 @@ export type PresetDef = {
   slotRotation?: number
   /** Number-only slot (Bday candle): digits, locked typeface. */
   numeric?: boolean
-  /** Year-only slot (New Year Duck): original digit style locked. */
+  /** Year slot (New Year Duck): year digits locked to the
+      original style; editor font/colour/placement customise
+      only the secondary (tummy) text. */
   lockedStyle?: boolean
   /** Logo mode fits this area instead of slot (Operator logo step). */
   logoSlot?: { cx: number; cy: number; w: number; h: number }
@@ -1683,20 +1685,33 @@ const nokiaPhone: PresetDef = {
    (sampled x max 511.1, y min 0.0 across frames 60-239), so a
    wider Fredoka digit (7) at the last position cut off. Any
    custom year is therefore fitted uniformly — every digit shape
-   scaled 0.91 about its centre and shifted (-4,+10), Fredoka
-   width capped at 116 — so all digits/years stay inside 512
-   through bounce+tilt, while untouched 2025 stays exact.
+   scaled 0.91 about its centre and shifted (-4,+10) — so all
+   digits/years stay inside 512 through bounce+tilt, while
+   untouched 2025 stays exact.
+   v8.14.10: original digit paths are snapshotted before any
+   layer is replaced (the second 2 previously re-read the
+   already-fitted first 2 and shrank twice — visibly small).
+   Every digit is matched to its position's original bezier
+   height/centre (same-position glyphs scale 1, transplants and
+   Fredoka digits scale to that height, width capped 120), then
+   the uniform fit applies to the whole year alike.
    Tummy text (secondary): body layer ind 22 is the clean yellow
    tummy (world x157..453 y309..510); wing pocket right
    (x380..438), highlight left (x175..205). Optional words are
    parented to ind 22 in its local space (centre -25,28,
    168x72 => world ~201..369 x 401..473), inserted in front of
    the body and behind wing/head, so they sway/squash with it.
+   Tummy text is normal text (v8.14.10): no outline/gradient,
+   user font (bundled/uploaded), colour and size/move/tilt from
+   the editor style — those controls affect ONLY the tummy, the
+   year stays locked to the original digit style.
    Empty tummy + 2025/empty year = exact original. */
 const newYearDuck: PresetDef = {
   id: 'new-year-duck', category: 'characters', slotType: 'text', name: 'New Year Duck', sub: 'Change the year, add tummy text',
-  defaultText: '2025', defaultColour: '#00c3ff', defaultAccent: '#008fca', multiline: false,
-  defaultFontId: 'fredoka', maxCharsPerLine: 4, maxLines: 1, fixedFit: true, hideAccent: true, numeric: true, lockedStyle: true,
+  // defaultColour is the TUMMY text colour (normal dark on the
+  // yellow tummy); the year digits always keep original blue.
+  defaultText: '2025', defaultColour: '#16202b', defaultAccent: '#008fca', multiline: false,
+  defaultFontId: 'fredoka', maxCharsPerLine: 4, maxLines: 1, fixedFit: true, placement: true, hideAccent: true, numeric: true, lockedStyle: true,
   textLabel: 'Year',
   textHint: 'Up to 4 digits, in the same style as the original 2025.',
   secondary: {
@@ -1705,7 +1720,7 @@ const newYearDuck: PresetDef = {
     placeholder: 'Your name',
     slot: { cx: -25, cy: 28, w: 168, h: 72 },
   },
-  textSwatches: ['#00c3ff'],
+  textSwatches: ['#16202b', '#ffffff', '#008fca', '#e5484d', '#7d3c98', '#1e7a46'],
   slot: { cx: 60, cy: 45, w: 480, h: 170 },
   build(slot, opts) {
     const doc = cloneDoc(newYearDuckTemplate)
@@ -1718,39 +1733,60 @@ const newYearDuck: PresetDef = {
       const frontInds = [12, 14, 16, 18]
       const extrudeInds = [13, 15, 17, 19]
       const original = '2025'
-      // Shape centres in each digit layer's local space (measured).
-      const centres: Pt[] = [[0, 7], [-58, -166], [0, 11], [10, -8]]
-      const sourceCentre: Record<string, Pt> = { '2': centres[0], '0': centres[1], '5': centres[3] }
-      const sourceInd: Record<string, number> = { '2': 12, '0': 14, '5': 18 }
       const layerByInd = (ind: number) => {
         const layer = layers.find(l => l.ind === ind)
         if (!layer) throw new Error('New Year Duck digit layer not found')
         return layer
       }
-      const originalPaths = (ch: string): ShapePath[] => {
-        const layer = layerByInd(sourceInd[ch])
+      // Snapshot every original digit's paths BEFORE replacing any
+      // layer: reading a source layer mid-loop returned the
+      // already-fitted glyph, so a repeated digit (the second 2
+      // in 2027) shrank twice and came out visibly small.
+      const snapshot: ShapePath[][] = frontInds.map(ind => {
         const paths: ShapePath[] = []
-        for (const group of layer.shapes as LottieDoc[]) {
+        for (const group of layerByInd(ind).shapes as LottieDoc[]) {
           for (const item of group.it as LottieDoc[]) {
             if (item.ty === 'sh') paths.push(cloneDoc(item.ks.k) as ShapePath)
           }
         }
         return paths
+      })
+      const sourcePos: Record<string, number> = { '2': 0, '0': 1, '5': 3 }
+      // True bezier bounds (control-point bounds overstate, e.g.
+      // the 0 is two big stroke curves).
+      const bezierBounds = (paths: ShapePath[]) => {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+        for (const path of paths) {
+          const n = path.v.length
+          for (let seg = 0; seg < n; seg++) {
+            if (!path.c && seg === n - 1) break
+            const a = path.v[seg], b = path.v[(seg + 1) % n]
+            const c1: Pt = [a[0] + path.o[seg][0], a[1] + path.o[seg][1]]
+            const c2: Pt = [b[0] + path.i[(seg + 1) % n][0], b[1] + path.i[(seg + 1) % n][1]]
+            for (let step = 0; step <= 24; step++) {
+              const t = step / 24, u = 1 - t
+              const x = u ** 3 * a[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t ** 3 * b[0]
+              const y = u ** 3 * a[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t ** 3 * b[1]
+              minX = Math.min(minX, x); maxX = Math.max(maxX, x)
+              minY = Math.min(minY, y); maxY = Math.max(maxY, y)
+            }
+          }
+        }
+        return { minX, minY, maxX, maxY,
+          cx: (minX + maxX) / 2, cy: (minY + maxY) / 2,
+          w: Math.max(1, maxX - minX), h: Math.max(1, maxY - minY) }
       }
+      // Each position's original digit height/centre is the target
+      // every digit there must match, so the year keeps the
+      // original sizes/baseline relationships exactly.
+      const targets = snapshot.map(paths => bezierBounds(paths))
       // Uniform fit for every custom year (see header): the
-      // original already touches x=511/y=0, so digits shrink a
-      // touch about their own centres and shift in/down. Layer
-      // transforms (bounce/tilt/stagger) stay exactly original.
+      // original already touches x=511/y=0, so the whole year
+      // shrinks a touch about each digit centre and shifts
+      // in/down — the same scale for every digit, never one digit
+      // shrunk on its own. Layer transforms (bounce/tilt/stagger)
+      // stay exactly original.
       const FIT_SCALE = 0.91, FIT_DX = -4, FIT_DY = 10
-      const fitPaths = (paths: ShapePath[], centre: Pt): ShapePath[] =>
-        paths.map(path => ({
-          v: path.v.map(([x, y]) => [
-            r2(centre[0] + FIT_DX + (x - centre[0]) * FIT_SCALE),
-            r2(centre[1] + FIT_DY + (y - centre[1]) * FIT_SCALE)] as Pt),
-          i: path.i.map(([x, y]) => [r2(x * FIT_SCALE), r2(y * FIT_SCALE)] as Pt),
-          o: path.o.map(([x, y]) => [r2(x * FIT_SCALE), r2(y * FIT_SCALE)] as Pt),
-          c: path.c,
-        }))
       const offset = Math.floor((4 - digits.length) / 2)
       for (let pos = 0; pos < 4; pos++) {
         const front = layerByInd(frontInds[pos])
@@ -1762,38 +1798,36 @@ const newYearDuck: PresetDef = {
           continue
         }
         const ch = digits[digitIndex]
-        let paths: ShapePath[]
+        const target = targets[pos]
+        let raw: ShapePath[]
+        let samePosition = false
         if (digits.length === 4 && ch === original[pos]) {
-          // Same digit as original: original glyph, fitted like
-          // the rest so the year stays one consistent size.
-          paths = originalPaths(ch)
-        } else if (sourceInd[ch] !== undefined) {
-          const [sx, sy] = sourceCentre[ch]
-          const [tx, ty] = centres[pos]
-          paths = originalPaths(ch).map(path => ({
-            ...path,
-            v: path.v.map(([x, y]) => [r2(x + tx - sx), r2(y + ty - sy)] as Pt),
-          }))
+          // Same digit in its own position: the exact original
+          // glyph at its exact original size (scale 1 below).
+          raw = snapshot[pos]
+          samePosition = true
+        } else if (sourcePos[ch] !== undefined) {
+          raw = snapshot[sourcePos[ch]]
         } else {
           const group = slot[digitIndex] ?? slot[slot.length - 1]
           if (!group) continue
-          // Normalise the Fredoka glyph to the original digit
-          // height (~162) and centre. Width cap 116 (was 128):
-          // at the last centre (world x~447) a 128-wide digit
-          // plus extrude stroke crossed the 512 edge (the 7 cut).
-          const b = boundsOf(group.paths)
-          const bw = Math.max(1, b.maxX - b.minX), bh = Math.max(1, b.maxY - b.minY)
-          const scale = Math.min(162 / bh, 116 / bw)
-          const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2
-          const [tx, ty] = centres[pos]
-          paths = group.paths.map(path => ({
-            v: path.v.map(([x, y]) => [r2(tx + (x - cx) * scale), r2(ty + (y - cy) * scale)] as Pt),
-            i: path.i.map(([x, y]) => [r2(x * scale), r2(y * scale)] as Pt),
-            o: path.o.map(([x, y]) => [r2(x * scale), r2(y * scale)] as Pt),
-            c: path.c,
-          }))
+          raw = group.paths
         }
-        paths = fitPaths(paths, centres[pos])
+        // Match the position's original height and centre. Width
+        // cap 120 (except same-position originals, which keep
+        // their exact size) keeps a wide digit inside the canvas
+        // at the edge positions through bounce+tilt.
+        const b = bezierBounds(raw)
+        const scale = samePosition ? 1
+          : Math.min(target.h / b.h, 120 / b.w)
+        const paths = raw.map(path => ({
+          v: path.v.map(([x, y]) => [
+            r2(target.cx + FIT_DX + (x - b.cx) * scale * FIT_SCALE),
+            r2(target.cy + FIT_DY + (y - b.cy) * scale * FIT_SCALE)] as Pt),
+          i: path.i.map(([x, y]) => [r2(x * scale * FIT_SCALE), r2(y * scale * FIT_SCALE)] as Pt),
+          o: path.o.map(([x, y]) => [r2(x * scale * FIT_SCALE), r2(y * scale * FIT_SCALE)] as Pt),
+          c: path.c,
+        }))
         front.shapes = [grp(paths, {
           fill: '#00c3ff', stroke: '#008fca', strokeWidth: 4, fillRule: 2,
         })]
@@ -1820,8 +1854,10 @@ const newYearDuck: PresetDef = {
           s: { a: 0, k: [100, 100, 100] },
         },
         ao: 0,
+        // Normal text: plain fill in the user's colour, no
+        // outline, no gradient.
         shapes: tummy.map(g => grp(g.paths, {
-          fill: '#ffffff', stroke: '#008fca', strokeWidth: 4, fillRule: 2,
+          fill: g.fill ?? '#16202b', fillRule: 2,
         })),
         ip: 0, op: 300, st: 0, bm: 0,
       })
@@ -2472,17 +2508,15 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
     }
   }
   const style = parseStyle(params.style)
-  // Locked-style year slot: colour/size/placement from the client
-  // are ignored — only the digits may change, in original style.
-  if (preset.lockedStyle) {
-    style.colour = preset.defaultColour
-    style.gradient = false; style.outline = false
-    style.size = 100; style.dx = 0; style.dy = 0; style.rotation = 0
-  }
+  // Locked-style year slot (New Year Duck): the editor style
+  // (font/colour/size/move/tilt) customises ONLY the tummy text.
+  // The year digits ignore it entirely — neutral glyph style
+  // below, original digit style in the build — so tweaking tummy
+  // controls can never restyle or move the year.
   // Both-content designs carry a style per part so words and logo
   // keep their own size/offset/tilt; single-content uses `style`.
-  const textStyle = preset.lockedStyle ? { ...style } : parseStyle(params.textStyle ?? params.style)
-  const logoStyle = preset.lockedStyle ? { ...style } : parseStyle(params.logoStyle ?? params.style)
+  const textStyle = parseStyle(params.textStyle ?? params.style)
+  const logoStyle = parseStyle(params.logoStyle ?? params.style)
   const fixed = Boolean(preset.fixedFit)
   // Placement (size is always live; offset/tilt too on both-slot
   // templates that opt in — flag/cube/flex/badge/pepe) so logos of
@@ -2575,7 +2609,10 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
       // Developer Saying pops word-by-word, Hello Duck erases
       // line-by-line — both like their originals.
       textSlot = preset.id === 'new-year-duck'
-        ? textToGlyphSlotGroups(limited, font, preset.slot, textSlotStyle)
+        ? textToGlyphSlotGroups(limited, font, preset.slot, {
+            ...textSlotStyle, colour: '#00c3ff', gradient: false, outline: false,
+            size: 100, dx: 0, dy: 0, rotation: 0,
+          })
         : preset.id === 'developer-saying'
         ? textToWordSlotGroups(limited, font, preset.slot, textSlotStyle, preset.maxLines)
         : preset.id === 'hello-duck'
@@ -2608,10 +2645,9 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
   // logo or not (Operator step 2 must survive a supplied logo;
   // Notebook/Developer have no logo mode).
   if (preset.secondary && includeText && secondaryText.trim()) {
-    // Locked-style (New Year tummy): Fredoka only, like the year.
-    const font = preset.lockedStyle
-      ? await loadSlotFont(preset.defaultFontId ?? 'fredoka')
-      : await loadFont()
+    // Tummy text takes the user's chosen/uploaded font like any
+    // other text preset (the year keeps its locked digit style).
+    const font = await loadFont()
     if (preset.secondary.multiline) {
       // Developer Saying part 2: whole-block line stack, same
       // font/colour/placement as part 1; empty keeps "FEATURE".

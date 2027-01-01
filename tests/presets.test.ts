@@ -487,9 +487,10 @@ describe('v5.4 template presets + transparent stills', () => {
     // exactly where the TG logo sat.
     expect(flag.slot).toEqual({ cx: 240, cy: 242, w: 393, h: 324 })
     expect(flag.placement).toBe(true)
-    // Both-slot templates share placement; text-only fixed stay locked.
+    // Both-slot templates share placement; text-only fixed stay
+    // locked (New Year placement is for its tummy text only).
     expect(PRESETS.filter(p => p.placement).map(p => p.id))
-      .toEqual(['pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'verified-badge', 'flex-button', 'flag', 'cube-text', 'after-dark'])
+      .toEqual(['pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'verified-badge', 'flex-button', 'flag', 'cube-text', 'after-dark'])
     const bounds = (doc: any) => {
       const content = doc.layers.find((l: any) => l.nm === 'Flag content')
       const pts = content.shapes.flatMap((g: any) =>
@@ -1487,7 +1488,7 @@ describe('v8.11.0 duck set 2 + Nokia Phone, v8.11.1 fixes', () => {
   })
 })
 
-describe('v8.14.9 New Year Duck year fit + tummy text', () => {
+describe('v8.14.10 New Year Duck uniform digits + tummy customisation', () => {
   const preset = PRESETS.find(p => p.id === 'new-year-duck')!
   const template = JSON.parse(readFileSync(
     new URL('../api/_assets/new-year-duck.json', import.meta.url), 'utf8'))
@@ -1498,12 +1499,14 @@ describe('v8.14.9 New Year Duck year fit + tummy text', () => {
     expect(preset.slotType).toBe('text')
     expect(preset.numeric).toBe(true)
     expect(preset.lockedStyle).toBe(true)
-    expect(preset.placement).toBeUndefined()
+    // Placement/font/colour customise the tummy text only.
+    expect(preset.placement).toBe(true)
+    expect(preset.defaultColour).toBe('#16202b')
     expect(preset.paid).toBeFalsy()
     expect([preset.maxLines, preset.maxCharsPerLine, preset.defaultText]).toEqual([1, 4, '2025'])
     const client = CLIENT_PRESETS.find(p => p.id === 'new-year-duck')!
     for (const key of ['category', 'slotType', 'name', 'sub', 'defaultText', 'defaultColour',
-      'defaultAccent', 'defaultFontId', 'maxCharsPerLine', 'maxLines', 'numeric', 'lockedStyle', 'secondary'] as const) {
+      'defaultAccent', 'defaultFontId', 'maxCharsPerLine', 'maxLines', 'numeric', 'lockedStyle', 'placement', 'textSwatches', 'secondary'] as const) {
       expect(client[key], key).toEqual(preset[key])
     }
     expect(client.slot).toEqual(preset.slot)
@@ -1560,6 +1563,43 @@ describe('v8.14.9 New Year Duck year fit + tummy text', () => {
     expect(strip(doc)).toEqual(strip(template))
     expect(() => validateGeneralTelegramTgs(doc)).not.toThrow()
     expect(gzipSync(Buffer.from(JSON.stringify(doc))).byteLength).toBeLessThanOrEqual(64 * 1024)
+  })
+
+  it('2027: every digit keeps its position original height (second 2 not double-shrunk)', async () => {
+    const doc = await buildPresetFromParams({
+      presetId: 'new-year-duck', text: '2027',
+      accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
+    }) as any
+    // True bezier height of a digit layer's shapes.
+    const height = (l: any) => {
+      let minY = Infinity, maxY = -Infinity
+      for (const g of l.shapes) for (const it of g.it) {
+        if (it.ty !== 'sh') continue
+        const path = it.ks.k, n = path.v.length
+        for (let seg = 0; seg < n; seg++) {
+          if (!path.c && seg === n - 1) break
+          const a = path.v[seg], b = path.v[(seg + 1) % n]
+          const c1 = [a[0] + path.o[seg][0], a[1] + path.o[seg][1]]
+          const c2 = [b[0] + path.i[(seg + 1) % n][0], b[1] + path.i[(seg + 1) % n][1]]
+          for (let step = 0; step <= 24; step++) {
+            const t = step / 24, u = 1 - t
+            const y = u ** 3 * a[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t ** 3 * b[1]
+            minY = Math.min(minY, y); maxY = Math.max(maxY, y)
+          }
+        }
+      }
+      return maxY - minY
+    }
+    // Positions 0-2 are the original 2/0/2 glyphs: exactly the
+    // uniform 0.91 fit of their original heights, no more.
+    // (Regression: the second 2 used to re-read the fitted first
+    // 2 and shrink twice, coming out visibly small.)
+    for (const ind of [12, 14, 16]) {
+      expect(height(layer(doc, ind)) / height(layer(template, ind)), `ind ${ind}`)
+        .toBeCloseTo(0.91, 2)
+    }
+    // The new 7 matches the original 5's height at that position.
+    expect(height(layer(doc, 18)) / height(layer(template, 18))).toBeCloseTo(0.91, 2)
   })
 
   it('digits only, cap 4, logo rejected, transplanted 2/0/5 keep original shapes', async () => {
@@ -1689,8 +1729,8 @@ describe('v8.14.9 New Year Duck year fit + tummy text', () => {
     // in front of body (ind 22), parented to it.
     const doc = await buildPresetFromParams({
       presetId: 'new-year-duck', text: '2025', secondaryText: 'Happy\nNew Year!',
-      accent: '#ff0000', fontId: 'anton',
-      style: { colour: '#ff0000', size: 160 },
+      accent: preset.defaultAccent,
+      style: { colour: preset.defaultColour, size: 100 },
     }) as any
     for (const ind of [12, 13, 14, 15, 16, 17, 18, 19]) {
       expect(layer(doc, ind), `digit ind ${ind}`).toEqual(layer(template, ind))
@@ -1700,9 +1740,13 @@ describe('v8.14.9 New Year Duck year fit + tummy text', () => {
     expect(tummy.parent).toBe(22)
     expect(doc.layers.indexOf(tummy)).toBe(doc.layers.findIndex((l: any) => l.ind === 22) - 1)
     expect(tummy.shapes.length).toBeGreaterThan(0)
-    // Locked style: white fill + original blue outline, no red.
-    expect(JSON.stringify(tummy.shapes)).toContain('"k":[1,1,1,1]')
-    expect(JSON.stringify(tummy.shapes)).not.toContain('"k":[1,0,0,1]')
+    // Normal text: plain dark fill on the yellow tummy, NO
+    // outline/stroke and no gradient.
+    expect(JSON.stringify(tummy.shapes)).toContain('"k":[0.09,0.13,0.17,1]')
+    expect(tummy.shapes.flatMap((g: any) => g.it.map((i: any) => i.ty)))
+      .not.toContain('st')
+    expect(tummy.shapes.flatMap((g: any) => g.it.map((i: any) => i.ty)))
+      .not.toContain('gf')
     // Tummy glyphs sit inside the body-local tummy box.
     const pts = tummy.shapes.flatMap((g: any) => g.it.filter((i: any) => i.ty === 'sh')
       .flatMap((i: any) => i.ks.k.v))
@@ -1720,6 +1764,37 @@ describe('v8.14.9 New Year Duck year fit + tummy text', () => {
     }) as any
     expect(both.layers.some((l: any) => l.nm === 'New Year Duck tummy text')).toBe(true)
     expect(digitBounds(both).maxX).toBeLessThanOrEqual(510)
+    // Tummy customisation: user font/colour/size/move/tilt apply
+    // to the tummy only — year digits stay exact original.
+    const styled = await buildPresetFromParams({
+      presetId: 'new-year-duck', text: '2025', secondaryText: 'Paradox',
+      accent: preset.defaultAccent, fontId: 'anton',
+      style: { colour: '#e5484d', size: 120, dx: 10, dy: -5, rotation: 10,
+        gradient: true, outline: true },
+    }) as any
+    for (const ind of [12, 13, 14, 15, 16, 17, 18, 19]) {
+      expect(layer(styled, ind), `styled digit ind ${ind}`).toEqual(layer(template, ind))
+    }
+    const styledTummy = styled.layers.find((l: any) => l.nm === 'New Year Duck tummy text')
+    // Chosen colour, still no outline/gradient even if requested.
+    expect(JSON.stringify(styledTummy.shapes)).toContain('"k":[0.9,0.28,0.3,1]')
+    expect(styledTummy.shapes.flatMap((g: any) => g.it.map((i: any) => i.ty)))
+      .not.toContain('st')
+    // Anton glyphs differ from the default Fredoka build, and
+    // placement moved them off the centred default.
+    const plain = await buildPresetFromParams({
+      presetId: 'new-year-duck', text: '2025', secondaryText: 'Paradox',
+      accent: preset.defaultAccent,
+      style: { colour: preset.defaultColour, size: 100 },
+    }) as any
+    const plainTummy = plain.layers.find((l: any) => l.nm === 'New Year Duck tummy text')
+    expect(JSON.stringify(styledTummy.shapes)).not.toBe(JSON.stringify(plainTummy.shapes))
+    const centreX = (l: any) => {
+      const xs = l.shapes.flatMap((g: any) => g.it.filter((i: any) => i.ty === 'sh')
+        .flatMap((i: any) => i.ks.k.v.map((v: number[]) => v[0])))
+      return (Math.min(...xs) + Math.max(...xs)) / 2
+    }
+    expect(centreX(styledTummy)).toBeGreaterThan(centreX(plainTummy) + 5)
     // Caps: 3rd line and >12 chars/line are trimmed server-side.
     const capped = await buildPresetFromParams({
       presetId: 'new-year-duck', text: '2025',
