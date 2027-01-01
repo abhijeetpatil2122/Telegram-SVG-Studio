@@ -1869,45 +1869,59 @@ const newYearDuck: PresetDef = {
 }
 
 /* ---------- Peach Slap (user-provided TGS, 18+ category) ----------
-   Structure: 512x512, 60fps, ip 0 op 180 (180f / 3s), 5 layers,
-   no assets, no rendered credit/logo anywhere. Peach body+leaves
-   are one layer ind 4 "Layer 6" (parent null ind 5, scale ~75%,
-   squash at the slap 43-74; layer itself bounces 50-91); hand
-   ind 1 slaps in 40-73 in FRONT of the peach, spark shapes
-   ind 2/3 flash 43-65. Body world bounds x94..418 y193..446.
-   Customisation: logo upper-centre of the peach + words below
-   it, both together (words front). Content is a clone of ind 4
-   (identical parent/ks/ip/op/st, shapes swapped) inserted in
-   front of the peach but behind the hand/sparks, so branding
-   squashes/bounces in perfect sync and the slap covers it
-   naturally. Slot coords are ind-4 local space. Preview is
-   as-is (no placeholder/image symbol); editing shows only the
-   user's logo/words. Untouched export is the exact original
-   (plus the tgs:1 marker the supplied file lacked, which
-   Telegram/our validator require). */
+   Replaced completely 2027-01-01 with the new supplied emoji
+   animation (old template/implementation removed). Structure:
+   512x512 canvas (Telegram scales emoji down; our Output target
+   handles sticker 512 / emoji 100 the same way), 60fps, ip 0
+   op 120 (120f / 2s), 11 layers, no assets, no rendered credit
+   (doc name "peachy_mark" only), tgs:1 marker already present.
+   Hand (ind 4, parent nulls ind 2/3) flies in and slaps at
+   frame 30, leaves by 55. The red hand mark is ind 5 "mark"
+   (parent peachmaster ind 6, which squashes/rotates 30-62):
+   its shade group opacity is 0 -> 35 at frame 31, holds to 51,
+   fades to 0 by 82, and its path morphs with the squash
+   (bounds x-158..64, y-98..118, centre -47,10 in mark local
+   space). Customisation: logo upper + name below, both
+   together, in the mark's area. Content is a clone of the mark
+   layer itself (identical parent/ks/ip/op/st) with shapes
+   swapped, replacing the mark in its exact z-order (behind the
+   hand, in front of the peach), so it squashes with the peach
+   and is covered by the hand at impact. Layer opacity clones
+   the mark shade keyframe times/easing (appear 30-31, hold to
+   51, fade to 82) with peak raised 35 -> 100 so the logo/name
+   reads clearly as the stamp; the handprint itself is replaced
+   when customised. Preview is as-is (no placeholder/star);
+   untouched export is the exact supplied original. */
 const peachSlap: PresetDef = {
-  id: 'peach-slap', category: 'adult', slotType: 'both', name: 'Peach Slap', sub: 'Your logo and words on the peach',
-  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ff2e88', multiline: true,
-  defaultFontId: 'fredoka', maxCharsPerLine: 12, maxLines: 2,
+  id: 'peach-slap', category: 'adult', slotType: 'both', name: 'Peach Slap', sub: 'Logo and name stamped by the slap',
+  defaultText: '', defaultColour: '#e10000', defaultAccent: '#e10000', multiline: true,
+  defaultFontId: 'fredoka', maxCharsPerLine: 10, maxLines: 2,
   fixedFit: true, placement: true, hideAccent: true, blurred: true,
-  textLabel: 'Words on the peach', defaultContent: 'logo',
-  textHint: 'Words sit under your logo — both can be used together.',
-  textSwatches: ['#ffffff', '#000000', '#ffd60a', '#7d0026', '#2aabee', '#34c759'],
-  slot: { cx: 319, cy: 385, w: 280, h: 85 },
-  logoSlot: { cx: 319, cy: 275, w: 230, h: 170 },
+  textLabel: 'Name in the slap mark', defaultContent: 'logo',
+  textHint: 'Shows with the slap like the hand mark, then fades — logo and name can be used together.',
+  textSwatches: ['#e10000', '#ffffff', '#000000', '#7d0026', '#ffd60a', '#2aabee'],
+  slot: { cx: -47, cy: 62, w: 200, h: 64 },
+  logoSlot: { cx: -47, cy: -38, w: 170, h: 120 },
   build(slot) {
     const doc = cloneDoc(peachSlapTemplate)
     if (!slot.length) return doc
     const layers = doc.layers as LottieDoc[]
-    const peachLayer = layers.find(l => l.ind === 4)
-    if (!peachLayer) throw new Error('Peach Slap peach layer not found')
-    const content = cloneDoc(peachLayer)
-    content.ind = 6
+    const mark = layers.find(l => l.ind === 5 && l.nm === 'mark')
+    if (!mark) throw new Error('Peach Slap mark layer not found')
+    const content = cloneDoc(mark)
+    content.ind = Math.max(...layers.map(l => l.ind as number)) + 1
     content.ty = 4
     content.nm = 'Peach Slap content'
     delete content.hd
+    // Same appear/hold/fade timing as the hand mark shade
+    // (0 at 30, peak at 31, hold to 51, gone by 82), peak at
+    // full opacity so the stamp reads.
+    const shadeTr = (mark.shapes as LottieDoc[])[0].it.find((i: LottieDoc) => i.ty === 'tr')
+    const markOpacity = cloneDoc(shadeTr.o)
+    for (const kf of markOpacity.k) if (kf.s?.[0] > 0) kf.s = [100]
+    content.ks = { ...content.ks, o: markOpacity }
     content.shapes = slot.map(g => grp(g.paths, { ...g }))
-    layers.splice(layers.indexOf(peachLayer), 0, content)
+    layers.splice(layers.indexOf(mark), 1, content)
     return doc
   },
 }

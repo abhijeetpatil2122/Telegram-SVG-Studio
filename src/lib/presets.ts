@@ -406,22 +406,22 @@ const newYearDuck: PresetDef = {
 }
 
 const peachSlap: PresetDef = {
-  // 18+ supplied animation: pink peach slapped by a hand. No
-  // original logo/credit in the artwork — the peach body is the
-  // branding spot: logo upper-centre, words below it, both can
-  // apply together. Coordinates are in the peach layer (ind 4)
-  // local space (parent null scale ~75%): body world x94..418,
-  // y193..446, so logo world ~187x142 at (256,292) and words
-  // world ~270x79 at (256,382).
-  id: 'peach-slap', category: 'adult', slotType: 'both', name: 'Peach Slap', sub: 'Your logo and words on the peach',
-  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ff2e88', multiline: true,
-  defaultFontId: 'fredoka', maxCharsPerLine: 12, maxLines: 2,
+  // 18+ supplied emoji animation (512 canvas, Telegram scales
+  // emoji down): a hand slaps the peach at frame 30 and a red
+  // hand mark (ind 5 "mark") appears on it, holds, then fades
+  // out by frame 82. Logo (upper) and name (below) take the
+  // mark's place and show with the slap in the same way, both
+  // together. Coordinates are mark-layer local space: the mark
+  // path spans x-158..64, y-98..118 (centre -47,10).
+  id: 'peach-slap', category: 'adult', slotType: 'both', name: 'Peach Slap', sub: 'Logo and name stamped by the slap',
+  defaultText: '', defaultColour: '#e10000', defaultAccent: '#e10000', multiline: true,
+  defaultFontId: 'fredoka', maxCharsPerLine: 10, maxLines: 2,
   fixedFit: true, placement: true, hideAccent: true, blurred: true,
-  textLabel: 'Words on the peach', defaultContent: 'logo',
-  textHint: 'Words sit under your logo — both can be used together.',
-  textSwatches: ['#ffffff', '#000000', '#ffd60a', '#7d0026', '#2aabee', '#34c759'],
-  slot: { cx: 319, cy: 385, w: 280, h: 85 },
-  logoSlot: { cx: 319, cy: 275, w: 230, h: 170 },
+  textLabel: 'Name in the slap mark', defaultContent: 'logo',
+  textHint: 'Shows with the slap like the hand mark, then fades — logo and name can be used together.',
+  textSwatches: ['#e10000', '#ffffff', '#000000', '#7d0026', '#ffd60a', '#2aabee'],
+  slot: { cx: -47, cy: 62, w: 200, h: 64 },
+  logoSlot: { cx: -47, cy: -38, w: 170, h: 120 },
 }
 
 export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, newYearDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark, peachSlap]

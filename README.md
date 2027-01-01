@@ -1,4 +1,4 @@
-# StickerForge — Preset TGS Sticker Studio (v8.14.12)
+# StickerForge — Preset TGS Sticker Studio (v8.14.13)
 
 StickerForge is a Telegram-only Mini App (@TgsForgeBot) built around
 **preset animated TGS templates**: pick a pre-made animation, drop in your

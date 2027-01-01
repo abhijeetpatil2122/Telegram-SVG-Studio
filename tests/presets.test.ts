@@ -826,78 +826,91 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(moved.cy - flat.cy).toBeCloseTo(-20, 0)
   }, 30000)
 
-  it('peach slap (18+): logo + words both, clone sync, as-is preview (no placeholder), exact untouched', async () => {
+  it('peach slap (18+): new emoji, logo + name stamped like the hand mark, exact untouched', async () => {
     const preset = PRESETS.find(p => p.id === 'peach-slap')!
     const client = CLIENT_PRESETS.find(p => p.id === 'peach-slap')!
     const template = JSON.parse(readFileSync(new URL('../api/_assets/peach-slap.json', import.meta.url), 'utf8'))
     expect([preset.category, preset.slotType, preset.blurred, preset.paid]).toEqual(['adult', 'both', true, undefined])
     expect(client.blurred).toBe(true)
-    expect([preset.maxLines, preset.maxCharsPerLine, preset.defaultContent]).toEqual([2, 12, 'logo'])
-    expect([template.w, template.h, template.fr, template.op - template.ip]).toEqual([512, 512, 60, 180])
-    // Untouched / empty words = exact template (original + tgs marker).
+    expect([preset.maxLines, preset.maxCharsPerLine, preset.defaultContent]).toEqual([2, 10, 'logo'])
+    // New supplied emoji: 512 canvas (scaled down for emoji),
+    // 60fps, 120 frames, hand mark ind 5, no old artwork layers.
+    expect([template.w, template.h, template.fr, template.op - template.ip]).toEqual([512, 512, 60, 120])
+    expect(template.nm).toBe('peachy_mark')
+    expect(template.layers.map((l: any) => l.nm)).not.toContain('Layer 6')
+    // Untouched / empty name = exact supplied original.
     expect(buildPreset(preset, [], { accent: preset.defaultAccent })).toEqual(template)
     const empty = await buildPresetFromParams({
       presetId: 'peach-slap', content: 'text', text: '',
-      accent: preset.defaultAccent, style: { colour: '#ffffff', size: 100 },
+      accent: preset.defaultAccent, style: { colour: '#e10000', size: 100 },
     })
     expect(empty).toEqual(template)
-    // Preview is as-is: no placeholder ring/image symbol/star,
-    // exact original peach until the user adds logo/words.
+    // Preview is as-is: no placeholder/star, exact original.
     const preview = await buildPresetFromParams({
       presetId: 'peach-slap', content: 'logo', preview: true,
-      accent: preset.defaultAccent, style: { colour: '#ffffff', size: 100 },
+      accent: preset.defaultAccent, style: { colour: '#e10000', size: 100 },
     }) as any
     expect(preview).toEqual(template)
-    expect(preview.layers.find((l: any) => l.nm === 'Peach Slap content')).toBeUndefined()
-    // Editing with words only: content is only the user's words,
-    // no placeholder shapes ride along.
-    const wordsOnly = await buildPresetFromParams({
+    // Name only: only the user's name, in the name area of the
+    // mark (cy 62), nothing in the logo area (cy -38).
+    const nameOnly = await buildPresetFromParams({
       presetId: 'peach-slap', content: 'both', includeText: true, includeLogo: false,
       text: 'PEACH', fontId: 'fredoka', preview: true,
       accent: preset.defaultAccent,
-      textStyle: { colour: '#ffffff', size: 100 },
-      logoStyle: { colour: '#ffffff', size: 100 },
+      textStyle: { colour: '#e10000', size: 100 },
+      logoStyle: { colour: '#e10000', size: 100 },
     }) as any
-    const wpts = wordsOnly.layers.find((l: any) => l.nm === 'Peach Slap content').shapes
+    const npts = nameOnly.layers.find((l: any) => l.nm === 'Peach Slap content').shapes
       .flatMap((g: any) => g.it.filter((i: any) => i.ty === 'sh').flatMap((i: any) => i.ks.k.v))
-    // Words sit in the words area (cy 385); nothing in the logo
-    // placeholder area (cy 275, ring r~71 => y from ~204).
-    expect(Math.min(...wpts.map((q: any) => q[1]))).toBeGreaterThan(330)
-    // Both together: logo upper, words below, one clone layer synced
-    // to the peach layer (parent/ks/ip/op/st identical), inserted in
-    // front of the peach, behind the slap hand (ind 1).
+    expect(Math.min(...npts.map((q: any) => q[1]))).toBeGreaterThan(20)
+    // Both together: logo upper, name below, one clone of the
+    // mark layer (parent/ks/ip/op/st identical apart from the
+    // added opacity), replacing the mark in its z-order slot
+    // (behind the hand ind 4, in front of the peach ind 7).
     const logoSvg = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#ff0000"/></svg>'
     const both = await buildPresetFromParams({
       presetId: 'peach-slap', content: 'both', includeText: true, includeLogo: true,
       text: 'PEACH', fontId: 'fredoka', logoSvg,
       accent: preset.defaultAccent,
-      textStyle: { colour: '#ffffff', size: 100 },
-      logoStyle: { colour: '#ffffff', size: 100 },
+      textStyle: { colour: '#e10000', size: 100 },
+      logoStyle: { colour: '#e10000', size: 100 },
     }) as any
     const content = both.layers.find((l: any) => l.nm === 'Peach Slap content')
-    const peach = template.layers.find((l: any) => l.ind === 4)
-    expect(content.parent).toBe(peach.parent)
-    expect(content.ks).toEqual(peach.ks)
-    expect([content.ip, content.op, content.st]).toEqual([peach.ip, peach.op, peach.st])
-    expect(both.layers.indexOf(content)).toBe(both.layers.findIndex((l: any) => l.ind === 4) - 1)
-    expect(both.layers.indexOf(content)).toBeGreaterThan(both.layers.findIndex((l: any) => l.ind === 1))
+    const mark = template.layers.find((l: any) => l.ind === 5)
+    expect(both.layers.find((l: any) => l.nm === 'mark')).toBeUndefined()
+    expect(content.parent).toBe(mark.parent)
+    const { o: contentOpacity, ...contentKs } = content.ks
+    expect(contentKs).toEqual(mark.ks)
+    expect([content.ip, content.op, content.st]).toEqual([mark.ip, mark.op, mark.st])
+    expect(both.layers.indexOf(content)).toBe(template.layers.findIndex((l: any) => l.ind === 5))
+    expect(both.layers.indexOf(content)).toBeGreaterThan(both.layers.findIndex((l: any) => l.ind === 4))
+    expect(both.layers.indexOf(content)).toBeLessThan(both.layers.findIndex((l: any) => l.ind === 7))
+    // Opacity = hand mark timing exactly (appear 30-31, hold to
+    // 51, fade to 82), peak raised to full so the stamp reads.
+    const markTr = mark.shapes[0].it.find((i: any) => i.ty === 'tr')
+    expect(contentOpacity.k.map((kf: any) => kf.t)).toEqual(markTr.o.k.map((kf: any) => kf.t))
+    expect(contentOpacity.k.map((kf: any) => kf.s[0])).toEqual([0, 100, 100, 0])
     const pts = content.shapes.flatMap((g: any) =>
       g.it.filter((i: any) => i.ty === 'sh').flatMap((i: any) => i.ks.k.v))
     const ys = pts.map((q: any) => q[1])
-    // Logo area (cy 275) and words area (cy 385) both populated.
-    expect(Math.min(...ys)).toBeLessThan(275)
-    expect(Math.max(...ys)).toBeGreaterThan(385)
+    const xs = pts.map((q: any) => q[0])
+    // Logo area (cy -38) and name area (cy 62) both populated,
+    // everything inside the hand-mark bounds (x-158..64).
+    expect(Math.min(...ys)).toBeLessThan(-38)
+    expect(Math.max(...ys)).toBeGreaterThan(62)
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(-160)
+    expect(Math.max(...xs)).toBeLessThanOrEqual(66)
     expect(() => validateGeneralTelegramTgs(both)).not.toThrow()
     expect(gzipSync(Buffer.from(JSON.stringify(both))).byteLength).toBeLessThanOrEqual(64 * 1024)
-    // Caps: long words sliced to 2x12, still inside the words slot.
+    // Caps: long name sliced to 2x10, still inside the name slot.
     const capped = await buildPresetFromParams({
       presetId: 'peach-slap', content: 'text', text: 'ABCDEFGHIJKLMNOP\nQRSTUVWXYZ0123\nEXTRA',
-      fontId: 'fredoka', accent: preset.defaultAccent, style: { colour: '#ffffff', size: 100 },
+      fontId: 'fredoka', accent: preset.defaultAccent, style: { colour: '#e10000', size: 100 },
     }) as any
     const cpts = capped.layers.find((l: any) => l.nm === 'Peach Slap content').shapes
       .flatMap((g: any) => g.it.filter((i: any) => i.ty === 'sh').flatMap((i: any) => i.ks.k.v))
-    const xs = cpts.map((q: any) => q[0])
-    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(preset.slot.w + 1)
+    const cxs = cpts.map((q: any) => q[0])
+    expect(Math.max(...cxs) - Math.min(...cxs)).toBeLessThanOrEqual(preset.slot.w + 1)
   }, 30000)
 
   it('duck set (v8.9.0): announcement/press/store both-slot, as-is default, clone sync', async () => {
