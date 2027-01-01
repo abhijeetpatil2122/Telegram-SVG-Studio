@@ -33,7 +33,7 @@ export function verifyWebhookSecret(
   headerValue: string | string[] | undefined,
   secret: string | undefined,
 ): boolean {
-  if (!secret) return true
+  if (!secret) return false // fail closed: webhook secret is required pre-public
   const received = Array.isArray(headerValue) ? headerValue[0] : headerValue
   if (!received) return false
   const a = Buffer.from(received)
@@ -87,7 +87,7 @@ export function buildStartReply(update: unknown, url: string): StartReply | null
       : command === '/help'
     ? '🛠 How StickerForge works\n\n' +
       '1. Open the studio below and pick a preset animation (ducks, Pepe, badge, flag, cube and more).\n' +
-      '2. Add your text or logo, choose a font (or upload your own), colours, size and speed.\n' +
+      '2. Add your text or logo, choose a font (or upload your own), colours and size.\n' +
       '3. Tap Make, then Send to chat — your TGS sticker arrives right here.\n\n' +
       'You can also convert PNG to SVG and SVG to TGS inside the studio.'
     : command === '/create'
@@ -339,12 +339,16 @@ function requestAction(req: VercelRequest): string | undefined {
   return query ? new URLSearchParams(query).get('action') ?? undefined : undefined
 }
 
-/* One-time self-setup: POST /api/bot?action=setup points the webhook and
-   menu button at this deployment using the env token. Idempotent; it can
-   only ever set this app's own URL, so no extra auth is needed. */
+/* Self-setup: POST /api/bot?action=setup points the webhook and menu
+   button at this deployment. Requires the webhook secret header
+   (x-setup-secret) matching TELEGRAM_WEBHOOK_SECRET — unauthenticated
+   setup could drop pending payment updates. */
 async function handleSetup(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST to run bot setup.' })
+  if (!verifyWebhookSecret(req.headers['x-setup-secret'], process.env.TELEGRAM_WEBHOOK_SECRET?.trim())) {
+    return res.status(401).json({ ok: false, error: 'Setup requires the webhook secret header.' })
+  }
   const token = process.env.TELEGRAM_BOT_TOKEN?.trim()
   if (!token) return res.status(503).json({ ok: false, configured: false, error: 'TELEGRAM_BOT_TOKEN is not set.' })
   if (!/^\d{5,}:[A-Za-z0-9_-]{20,}$/.test(token)) {
@@ -359,7 +363,7 @@ async function handleSetup(req: VercelRequest, res: VercelResponse) {
       url: `${url}/api/bot`,
       secret_token: process.env.TELEGRAM_WEBHOOK_SECRET || undefined,
       allowed_updates: JSON.stringify(['message', 'callback_query', 'pre_checkout_query']),
-      drop_pending_updates: true,
+      drop_pending_updates: false,
     })
     step='setChatMenuButton'
     const menuButton = await callTelegramBotApi(token, 'setChatMenuButton', {

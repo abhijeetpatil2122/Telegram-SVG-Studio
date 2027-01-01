@@ -361,7 +361,7 @@ export default function App() {
     setDownloading(filename); let handed = false
     try {
       if (insideTelegram && tg?.downloadFile && (!tg.isVersionAtLeast || tg.isVersionAtLeast('8.0'))) {
-        const response = await fetch('/api/export', { method: 'POST', headers: { 'X-Export-Type': contentType, 'X-Export-Name': filename }, body: blob })
+        const response = await fetch('/api/export', { method: 'POST', headers: { 'X-Export-Type': contentType, 'X-Export-Name': filename, ...(tg?.initData ? { 'X-Telegram-Init-Data': tg.initData } : {}) }, body: blob })
         const data = await response.json().catch(() => ({})) as { url?: string; error?: string }
         if (!response.ok || !data.url) throw new Error(data.error || 'Download could not be prepared.')
         handed = true

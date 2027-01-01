@@ -67,7 +67,7 @@ describe('paid creation persistence', () => {
   it('clear removes local + cloud state', async () => {
     const store = localMock({ [paidLocalKey('flag')]: JSON.stringify(record) })
     const cloud: Record<string, string> = { [PAID_CLOUD_KEY]: '{}' }
-    clearPaidRecord(tgMock(cloud), 'flag', store)
+    clearPaidRecord(tgMock(cloud), 'flag', undefined, store)
     expect(readPaidRecord('flag', 999, store)).toBeNull()
     expect(cloud[PAID_CLOUD_KEY]).toBeUndefined()
   })
@@ -85,7 +85,7 @@ describe('paid creation persistence', () => {
     // Existing same-design order is checked before a new invoice.
     expect(editor).toContain('Never double-charge the same design')
     // Made creation clears the record.
-    expect(editor).toContain('clearPaidRecord(ctx.tg, preset.id)')
+    expect(editor).toContain('clearPaidRecord(ctx.tg, preset.id, tgUserId)')
   })
 })
 

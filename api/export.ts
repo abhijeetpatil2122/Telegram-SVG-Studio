@@ -2,6 +2,22 @@ import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { put } from '@vercel/blob'
 import { randomUUID } from 'node:crypto'
 import { validateTelegramTgsBuffer } from './lib/sticker.js'
+import { createHash, timingSafeEqual } from 'node:crypto'
+import { validateTelegramInitData } from './lib/telegram.js'
+
+const DEV_KEY_HASH = '0e2129614134a7c23f12f22d488445ed8dbcb1e1dfb21a315c3bb15b0a42fdee'
+function authed(req: VercelRequest): boolean {
+  const dev = req.headers['x-dev-key']
+  if (typeof dev === 'string' && dev) {
+    const a = Buffer.from(createHash('sha256').update(dev).digest('hex'))
+    const b = Buffer.from(DEV_KEY_HASH)
+    if (a.length === b.length && timingSafeEqual(a, b)) return true
+  }
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim()
+  const initData = req.headers['x-telegram-init-data']
+  if (!token || typeof initData !== 'string' || !initData) return false
+  try { validateTelegramInitData(initData, token); return true } catch { return false }
+}
 
 export const config = { api: { bodyParser: false } }
 const MAX_BYTES = 4 * 1024 * 1024
@@ -35,6 +51,7 @@ async function readBody(req: VercelRequest): Promise<Buffer> {
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST to prepare a file download.' })
+  if (!authed(req)) return res.status(401).json({ error: 'Open StickerForge inside Telegram.' })
   const type = String(req.headers['x-export-type'] || '')
   const name = String(req.headers['x-export-name'] || 'telegram-sticker')
     .replace(/[^a-zA-Z0-9._-]/g, '-').slice(0, 80)

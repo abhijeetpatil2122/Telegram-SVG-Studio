@@ -132,7 +132,7 @@ export function PresetBrowser({ ctx }: { ctx: Ctx }) {
   const sub = filter === 'favourites'
     ? 'Your starred presets, one tap away.'
     : tab === 'paid'
-      ? 'Premium animations — Stars payment coming soon, free to create for now.'
+      ? 'Premium animations — preview free, pay Stars per creation to make.'
       : tab === 'free'
         ? 'Free animations, ready to customise.'
         : activeCat

@@ -61,12 +61,13 @@ describe('untouched default cannot be bought/created', () => {
     const flag = byId('flag')
     expect(isPresetCustomised(flag, { ...defaultDesign(flag), text: 'VIP' })).toBe(true)
     expect(isPresetCustomised(flag, { ...defaultDesign(flag), logoSvg: LOGO })).toBe(true)
-    expect(isPresetCustomised(flag, { ...defaultDesign(flag), colour: '#000000' })).toBe(true)
-    expect(isPresetCustomised(flag, { ...defaultDesign(flag), fontId: 'anton' })).toBe(true)
-    expect(isPresetCustomised(flag, { ...defaultDesign(flag), hasCustomFont: true })).toBe(true)
+    // Style-only on empty content builds the exact original: locked.
+    expect(isPresetCustomised(flag, { ...defaultDesign(flag), colour: '#000000' })).toBe(false)
+    expect(isPresetCustomised(flag, { ...defaultDesign(flag), fontId: 'anton' })).toBe(false)
+    expect(isPresetCustomised(flag, { ...defaultDesign(flag), hasCustomFont: true })).toBe(false)
     const moved = defaultDesign(flag)
     moved.placements.logo = { size: 120, dx: 5, dy: 0, rotation: 0 }
-    expect(isPresetCustomised(flag, moved)).toBe(true)
+    expect(isPresetCustomised(flag, moved)).toBe(false)
     const cube = byId('cube-text')
     expect(isPresetCustomised(cube, { ...defaultDesign(cube), accent: '#000000' })).toBe(true)
     expect(isPresetCustomised(cube, { ...defaultDesign(cube), gradient: true })).toBe(true)

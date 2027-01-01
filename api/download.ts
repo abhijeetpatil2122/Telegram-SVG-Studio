@@ -14,11 +14,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     .replace(/[^a-zA-Z0-9._-]/g, '-').slice(0, 100) || 'telegram-sticker.tgs'
   try {
     const blobUrl = new URL(source)
-    if (blobUrl.protocol !== 'https:' || !blobUrl.hostname.endsWith('.public.blob.vercel-storage.com')) {
+    if (blobUrl.protocol !== 'https:' || !blobUrl.hostname.endsWith('.public.blob.vercel-storage.com') || !blobUrl.pathname.startsWith('/exports/')) {
       return res.status(400).json({ error: 'Invalid export reference.' })
     }
-    const upstream = await fetch(blobUrl)
+    const upstream = await fetch(blobUrl, { signal: AbortSignal.timeout(10000) })
     if (!upstream.ok) return res.status(404).json({ error: 'The prepared export is no longer available.' })
+    const declared = Number(upstream.headers.get('content-length') || 0)
+    if (declared > 4 * 1024 * 1024) return res.status(413).json({ error: 'The export is too large.' })
     const body = Buffer.from(await upstream.arrayBuffer())
     if (body.byteLength > 4 * 1024 * 1024) return res.status(413).json({ error: 'The export is too large.' })
     const contentType = name.endsWith('.tgs') ? 'application/x-tgsticker' : name.endsWith('.webp') ? 'image/webp' : name.endsWith('.png') ? 'image/png' : 'image/svg+xml; charset=utf-8'

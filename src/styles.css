@@ -1,4 +1,4 @@
-/* StickerForge v8.14.15 design system — Telegram Android grouped style.
+/* StickerForge v8.14.16 design system — Telegram Android grouped style.
    Reference: Telegram Android settings (dark) — black page, #1c1c1e grouped
    containers with large radius, blue section headers inside cards, tall
    rows with muted 26px icons, 17px labels, accent values, inset hairline
@@ -2275,3 +2275,47 @@ button.preset-blur-badge.editor-blur-toggle.is-off { opacity: .5; }
 }
 .line-remove { color: var(--tg-theme-destructive-text-color, var(--danger)); }
 .line-remove:active { color: var(--tg-theme-destructive-text-color, var(--danger)); }
+
+/* ---------- Clear controls ---------- */
+/* Clear-text pill in the words head, beside the count: quiet
+   destructive tint, only rendered while there is text to clear. */
+.words-head-actions {
+  display: inline-flex; align-items: center; gap: 10px; flex: none;
+}
+.clear-text-btn {
+  display: inline-flex; align-items: center; gap: 3px;
+  min-height: 30px; padding: 0 11px; border-radius: var(--radius-chip);
+  color: var(--tg-theme-destructive-text-color, var(--danger));
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
+  font-size: 13.5px; font-weight: 650;
+  transition: transform .18s var(--glide), opacity .18s ease;
+}
+.clear-text-btn:active { transform: scale(.95); }
+/* Reset sticker: grouped row under the editor accordions, only
+   while the design differs from the preset defaults. */
+.reset-card { padding: 6px var(--card-pad); }
+.reset-sticker-row { min-height: 60px; padding-block: 10px; }
+.reset-sticker-row .row-text strong,
+.reset-sticker-icon { color: var(--tg-theme-destructive-text-color, var(--danger)); }
+.reset-sticker-row:disabled { opacity: .45; }
+/* Clear Inventory: destructive Settings row under Autoplay,
+   inset hairline after the icon tile, hidden when empty. */
+.settings-clear-row { position: relative; width: 100%; text-align: left; }
+.settings-clear-row::before {
+  content: ""; position: absolute; top: 0; right: 0; left: 48px;
+  height: 1px; background: var(--separator);
+}
+.settings-clear-tile {
+  background: color-mix(in srgb, var(--danger) 14%, var(--surface));
+  color: var(--tg-theme-destructive-text-color, var(--danger));
+}
+.settings-clear-row .row-text strong {
+  color: var(--tg-theme-destructive-text-color, var(--danger));
+}
+.settings-clear-row .row-text small {
+  color: var(--muted-strong); font-size: 14px; line-height: 1.4;
+}
+.settings-clear-row:active { opacity: .82; }
+@media (prefers-reduced-motion: reduce) {
+  .clear-text-btn { transition: none; }
+}

@@ -39,7 +39,7 @@ export const PAID_CLOUD_KEY = 'sf-paid-v1'
 /** A paid-but-not-created order stays restorable this long. */
 export const PAID_RECORD_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
-export const paidLocalKey = (presetId: string) => `sf-paid-creation:${presetId}`
+export const paidLocalKey = (presetId: string, userId?: number) => `sf-paid-creation:${presetId}:${userId ?? 'dev'}`
 
 /** Small non-crypto fingerprint — match check only, never security.
     The server creation hash + order record are the real binding. */
@@ -97,7 +97,7 @@ export function readPaidRecord(
   store: LocalStore | null = localStore(),
 ): PaidCreationRecord | null {
   try {
-    return parsePaidRecord(store?.getItem(paidLocalKey(presetId)), presetId, userId)
+    return parsePaidRecord(store?.getItem(paidLocalKey(presetId, userId)), presetId, userId)
   } catch {
     return null
   }
@@ -108,7 +108,7 @@ export function savePaidRecord(
   record: PaidCreationRecord,
   store: LocalStore | null = localStore(),
 ): void {
-  try { store?.setItem(paidLocalKey(record.presetId), JSON.stringify(record)) } catch { /* quota */ }
+  try { store?.setItem(paidLocalKey(record.presetId, record.userId), JSON.stringify(record)) } catch { /* quota */ }
   if (tg?.initData && tg.CloudStorage) {
     const pointer: PaidCreationPointer = {
       v: 1, presetId: record.presetId, orderId: record.orderId,
@@ -121,9 +121,10 @@ export function savePaidRecord(
 export function clearPaidRecord(
   tg: TelegramWebApp | undefined,
   presetId: string,
+  userId?: number,
   store: LocalStore | null = localStore(),
 ): void {
-  try { store?.removeItem(paidLocalKey(presetId)) } catch { /* optional */ }
+  try { store?.removeItem(paidLocalKey(presetId, userId)) } catch { /* optional */ }
   if (tg?.initData && tg.CloudStorage?.removeItem) {
     try { tg.CloudStorage.removeItem(PAID_CLOUD_KEY) } catch { /* optional */ }
   }

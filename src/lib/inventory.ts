@@ -72,6 +72,19 @@ export function saveCreations(
   } catch { /* quota */ }
 }
 
+/** Clear only this user's inventory storage. Other accounts'
+    scoped keys and the legacy global key are deliberately left
+    untouched — clearing must never reach across accounts. The
+    shell also empties its creations state, whose save effect then
+    writes an empty list back under this same scoped key. */
+export function clearCreations(
+  storage: StorageLike, userId: number | null | undefined,
+): void {
+  try {
+    storage.removeItem(creationsStorageKey(userId))
+  } catch { /* storage unavailable; state still empties */ }
+}
+
 /** One-time legacy migration, owner only: merge the old global
     inventory into the owner's, dedupe by id, remove the global key
     so no other account can ever pick it up. Returns the merged

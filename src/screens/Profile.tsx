@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react'
-import { BadgeCheck, BookOpen, ChevronDown, ChevronRight, Package, Palette, Play, ShieldCheck, Sparkles } from 'lucide-react'
+import { BadgeCheck, BookOpen, ChevronDown, ChevronRight, Package, Palette, Play, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
 import { THEMES } from '../app/themes'
 import type { Ctx } from '../app/types'
 import { Sheet } from '../components/Sheet'
 import { Switch } from '../components/ui'
-import { telegramUserId } from '../lib/inventory'
+import { clearCreations, telegramUserId } from '../lib/inventory'
+import { haptic, type TelegramWebApp } from '../lib/telegram'
 import { DOWNLOADS_KEY, readUserStorage } from '../lib/user-storage'
 
 /* Profile: Telegram-profile layout — centred avatar/name/username,
@@ -42,6 +43,34 @@ function GuideSheet({ onClose }: { onClose: () => void }) {
   )
 }
 
+/** Native destructive confirm: Telegram popup with a destructive
+    button first, then showConfirm, then the browser confirm
+    outside Telegram (dev). Cancelling does nothing. */
+export function confirmDestructive(
+  tg: TelegramWebApp | undefined,
+  opts: { title: string; message: string; confirmText: string },
+  onConfirm: () => void,
+): void {
+  try {
+    if (tg?.showPopup) {
+      tg.showPopup({
+        title: opts.title,
+        message: opts.message,
+        buttons: [
+          { id: 'cancel', type: 'cancel', text: 'Cancel' },
+          { id: 'confirm', type: 'destructive', text: opts.confirmText },
+        ],
+      }, id => { if (id === 'confirm') onConfirm() })
+      return
+    }
+    if (tg?.showConfirm) {
+      tg.showConfirm(opts.message, confirmed => { if (confirmed) onConfirm() })
+      return
+    }
+  } catch { /* fall through to the browser confirm */ }
+  if (window.confirm(opts.message)) onConfirm()
+}
+
 export function ProfileScreen({ ctx }: { ctx: Ctx }) {
   const user = ctx.tg?.initDataUnsafe?.user
   const name = user ? [user.first_name, user.last_name].filter(Boolean).join(' ') : 'Guest'
@@ -50,6 +79,24 @@ export function ProfileScreen({ ctx }: { ctx: Ctx }) {
   const appearanceRef = useRef<HTMLDivElement>(null)
   const downloads = Number(readUserStorage(window.localStorage, DOWNLOADS_KEY, telegramUserId(ctx.tg)) || 0)
   const packs = ctx.creations.filter(c => /strip|pack/i.test(c.kind)).length
+  /* Clear the whole Inventory for this Telegram user only: the
+     scoped storage key is removed and the shell state emptied
+     (its save effect writes the empty list back under the same
+     per-user key). Other accounts on this device keep theirs. */
+  const clearInventory = () => {
+    const count = ctx.creations.length
+    if (!count) return
+    confirmDestructive(ctx.tg, {
+      title: 'Clear Inventory?',
+      message: `All ${count} creation${count === 1 ? '' : 's'} in your Inventory on this device will be deleted. This cannot be undone.`,
+      confirmText: 'Clear',
+    }, () => {
+      clearCreations(window.localStorage, telegramUserId(ctx.tg))
+      ctx.setCreations([])
+      haptic(ctx.tg, 'warning')
+      ctx.setNotice('Inventory cleared.')
+    })
+  }
   return (
     <section className="page profile-page">
       <div className="page-head page-head-main"><h1>Profile</h1></div>
@@ -92,6 +139,18 @@ export function ProfileScreen({ ctx }: { ctx: Ctx }) {
             <Switch label="Autoplay previews" checked={ctx.settings.autoplay}
               onChange={next => ctx.updateSettings({ autoplay: next })} />
           </div>
+          {ctx.creations.length > 0 && (
+            <button type="button" className="settings-row settings-clear-row"
+              onClick={clearInventory}>
+              <span className="settings-icon-tile settings-clear-tile" aria-hidden="true">
+                <Trash2 size={18} strokeWidth={2.2} />
+              </span>
+              <span className="row-text">
+                <strong>Clear Inventory</strong>
+                <small>{`${ctx.creations.length} creation${ctx.creations.length === 1 ? '' : 's'} on this device`}</small>
+              </span>
+            </button>
+          )}
         </div>
         <p className="settings-footnote">Off keeps previews still until you tap one; on plays the visible ones.</p>
         {ctx.isAdmin && (

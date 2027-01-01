@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { HelpCircle, MoveHorizontal, MoveVertical, Plus, RotateCw, Shapes, Type, X } from 'lucide-react'
+import { HelpCircle, MoveHorizontal, MoveVertical, Plus, RotateCcw, RotateCw, Shapes, Type, X } from 'lucide-react'
 import type { Ctx } from '../app/types'
 import { useCta } from '../app/useCta'
 import { PresetPreview, staticFrame } from '../components/Preview'
@@ -9,7 +9,7 @@ import { formatBytes } from '../lib/format'
 import type { AnimMode, PresetDef } from '../lib/presets'
 import { SLOT_FONTS, parseUploadedFont, type SlotStyle } from '../lib/slotshapes'
 import type { ArtworkTarget } from '../lib/image'
-import { haptic } from '../lib/telegram'
+import { haptic, type TelegramWebApp } from '../lib/telegram'
 import { telegramUserId } from '../lib/inventory'
 import { RECENT_COLOURS_KEY, readUserStorage, writeUserStorage } from '../lib/user-storage'
 import {
@@ -124,21 +124,54 @@ export function isPresetCustomised(preset: PresetDef, design: EditorDesignState)
   if (preset.secondary
     && wordsSet(design.secondaryText, preset.secondary.defaultText)) return true
   if (preset.slotType !== 'text' && design.logoSvg.trim() !== '') return true
-  if (preset.slotType !== 'logo'
-    && (design.hasCustomFont || design.fontId !== (preset.defaultFontId ?? 'baloo-2'))) return true
-  if (!sameColour(design.colour, preset.defaultColour)) return true
-  if (preset.logoDefaultColour
-    && !sameColour(design.logoColour, preset.logoDefaultColour)) return true
-  if (!sameColour(design.accent, preset.defaultAccent)) return true
-  // Gradient/outline toggles count; their sub-settings only count
-  // while the effect is on (changing them while off changes nothing).
-  if (design.gradient || design.outline) return true
-  if (preset.slotType !== 'logo' && placementChanged(design.placements.text)) return true
-  if (preset.slotType !== 'text' && placementChanged(design.placements.logo)) return true
+  // Style-only tweaks count ONLY when they restyle real content:
+  // non-empty default lettering, or words/logo already set above.
+  // Colour/font/placement on an empty slot builds the exact
+  // original — counting it let users pay for the untouched
+  // default (pre-public audit). Accent recolours artwork itself
+  // where shown, so it always counts there.
+  const hasDefaultContent = normWords(preset.defaultText) !== ''
+    || normWords(preset.secondary?.defaultText ?? '') !== ''
+  if (hasDefaultContent) {
+    if (preset.slotType !== 'logo'
+      && (design.hasCustomFont || design.fontId !== (preset.defaultFontId ?? 'baloo-2'))) return true
+    if (!sameColour(design.colour, preset.defaultColour)) return true
+    if (design.gradient || design.outline) return true
+    if (placementChanged(design.placements.text)) return true
+  }
+  if (!preset.hideAccent && !sameColour(design.accent, preset.defaultAccent)) return true
   if (design.mode !== 'normal' || design.gentleMotion) return true
   if (preset.shirt && design.shirtContent === 'text' && design.shirtText.trim() !== '') return true
   if (preset.shirt && design.shirtContent === 'logo' && design.shirtLogoSvg.trim() !== '') return true
   return false
+}
+
+/** Native destructive confirm: Telegram popup with a destructive
+    button first, then showConfirm, then the browser confirm
+    outside Telegram (dev). Cancelling does nothing. */
+export function confirmDestructive(
+  tg: TelegramWebApp | undefined,
+  opts: { title: string; message: string; confirmText: string },
+  onConfirm: () => void,
+): void {
+  try {
+    if (tg?.showPopup) {
+      tg.showPopup({
+        title: opts.title,
+        message: opts.message,
+        buttons: [
+          { id: 'cancel', type: 'cancel', text: 'Cancel' },
+          { id: 'confirm', type: 'destructive', text: opts.confirmText },
+        ],
+      }, id => { if (id === 'confirm') onConfirm() })
+      return
+    }
+    if (tg?.showConfirm) {
+      tg.showConfirm(opts.message, confirmed => { if (confirmed) onConfirm() })
+      return
+    }
+  } catch { /* fall through to the browser confirm */ }
+  if (window.confirm(opts.message)) onConfirm()
 }
 
 export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
@@ -252,6 +285,76 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   const { includeLogo, both: bothIncluded } =
     presetContentInclusion(preset, designState)
   const customised = isPresetCustomised(preset, designState)
+  /* Anything at all to clear/reset — broader than `customised`:
+     clearing the default word, a gradient colour chosen while
+     the effect is off, or a shirt colour behind "Keep" are not
+     customisations, but Reset should still undo them. The
+     Words/Logo editing focus and output target alone do not
+     count, so Reset never pops in for a mere focus switch. */
+  const hasEdits = Boolean(result)
+    || text !== preset.defaultText
+    || secondaryText !== (preset.secondary?.defaultText ?? '')
+    || logoSvg.trim() !== '' || Boolean(logoFile)
+    || shirtLogoSvg.trim() !== '' || Boolean(shirtLogoFile)
+    || fontId !== (preset.defaultFontId ?? 'baloo-2') || Boolean(customFont)
+    || !sameColour(colour, preset.defaultColour)
+    || !sameColour(logoColour, preset.logoDefaultColour ?? preset.defaultColour)
+    || !sameColour(accent, preset.defaultAccent)
+    || gradient || gradientTo.toLowerCase() !== '#38bdf8'
+    || outline || outlineWidth !== 6 || outlineColour.toLowerCase() !== '#16202b'
+    || placementChanged(placements.text) || placementChanged(placements.logo)
+    || mode !== 'normal' || gentleMotion
+    || shirtContent !== 'keep' || shirtText !== ''
+    || !sameColour(shirtColour, preset.shirt?.defaultColour ?? '#ff57bb')
+    || placementChanged(shirtPlacement)
+  const clearText = () => confirmDestructive(ctx.tg, {
+    title: 'Clear text?',
+    message: 'Your words will be removed from this sticker.',
+    confirmText: 'Clear',
+  }, () => {
+    setText(''); setResult(null); haptic(ctx.tg, 'warning')
+  })
+  const clearSecondaryText = () => confirmDestructive(ctx.tg, {
+    title: `Clear ${preset.secondary?.label ?? 'text'}?`,
+    message: 'This text will be removed from the sticker.',
+    confirmText: 'Clear',
+  }, () => {
+    setSecondaryText(''); setResult(null); haptic(ctx.tg, 'warning')
+  })
+  /* Whole-sticker reset: every editable field back to the preset
+     defaults and the made result dropped. Deliberately NOT
+     touched: Inventory, the 18+ blur choice, and any paid
+     unlock/record — a paid design re-entered exactly still
+     unlocks, resetting never destroys a payment. */
+  const resetSticker = () => {
+    if (busy || paying || logoBusy || shirtLogoBusy) return
+    confirmDestructive(ctx.tg, {
+      title: 'Reset sticker?',
+      message: 'Text, logo, colours, font and placement will go back to the preset defaults. Your Inventory will not be changed.',
+      confirmText: 'Reset',
+    }, () => {
+      setText(preset.defaultText)
+      setSecondaryText(preset.secondary?.defaultText ?? '')
+      setContent(preset.defaultContent ?? (preset.slotType === 'logo' ? 'logo' : 'text'))
+      setLogoFile(null); setLogoSvg('')
+      setFontId(preset.defaultFontId ?? 'baloo-2'); setCustomFont(null)
+      setColour(preset.defaultColour)
+      setLogoColour(preset.logoDefaultColour ?? preset.defaultColour)
+      setAccent(preset.defaultAccent)
+      setGradient(false); setGradientTo('#38bdf8')
+      setOutline(false); setOutlineWidth(6); setOutlineColour('#16202b')
+      setPlacements({ text: { ...defaultPlacement }, logo: { ...defaultPlacement } })
+      setShirtContent('keep'); setShirtText('')
+      setShirtLogoFile(null); setShirtLogoSvg('')
+      setShirtColour(preset.shirt?.defaultColour ?? '#ff57bb')
+      setShirtPlacement({ ...defaultPlacement })
+      setMode('normal'); setGentleMotion(false)
+      setTarget('sticker'); setPicker(null)
+      setOpenSection(null); setPaidInfoOpen(false); setResult(null)
+      haptic(ctx.tg, 'warning')
+      ctx.setNotice('Sticker reset to preset defaults.')
+    })
+  }
   const styleFor = (placement: Placement, partColour: string): SlotStyle => ({
     colour: partColour, gradient, gradientTo, outline, outlineWidth, outlineColour,
     size: placement.size, dx: placement.dx, dy: placement.dy, rotation: placement.rotation,
@@ -318,7 +421,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
         return 'paid'
       }
       if (state.consumed || state.status === 'refunded') {
-        clearPaidRecord(ctx.tg, preset.id)
+        clearPaidRecord(ctx.tg, preset.id, tgUserId)
         return 'dead'
       }
       return state.status === 'pending' ? 'pending' : 'error'
@@ -520,7 +623,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
         target === 'emoji' ? 'Preset emoji' : 'Preset sticker', tgs, `${preset.id}.tgs`, png)
       // Creation made + in Inventory: the paid record has done
       // its job, so a later visit starts a fresh design/payment.
-      clearPaidRecord(ctx.tg, preset.id)
+      clearPaidRecord(ctx.tg, preset.id, tgUserId)
       haptic(ctx.tg, 'success')
     } catch (error) {
       ctx.setNotice(error instanceof Error ? error.message : 'Could not make it.')
@@ -772,11 +875,19 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
           <div className="words-block">
             <div className="words-head">
               <p className="field-label">{preset.textLabel ?? (preset.id === 'gift-notebook' ? 'Note on the page' : 'Your words')}</p>
-              {preset.maxCharsPerLine && (
-                <span className="char-count">{preset.multiline
-                  ? `${textLines.length}/${maxLines} lines`
-                  : `${text.length}/${maxPerLine}`}</span>
-              )}
+              <span className="words-head-actions">
+                {preset.maxCharsPerLine && (
+                  <span className="char-count">{preset.multiline
+                    ? `${textLines.length}/${maxLines} lines`
+                    : `${text.length}/${maxPerLine}`}</span>
+                )}
+                {text !== '' && (
+                  <button type="button" className="clear-text-btn" aria-label="Clear text"
+                    onClick={clearText}>
+                    <X size={14} aria-hidden="true" />Clear
+                  </button>
+                )}
+              </span>
             </div>
             {preset.multiline ? (
               <div className="line-stack">
@@ -885,9 +996,18 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
           <div className="words-block">
             <div className="words-head">
               <p className="field-label">{preset.secondary.label}</p>
-              <span className="char-count">{preset.secondary.multiline
-                ? `${secondaryText.split('\n').length}/${preset.secondary.maxLines ?? 2} lines`
-                : `${secondaryText.length}/${preset.secondary.maxChars}`}</span>
+              <span className="words-head-actions">
+                <span className="char-count">{preset.secondary.multiline
+                  ? `${secondaryText.split('\n').length}/${preset.secondary.maxLines ?? 2} lines`
+                  : `${secondaryText.length}/${preset.secondary.maxChars}`}</span>
+                {secondaryText !== '' && (
+                  <button type="button" className="clear-text-btn"
+                    aria-label={`Clear ${preset.secondary.label}`}
+                    onClick={clearSecondaryText}>
+                    <X size={14} aria-hidden="true" />Clear
+                  </button>
+                )}
+              </span>
             </div>
             {preset.secondary.multiline ? (
               <div className="line-stack">
@@ -1123,6 +1243,22 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
       </Accordion>
       </div>
 
+
+      {hasEdits && (
+        <div className="card grouped-card reset-card">
+          <button type="button" className="inset-row reset-sticker-row"
+            disabled={busy || paying || logoBusy || shirtLogoBusy}
+            onClick={resetSticker}>
+            <span className="row-icon reset-sticker-icon" aria-hidden="true">
+              <RotateCcw size={20} />
+            </span>
+            <span className="row-text">
+              <strong>Reset sticker</strong>
+              <small>Clear text, logo and styles back to preset defaults</small>
+            </span>
+          </button>
+        </div>
+      )}
 
       {result && result.signature === resultSignature && (
         <section className="card result-card grouped-card">

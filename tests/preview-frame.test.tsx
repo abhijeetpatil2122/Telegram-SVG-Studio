@@ -26,7 +26,7 @@ describe('static preview frame', () => {
   })
 
   it('every preset card doc has a valid settled frame', () => {
-    expect(PRESETS).toHaveLength(25)
+    expect(PRESETS).toHaveLength(26)
     for (const preset of PRESETS) {
       const doc = ['face-card','flag','after-dark','hello-duck','announcement-duck','press-duck','store-duck','developer-saying','bday-duck','flying-duck','mobile-duck','newspaper-duck','operator-duck','nokia-phone','new-year-duck','peach-slap','botty','peach-waistband'].includes(preset.id)
         ? buildPreset(preset, [], { accent: preset.defaultAccent })

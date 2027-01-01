@@ -7,12 +7,12 @@ import handler from '../api/preset.js'
 import { validateGeneralTelegramTgs, validateTelegramTgs, validateTelegramTgsBuffer } from '../api/lib/sticker.js'
 
 describe('v5.9 preset TGS templates (server-side)', () => {
-  it('ships 25 presets in 4 clear categories, originals removed (v8.8.0), duck sets (v8.9.0/v8.11.0), developer saying (v8.10.0), nokia phone (v8.11.0)', () => {
-    expect(PRESETS.length).toBe(25)
+  it('ships 26 presets in 4 clear categories, originals removed (v8.8.0), duck sets (v8.9.0/v8.11.0), developer saying (v8.10.0), nokia phone (v8.11.0)', () => {
+    expect(PRESETS.length).toBe(26)
     expect(PRESETS.map(p => p.id)).toEqual([
       'duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck',
       'announcement-duck', 'press-duck', 'store-duck', 'developer-saying',
-      'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck',
+      'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'haha-duck',
       'verified-badge', 'gift-notebook', 'flex-button', 'face-card', 'flag',
       'cube-text', 'after-dark', 'peach-slap', 'botty', 'peach-waistband',
     ])
@@ -24,10 +24,10 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     expect(CLIENT_PRESETS.map(p => p.id)).toEqual(PRESETS.map(p => p.id))
     expect(CLIENT_PRESETS.map(p => p.slotType)).toEqual(PRESETS.map(p => p.slotType))
     for (const p of PRESETS) expect(['logo', 'text', 'both']).toContain(p.slotType)
-    expect(PRESETS.filter(p => p.slotType === 'text').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'hello-duck', 'developer-saying', 'bday-duck', 'new-year-duck', 'gift-notebook'])
+    expect(PRESETS.filter(p => p.slotType === 'text').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'hello-duck', 'developer-saying', 'bday-duck', 'new-year-duck', 'haha-duck', 'gift-notebook'])
     expect(PRESETS.map(p => p.id)).toContain('cube-text')
     expect(PRESETS.map(p => p.id)).not.toContain('megaphone')
-    expect(PRESETS.filter(p => p.category === 'characters').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck'])
+    expect(PRESETS.filter(p => p.category === 'characters').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'haha-duck'])
     expect(PRESETS.filter(p => p.category === 'badges-gifts').map(p => p.id)).toEqual(['verified-badge', 'gift-notebook', 'flex-button', 'face-card', 'flag'])
     expect(PRESETS.filter(p => p.category === 'text-lettering').map(p => p.id)).toEqual(['cube-text'])
     expect(PRESETS.filter(p => p.category === 'adult').map(p => p.id)).toEqual(['after-dark', 'peach-slap', 'botty', 'peach-waistband'])
@@ -37,7 +37,7 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     for (const preset of PRESETS) {
       expect(preset.slot.w).toBeGreaterThanOrEqual(50)
       expect(preset.slot.h).toBeGreaterThanOrEqual(30)
-      if (!['verified-badge', 'pepe-banner', 'face-card', 'flag', 'after-dark', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying','bday-duck','flying-duck','mobile-duck','newspaper-duck','operator-duck','nokia-phone','peach-slap','botty','peach-waistband'].includes(preset.id)) expect(preset.defaultText.length).toBeGreaterThan(0)
+      if (!['verified-badge', 'pepe-banner', 'face-card', 'flag', 'after-dark', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying','bday-duck','flying-duck','mobile-duck','newspaper-duck','operator-duck','nokia-phone','new-year-duck','haha-duck','peach-slap','botty','peach-waistband'].includes(preset.id)) expect(preset.defaultText.length).toBeGreaterThan(0)
     }
   })
 
@@ -490,7 +490,7 @@ describe('v5.4 template presets + transparent stills', () => {
     // Both-slot templates share placement; text-only fixed stay
     // locked (New Year placement is for its tummy text only).
     expect(PRESETS.filter(p => p.placement).map(p => p.id))
-      .toEqual(['pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'verified-badge', 'flex-button', 'flag', 'cube-text', 'after-dark', 'peach-slap', 'botty', 'peach-waistband'])
+      .toEqual(['pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'haha-duck', 'verified-badge', 'flex-button', 'flag', 'cube-text', 'after-dark', 'peach-slap', 'botty', 'peach-waistband'])
     const bounds = (doc: any) => {
       const content = doc.layers.find((l: any) => l.nm === 'Flag content')
       const pts = content.shapes.flatMap((g: any) =>
@@ -914,6 +914,26 @@ describe('v5.5 server-side preset endpoint', () => {
   }, 30000)
 
 
+  it('haha duck text-only: exact untouched, per-letter bounce, logo rejected', async () => {
+    const template = JSON.parse(readFileSync(new URL('../api/_assets/haha-duck.json', import.meta.url), 'utf8'))
+    const untouched = await buildPresetFromParams({ presetId: 'haha-duck', text: '' })
+    expect(untouched).toEqual(template)
+    const doc: any = await buildPresetFromParams({ presetId: 'haha-duck', text: 'LOL' })
+    const comp = doc.assets.find((a: any) => a.id === 'comp_0')
+    const letters = comp.layers.filter((l: any) => l.nm === 'HaHa Duck letter')
+    expect(letters).toHaveLength(3)
+    expect(letters.every((l: any) => l.parent === 1)).toBe(true)
+    expect(() => validateGeneralTelegramTgs(doc)).not.toThrow()
+    expect(gzipSync(Buffer.from(JSON.stringify(doc))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    await expect(buildPresetFromParams({ presetId: 'haha-duck', content: 'logo', logoSvg: '<svg/>' })).rejects.toThrow(/words only/)
+    // Waistband customised: peach fruit subgroup removed
+    const waist: any = await buildPresetFromParams({ presetId: 'peach-waistband', text: 'PARADOX' })
+    const ass1 = waist.layers.find((l: any) => l.ind === 5)
+    const waistTemplate = JSON.parse(readFileSync(new URL('../api/_assets/peach-waistband.json', import.meta.url), 'utf8'))
+    const ass1Orig = waistTemplate.layers.find((l: any) => l.ind === 5)
+    expect(ass1.shapes[0].it.length).toBe(ass1Orig.shapes[0].it.length - 1)
+  })
+
   it('botty + peach waistband (18+): rendered slots, exact untouched, clone sync; peach slap mono logo', async () => {
     const logoSvg = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#00ff00"/></svg>'
     // Botty: both, blurred, free; tattoo clone in comp.
@@ -963,7 +983,8 @@ describe('v5.5 server-side preset endpoint', () => {
       presetId: 'peach-waistband', content: 'text', text: '', preview: true,
       accent: waist.defaultAccent, style: { colour: '#ffffff', size: 100 },
     })
-    expect(waistPreview).toEqual(waistTemplate) // as-is, no placeholder
+    expect(waistPreview).not.toEqual(waistTemplate) // Your name placeholder, no credit/peach
+    expect(JSON.stringify(waistPreview)).not.toContain('PornRocket')
     // Band name follows the original arc: per-glyph groups,
     // original cap height, rising baseline, white at 75%.
     const named = await buildPresetFromParams({
@@ -1026,13 +1047,13 @@ describe('v5.5 server-side preset endpoint', () => {
     const shadow = waistTemplate.layers.find((l: any) => l.ind === 3)
     const stamp = logoOnly.layers.find((l: any) => l.nm === 'Peach Waistband slap logo')
     expect(logoOnly.layers.find((l: any) => l.nm === 'shadow')).toBeUndefined()
-    expect(logoOnly.layers.find((l: any) => l.nm === 'PornRocket Outlines')).toBeDefined() // credit stays
+    expect(logoOnly.layers.find((l: any) => l.nm === 'PornRocket Outlines')).toBeUndefined() // credit blanked
     expect(stamp.parent).toBe(shadow.parent)
     expect(stamp.ks.p).toEqual(shadow.ks.p)
     expect(stamp.ks.r).toEqual(shadow.ks.r)
     expect(stamp.ks.s).toEqual(shadow.ks.s)
     expect([stamp.ip, stamp.op, stamp.st]).toEqual([shadow.ip, shadow.op, shadow.st])
-    expect(logoOnly.layers.indexOf(stamp)).toBe(waistTemplate.layers.findIndex((l: any) => l.ind === 3))
+    expect(logoOnly.layers.indexOf(stamp)).toBe(waistTemplate.layers.findIndex((l: any) => l.ind === 3) - 1) // credit layer blanked above it
     // Opacity timing is the shadow's exact (0 before slap, peak
     // at frame 32, hold), peak raised 56 -> 80.
     expect(stamp.ks.o.k.map((kf: any) => [kf.t, kf.s[0]]))

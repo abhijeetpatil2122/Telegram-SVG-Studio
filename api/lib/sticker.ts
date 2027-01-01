@@ -1224,7 +1224,7 @@ function parseTgsBuffer(buffer: Buffer): Record<string, unknown> {
   if (buffer.byteLength > 64 * 1024) throw new Error('TGS exceeds Telegram’s 64 KB limit.')
   if (buffer[0] !== 0x1f || buffer[1] !== 0x8b) throw new Error('TGS is not gzip-compressed.')
   try {
-    return JSON.parse(gunzipSync(buffer).toString('utf8')) as Record<string, unknown>
+    return JSON.parse(gunzipSync(buffer, { maxOutputLength: 16 * 1024 * 1024 }).toString('utf8')) as Record<string, unknown>
   } catch {
     throw new Error('TGS does not contain valid gzipped Lottie JSON.')
   }

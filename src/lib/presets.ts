@@ -409,6 +409,20 @@ const newYearDuck: PresetDef = {
   slot: { cx: 60, cy: 45, w: 480, h: 170 },
 }
 
+const hahaDuck: PresetDef = {
+  // Text only: purple hand lettering "HAHA, CLASSIC" across the
+  // top (comp ind 2-10, per-letter bounce, parent text null).
+  // Slot coords are text-null local space.
+  id: 'haha-duck', category: 'characters', slotType: 'text', name: 'HaHa Duck', sub: 'Your words in the duck’s purple lettering',
+  defaultText: '', defaultColour: '#8d52c1', defaultAccent: '#8d52c1', multiline: true,
+  defaultFontId: 'comic-neue', maxCharsPerLine: 16, maxLines: 2,
+  fixedFit: true, placement: true, hideAccent: true,
+  textLabel: 'Words above the duck',
+  textHint: 'Replaces HAHA, CLASSIC in the same purple style — letters bounce like the original.',
+  textSwatches: ['#8d52c1', '#000000', '#ff4d4d', '#2aabee', '#1e7a46', '#ff8a00'],
+  slot: { cx: 94, cy: 68, w: 470, h: 105 },
+}
+
 const peachSlap: PresetDef = {
   // 18+ supplied emoji animation (512 canvas, Telegram scales
   // emoji down): a hand slaps the peach at frame 30 and a red
@@ -469,7 +483,7 @@ const peachWaistband: PresetDef = {
   logoSlot: { cx: -70, cy: 38, w: 140, h: 160 },
 }
 
-export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, newYearDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark, peachSlap, botty, peachWaistband]
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, newYearDuck, hahaDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark, peachSlap, botty, peachWaistband]
 
 /** Owner-set pricing override (admin panel, stored server-side in
     Vercel Blob). Merged over the code defaults at app load so the

@@ -55,6 +55,7 @@ import newYearDuckTemplate from './_assets/new-year-duck.json' with { type: 'jso
 import peachSlapTemplate from './_assets/peach-slap.json' with { type: 'json' }
 import bottyTemplate from './_assets/botty.json' with { type: 'json' }
 import peachWaistbandTemplate from './_assets/peach-waistband.json' with { type: 'json' }
+import hahaDuckTemplate from './_assets/haha-duck.json' with { type: 'json' }
 
 export type Pt = [number, number]
 export type ShapePath = { v: Pt[]; i: Pt[]; o: Pt[]; c: boolean }
@@ -2028,6 +2029,13 @@ const peachWaistband: PresetDef = {
     const logoGroups = logoSlot ?? []
     if (!slot.length && !logoGroups.length) return doc
     const layers = doc.layers as LottieDoc[]
+    // Remove the peach fruit printed on the cheek (ass1 ind 5,
+    // shapes[0].it[0] — render-verified) in customised builds so
+    // the slap logo / band name sit cleanly; untouched export
+    // above returns the exact original with the peach.
+    const ass1 = layers.find(l => l.ind === 5 && l.nm === 'ass1')
+    const assGroup = (ass1?.shapes as LottieDoc[] | undefined)?.[0]
+    if (assGroup && Array.isArray(assGroup.it) && assGroup.it.length > 1) assGroup.it.splice(0, 1)
     if (slot.length) {
       const credit = layers.find(l => l.ind === 2)
       if (!credit) throw new Error('Peach Waistband credit layer not found')
@@ -2050,6 +2058,12 @@ const peachWaistband: PresetDef = {
       }]
       layers.splice(layers.indexOf(credit), 1, content)
     }
+    if (!slot.length) {
+      // Logo-only creation: blank the original credit lettering so
+      // a third-party name never ships in a paid/free export.
+      const credit = layers.find(l => l.ind === 2)
+      if (credit) layers.splice(layers.indexOf(credit), 1)
+    }
     if (logoGroups.length) {
       const shadow = layers.find(l => l.ind === 3 && l.nm === 'shadow')
       if (!shadow) throw new Error('Peach Waistband shadow layer not found')
@@ -2071,7 +2085,67 @@ const peachWaistband: PresetDef = {
   },
 }
 
-export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, newYearDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark, peachSlap, botty, peachWaistband]
+/* ---------- HaHa Duck (user-provided TGS, text only) ----------
+   Rendered/inspected 2027-01-01: 512x512, 60fps, 180f/3s, one
+   precomp over comp_0 (60 layers). Purple hand lettering
+   "HAHA, CLASSIC" across the top (stroke #8d52c1 width ~10):
+   ind 2 "HA", ind 3 "HA,", ind 4-10 "CLASSIC" one layer per
+   letter, all parented to text null ind 1, each bouncing -10px
+   staggered through the loop. Duck below smokes, eyes blink.
+   Text only: custom words replace the lettering in the same
+   purple hand style (Comic Neue closest bundled), one cloned
+   letter layer per character reusing the original letters'
+   bounce keyframes (relative offsets) so the wave timing is
+   the original's. Slot coords are text-null local space
+   (null offset +162,-3; lettering world x~10..500 y~15..115).
+   Preview as-is, untouched export exact supplied original. */
+const hahaDuck: PresetDef = {
+  id: 'haha-duck', category: 'characters', slotType: 'text', name: 'HaHa Duck', sub: 'Your words in the duck’s purple lettering',
+  defaultText: '', defaultColour: '#8d52c1', defaultAccent: '#8d52c1', multiline: true,
+  defaultFontId: 'comic-neue', maxCharsPerLine: 16, maxLines: 2,
+  fixedFit: true, placement: true, hideAccent: true,
+  textLabel: 'Words above the duck',
+  textHint: 'Replaces HAHA, CLASSIC in the same purple style — letters bounce like the original.',
+  textSwatches: ['#8d52c1', '#000000', '#ff4d4d', '#2aabee', '#1e7a46', '#ff8a00'],
+  slot: { cx: 94, cy: 68, w: 470, h: 105 },
+  build(slot) {
+    const doc = cloneDoc(hahaDuckTemplate)
+    if (!slot.length) return doc
+    const comp = (doc.assets as LottieDoc[]).find(a => a.id === 'comp_0')
+    if (!comp) throw new Error('HaHa Duck comp not found')
+    const layers = comp.layers as LottieDoc[]
+    const letters = layers.filter(l => (l.ind as number) >= 2 && (l.ind as number) <= 10)
+    if (letters.length !== 9) throw new Error('HaHa Duck letter layers not found')
+    const firstIndex = Math.min(...letters.map(l => layers.indexOf(l)))
+    const maxInd = Math.max(...layers.map(l => l.ind as number))
+    const content = slot.map((g, i) => {
+      const src = letters[i % letters.length]
+      const layer = cloneDoc(src)
+      layer.ind = maxInd + 1 + i
+      layer.nm = 'HaHa Duck letter'
+      delete layer.hd
+      // Keep the original bounce timing/easing as a relative
+      // offset: shapes already sit at their final slot position.
+      const pos = cloneDoc(layer.ks.p)
+      if (pos.a === 1 && Array.isArray(pos.k) && pos.k.length) {
+        const base = pos.k[0].s as number[]
+        for (const kf of pos.k) kf.s = [0, (kf.s[1] as number) - base[1], 0]
+        layer.ks = { ...layer.ks, p: pos }
+      } else {
+        layer.ks = { ...layer.ks, p: { a: 0, k: [0, 0, 0] } }
+      }
+      layer.ks = { ...layer.ks, a: { a: 0, k: [0, 0, 0] } }
+      layer.shapes = [grp(g.paths, { ...g })]
+      return layer
+    })
+    comp.layers = layers.filter(l => !letters.includes(l))
+    ;(comp.layers as LottieDoc[]).splice(firstIndex, 0, ...content)
+    return doc
+  },
+}
+
+
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, newYearDuck, hahaDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark, peachSlap, botty, peachWaistband]
 
 export function buildPreset(preset: PresetDef, slot: SlotGroup[], opts: PresetOptions): Record<string, unknown> {
   return preset.build(slot, opts)
@@ -2136,6 +2210,7 @@ export const SLOT_FONTS = [
   { name: 'Mono', family: 'JetBrains Mono', id: 'jetbrains-mono', stack: '"JetBrains Mono", ui-monospace, monospace' },
   { name: 'Anton', family: 'Anton', id: 'anton', stack: '"Anton", Impact, sans-serif' },
   { name: 'Comic', family: 'Comic Neue', id: 'comic-neue', stack: '"Comic Neue", cursive' },
+  { name: 'Luckiest', family: 'Luckiest Guy', id: 'luckiest-guy', stack: '"Luckiest Guy", "Baloo 2", system-ui, sans-serif' },
   { name: 'Russo', family: 'Russo One', id: 'russo-one', stack: '"Russo One", system-ui, sans-serif' },
   { name: 'Lobster', family: 'Lobster', id: 'lobster', stack: '"Lobster", cursive' },
   { name: 'Caveat', family: 'Caveat', id: 'caveat', stack: '"Caveat", cursive' },
@@ -2455,6 +2530,33 @@ export function textToWordSlotGroups(
   return fitShapesToSlot(groups, slot, style, true)
 }
 
+/** Per-character slot groups (HaHa Duck): each character its own
+    group so the preset can bounce letters staggered like the
+    original hand lettering. */
+export function textToCharSlotGroups(
+  text: string, font: Font, slot: SlotArea, style: SlotStyle, maxLines = 2,
+): SlotGroup[] {
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
+    .slice(0, Math.max(1, maxLines))
+  const shown = lines.length ? lines : ['Sticker']
+  const SZ = 100, LH = 112
+  const groups: Array<{ shapes: ShapePath[] }> = []
+  shown.forEach((line, row) => {
+    let width = 0
+    for (const ch of line) width += (font.charToGlyph(ch).advanceWidth ?? font.unitsPerEm / 2) * SZ / font.unitsPerEm
+    let x = -width / 2
+    for (const ch of line) {
+      const glyph = font.charToGlyph(ch)
+      if (ch !== ' ') {
+        const shapes = commandsToShapes(glyph.getPath(x, row * LH, SZ).commands)
+        if (shapes.length) groups.push({ shapes })
+      }
+      x += (glyph.advanceWidth ?? font.unitsPerEm / 2) * SZ / font.unitsPerEm
+    }
+  })
+  return fitShapesToSlot(groups, slot, style, true)
+}
+
 /* ---------- SVG logo parsing ---------- */
 function parseSvgPathData(d: string): ShapePath[] {
   const tokens = d.match(/[a-zA-Z]|[-+]?(?:\d*\.?\d+)(?:e[-+]?\d+)?/gi) || []
@@ -2726,17 +2828,18 @@ import {
   verifyUnlockToken, type PaymentOrder, type ValidatedInitData,
 } from './lib/telegram.js'
 import { get as blobGet, put as blobPut } from '@vercel/blob'
+import { validateGeneralTelegramTgs } from './lib/sticker.js'
 
 const DEV_KEY_HASH = '0e2129614134a7c23f12f22d488445ed8dbcb1e1dfb21a315c3bb15b0a42fdee'
 
 /** Empty words keep the exact supplied original (no default text). */
 const EMPTY_EXACT = new Set(['verified-badge', 'pepe-banner', 'flag', 'hello-duck', 'after-dark',
   'announcement-duck', 'press-duck', 'store-duck', 'developer-saying',
-  'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'peach-slap', 'botty', 'peach-waistband'])
+  'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'haha-duck', 'peach-slap', 'botty', 'peach-waistband'])
 /** Card/preview show the artwork as-is, no placeholder slot. */
 const AS_IS_PREVIEW = new Set(['face-card', 'flag', 'after-dark', 'hello-duck',
   'announcement-duck', 'press-duck', 'store-duck', 'developer-saying',
-  'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'peach-slap', 'botty', 'peach-waistband'])
+  'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'haha-duck', 'peach-slap', 'botty', 'peach-waistband'])
 
 export type PresetParams = {
   presetId: string
@@ -2840,7 +2943,7 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
     if (params.uploadedFontBase64) {
       const raw = String(params.uploadedFontBase64)
       let bytes = Buffer.from(raw.startsWith('gz:') ? raw.slice(3) : raw, 'base64')
-      if (raw.startsWith('gz:')) bytes = gunzipSync(bytes)
+      if (raw.startsWith('gz:')) bytes = gunzipSync(bytes, { maxOutputLength: 8 * 1024 * 1024 })
       return parseFont(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer)
     }
     const fontId = SLOT_FONTS.some(f => f.id === params.fontId) ? String(params.fontId) : (preset.defaultFontId ?? 'baloo-2')
@@ -2903,6 +3006,8 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
           })
         : preset.id === 'peach-waistband'
         ? textToArcSlotGroups(limited, font, textSlotStyle)
+        : preset.id === 'haha-duck'
+        ? textToCharSlotGroups(limited, font, preset.slot, textSlotStyle, preset.maxLines)
         : preset.id === 'developer-saying'
         ? textToWordSlotGroups(limited, font, preset.slot, textSlotStyle, preset.maxLines)
         : preset.id === 'hello-duck'
@@ -3001,7 +3106,12 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
   // the placeholder so the user sees where content goes. Export with
   // no customisation keeps the exact original (badge) / default text.
   // Face Card preview stays as-is (Durov face) so users recognise it.
-  if (params.preview && !slot.length && !logoGroups.length &&
+  if (params.preview && preset.id === 'peach-waistband' && !slot.length && !logoGroups.length) {
+    // Preview shows "Your name" on the band arc instead of the
+    // original credit; export untouched stays exact.
+    const font = await loadSlotFont(preset.defaultFontId ?? 'fredoka')
+    slot = textToArcSlotGroups('Your name', font, { ...textSlotStyle, colour: '#ffffff' })
+  } else if (params.preview && !slot.length && !logoGroups.length &&
       !secondarySlot?.length && !secondaryGlyphs?.length && !shirtSlot?.length &&
       !AS_IS_PREVIEW.has(preset.id)) slot = placeholderSlot(preset, style.colour)
   return buildPreset(preset, slot, {
@@ -3372,6 +3482,35 @@ export function canonicalCreationParams(body: PresetParams): Record<string, unkn
 }
 export const creationHashFor = (body: PresetParams) => creationHash(canonicalCreationParams(body))
 
+/** Server mirror of the editor default gate: style-only tweaks on
+    empty content build the exact original, so pay-create/export of
+    a default-equivalent design is refused (already-paid orders are
+    honoured by the caller). Content, a restyled non-empty default,
+    artwork accent, mode/motion all count as real customisation. */
+export function isDefaultDesign(preset: PresetDef, body: PresetParams): boolean {
+  const norm = (v: string) => v.split('\n').map(l => l.trim()).filter(Boolean).join('\n')
+  const wordsSet = (v: string, d: string) => norm(v) !== '' && norm(v) !== norm(d)
+  if (wordsSet(body.text ?? '', preset.defaultText)) return false
+  if (wordsSet(body.secondaryText ?? '', preset.secondary?.defaultText ?? '')) return false
+  if ((body.logoSvg ?? '').trim()) return false
+  if (body.shirtContent === 'text' && (body.shirtText ?? '').trim()) return false
+  if (body.shirtContent === 'logo' && (body.shirtLogoSvg ?? '').trim()) return false
+  if (body.mode === 'push' || body.gentleMotion) return false
+  if (!preset.hideAccent && body.accent
+    && body.accent.toLowerCase() !== preset.defaultAccent.toLowerCase()) return false
+  // Non-empty default lettering restyled by font/colour/placement
+  // is a real change; empty-default style tweaks change nothing.
+  if (norm(preset.defaultText) !== '' || norm(preset.secondary?.defaultText ?? '') !== '') {
+    const st = body.style ?? {}
+    if (body.uploadedFontBase64) return false
+    if (body.fontId && body.fontId !== (preset.defaultFontId ?? 'baloo-2')) return false
+    if (st.colour && st.colour.toLowerCase() !== preset.defaultColour.toLowerCase()) return false
+    if (st.gradient || st.outline) return false
+    if ((st.size ?? 100) !== 100 || (st.dx ?? 0) !== 0 || (st.dy ?? 0) !== 0 || (st.rotation ?? 0) !== 0) return false
+  }
+  return true
+}
+
 let pricingReliable = true
 async function loadPricing(): Promise<Map<string, PresetPricing>> {
   const read = await readAdminBlob(PRESET_OVERRIDES_BLOB)
@@ -3644,6 +3783,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (body.action === 'pay-create') {
       if (!locked) return res.status(400).json({ error: 'This preset is free to create.' })
+      if (isDefaultDesign(preset, body)) {
+        return res.status(400).json({ error: 'Customise the design first — the untouched default cannot be bought.' })
+      }
       const token = process.env.TELEGRAM_BOT_TOKEN?.trim()
       if (!user) return res.status(401).json({ error: 'Open StickerForge inside Telegram to pay with Stars.' })
       if (!token || !process.env.BLOB_READ_WRITE_TOKEN) {
@@ -3677,7 +3819,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (body.action === 'card') {
-      const doc = AS_IS_PREVIEW.has(preset.id)
+      const doc = preset.id === 'peach-waistband'
+        ? await buildPresetFromParams({ presetId: preset.id, preview: true })
+        : AS_IS_PREVIEW.has(preset.id)
         ? buildPreset(preset, [], { accent: preset.defaultAccent })
         : buildPreset(preset, placeholderSlot(preset, preset.defaultColour), { accent: preset.defaultAccent })
       return res.status(200).json({ doc: stripCardDoc(locked ? addPreviewWatermark(doc) : doc) })
@@ -3702,7 +3846,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           })
         }
       }
+      if (!paidOrder && isDefaultDesign(preset, body)) {
+        return res.status(400).json({ error: 'Customise the design first — the untouched default cannot be created.' })
+      }
       const doc = await buildPresetFromParams({ ...body, preview: false })
+      validateGeneralTelegramTgs(doc)
       const tgs = gzipSync(Buffer.from(JSON.stringify(doc)))
       if (tgs.byteLength > 64 * 1024) {
         return res.status(422).json({

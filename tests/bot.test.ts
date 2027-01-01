@@ -47,7 +47,7 @@ describe('bot /start reply', () => {
   })
 
   it('verifies the webhook secret only when configured', () => {
-    expect(verifyWebhookSecret(undefined, undefined)).toBe(true)
+    expect(verifyWebhookSecret(undefined, undefined)).toBe(false) // fail closed
     expect(verifyWebhookSecret('s3cret', 's3cret')).toBe(true)
     expect(verifyWebhookSecret('wrong', 's3cret')).toBe(false)
     expect(verifyWebhookSecret(undefined, 's3cret')).toBe(false)
