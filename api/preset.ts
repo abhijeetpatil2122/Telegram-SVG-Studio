@@ -1880,8 +1880,9 @@ const newYearDuck: PresetDef = {
    (identical parent/ks/ip/op/st, shapes swapped) inserted in
    front of the peach but behind the hand/sparks, so branding
    squashes/bounces in perfect sync and the slap covers it
-   naturally. Slot coords are ind-4 local space. Preview shows a
-   logo placeholder; untouched export is the exact original
+   naturally. Slot coords are ind-4 local space. Preview is
+   as-is (no placeholder/image symbol); editing shows only the
+   user's logo/words. Untouched export is the exact original
    (plus the tgs:1 marker the supplied file lacked, which
    Telegram/our validator require). */
 const peachSlap: PresetDef = {
@@ -1920,22 +1921,6 @@ export function buildPreset(preset: PresetDef, slot: SlotGroup[], opts: PresetOp
 /** Placeholder slot (rounded bar) used for library previews before typing. */
 export function placeholderSlot(preset: PresetDef, colour: string): SlotGroup[] {
   const { cx, cy, w, h } = preset.slot
-  if (preset.id === 'peach-slap') {
-    // Logo placeholder on the peach body (upper-centre logoSlot):
-    // ring + image mark like the badge placeholder, preview only.
-    const area = preset.logoSlot ?? preset.slot
-    const r = Math.min(area.w, area.h) * 0.42
-    const ring = roundedRect(area.cx, area.cy, r * 2, r * 2, r)
-    const sun = roundedRect(area.cx - r * 0.38, area.cy - r * 0.38, r * 0.34, r * 0.34, r * 0.17)
-    const hill: ShapePath = {
-      v: [[area.cx - r * 0.62, area.cy + r * 0.52], [area.cx - r * 0.12, area.cy - r * 0.02], [area.cx + r * 0.18, area.cy + r * 0.3], [area.cx + r * 0.42, area.cy + r * 0.08], [area.cx + r * 0.62, area.cy + r * 0.52]],
-      i: [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0]], o: [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0]], c: true,
-    }
-    return [
-      { paths: [ring], fill: colour, fillOpacity: 0.16, stroke: colour, strokeWidth: 7, strokeOpacity: 0.85 },
-      { paths: [sun, hill], fill: colour, fillOpacity: 0.9 },
-    ]
-  }
   if (preset.id === 'verified-badge') {
     // Clean default like other presets: neutral logo placeholder in the
     // seal centre (ring + image mark), original check hidden. Preview
@@ -2508,7 +2493,7 @@ const EMPTY_EXACT = new Set(['verified-badge', 'pepe-banner', 'flag', 'hello-duc
 /** Card/preview show the artwork as-is, no placeholder slot. */
 const AS_IS_PREVIEW = new Set(['face-card', 'flag', 'after-dark', 'hello-duck',
   'announcement-duck', 'press-duck', 'store-duck', 'developer-saying',
-  'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck'])
+  'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'peach-slap'])
 
 export type PresetParams = {
   presetId: string

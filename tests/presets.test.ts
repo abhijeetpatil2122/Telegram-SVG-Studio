@@ -826,7 +826,7 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(moved.cy - flat.cy).toBeCloseTo(-20, 0)
   }, 30000)
 
-  it('peach slap (18+): logo + words both, clone sync, placeholder preview, exact untouched', async () => {
+  it('peach slap (18+): logo + words both, clone sync, as-is preview (no placeholder), exact untouched', async () => {
     const preset = PRESETS.find(p => p.id === 'peach-slap')!
     const client = CLIENT_PRESETS.find(p => p.id === 'peach-slap')!
     const template = JSON.parse(readFileSync(new URL('../api/_assets/peach-slap.json', import.meta.url), 'utf8'))
@@ -841,13 +841,28 @@ describe('v5.5 server-side preset endpoint', () => {
       accent: preset.defaultAccent, style: { colour: '#ffffff', size: 100 },
     })
     expect(empty).toEqual(template)
-    // Preview placeholder sits in the logo area on the peach.
+    // Preview is as-is: no placeholder ring/image symbol/star,
+    // exact original peach until the user adds logo/words.
     const preview = await buildPresetFromParams({
       presetId: 'peach-slap', content: 'logo', preview: true,
       accent: preset.defaultAccent, style: { colour: '#ffffff', size: 100 },
     }) as any
-    const ph = preview.layers.find((l: any) => l.nm === 'Peach Slap content')
-    expect(ph).toBeTruthy()
+    expect(preview).toEqual(template)
+    expect(preview.layers.find((l: any) => l.nm === 'Peach Slap content')).toBeUndefined()
+    // Editing with words only: content is only the user's words,
+    // no placeholder shapes ride along.
+    const wordsOnly = await buildPresetFromParams({
+      presetId: 'peach-slap', content: 'both', includeText: true, includeLogo: false,
+      text: 'PEACH', fontId: 'fredoka', preview: true,
+      accent: preset.defaultAccent,
+      textStyle: { colour: '#ffffff', size: 100 },
+      logoStyle: { colour: '#ffffff', size: 100 },
+    }) as any
+    const wpts = wordsOnly.layers.find((l: any) => l.nm === 'Peach Slap content').shapes
+      .flatMap((g: any) => g.it.filter((i: any) => i.ty === 'sh').flatMap((i: any) => i.ks.k.v))
+    // Words sit in the words area (cy 385); nothing in the logo
+    // placeholder area (cy 275, ring r~71 => y from ~204).
+    expect(Math.min(...wpts.map((q: any) => q[1]))).toBeGreaterThan(330)
     // Both together: logo upper, words below, one clone layer synced
     // to the peach layer (parent/ks/ip/op/st identical), inserted in
     // front of the peach, behind the slap hand (ind 1).
