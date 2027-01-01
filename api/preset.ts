@@ -52,6 +52,7 @@ import newspaperDuckTemplate from './_assets/newspaper-duck.json' with { type: '
 import operatorDuckTemplate from './_assets/operator-duck.json' with { type: 'json' }
 import nokiaPhoneTemplate from './_assets/nokia-phone.json' with { type: 'json' }
 import newYearDuckTemplate from './_assets/new-year-duck.json' with { type: 'json' }
+import peachSlapTemplate from './_assets/peach-slap.json' with { type: 'json' }
 
 export type Pt = [number, number]
 export type ShapePath = { v: Pt[]; i: Pt[]; o: Pt[]; c: boolean }
@@ -1867,7 +1868,50 @@ const newYearDuck: PresetDef = {
   },
 }
 
-export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, newYearDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark]
+/* ---------- Peach Slap (user-provided TGS, 18+ category) ----------
+   Structure: 512x512, 60fps, ip 0 op 180 (180f / 3s), 5 layers,
+   no assets, no rendered credit/logo anywhere. Peach body+leaves
+   are one layer ind 4 "Layer 6" (parent null ind 5, scale ~75%,
+   squash at the slap 43-74; layer itself bounces 50-91); hand
+   ind 1 slaps in 40-73 in FRONT of the peach, spark shapes
+   ind 2/3 flash 43-65. Body world bounds x94..418 y193..446.
+   Customisation: logo upper-centre of the peach + words below
+   it, both together (words front). Content is a clone of ind 4
+   (identical parent/ks/ip/op/st, shapes swapped) inserted in
+   front of the peach but behind the hand/sparks, so branding
+   squashes/bounces in perfect sync and the slap covers it
+   naturally. Slot coords are ind-4 local space. Preview shows a
+   logo placeholder; untouched export is the exact original
+   (plus the tgs:1 marker the supplied file lacked, which
+   Telegram/our validator require). */
+const peachSlap: PresetDef = {
+  id: 'peach-slap', category: 'adult', slotType: 'both', name: 'Peach Slap', sub: 'Your logo and words on the peach',
+  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ff2e88', multiline: true,
+  defaultFontId: 'fredoka', maxCharsPerLine: 12, maxLines: 2,
+  fixedFit: true, placement: true, hideAccent: true, blurred: true,
+  textLabel: 'Words on the peach', defaultContent: 'logo',
+  textHint: 'Words sit under your logo — both can be used together.',
+  textSwatches: ['#ffffff', '#000000', '#ffd60a', '#7d0026', '#2aabee', '#34c759'],
+  slot: { cx: 319, cy: 385, w: 280, h: 85 },
+  logoSlot: { cx: 319, cy: 275, w: 230, h: 170 },
+  build(slot) {
+    const doc = cloneDoc(peachSlapTemplate)
+    if (!slot.length) return doc
+    const layers = doc.layers as LottieDoc[]
+    const peachLayer = layers.find(l => l.ind === 4)
+    if (!peachLayer) throw new Error('Peach Slap peach layer not found')
+    const content = cloneDoc(peachLayer)
+    content.ind = 6
+    content.ty = 4
+    content.nm = 'Peach Slap content'
+    delete content.hd
+    content.shapes = slot.map(g => grp(g.paths, { ...g }))
+    layers.splice(layers.indexOf(peachLayer), 0, content)
+    return doc
+  },
+}
+
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, newYearDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark, peachSlap]
 
 export function buildPreset(preset: PresetDef, slot: SlotGroup[], opts: PresetOptions): Record<string, unknown> {
   return preset.build(slot, opts)
@@ -1876,6 +1920,22 @@ export function buildPreset(preset: PresetDef, slot: SlotGroup[], opts: PresetOp
 /** Placeholder slot (rounded bar) used for library previews before typing. */
 export function placeholderSlot(preset: PresetDef, colour: string): SlotGroup[] {
   const { cx, cy, w, h } = preset.slot
+  if (preset.id === 'peach-slap') {
+    // Logo placeholder on the peach body (upper-centre logoSlot):
+    // ring + image mark like the badge placeholder, preview only.
+    const area = preset.logoSlot ?? preset.slot
+    const r = Math.min(area.w, area.h) * 0.42
+    const ring = roundedRect(area.cx, area.cy, r * 2, r * 2, r)
+    const sun = roundedRect(area.cx - r * 0.38, area.cy - r * 0.38, r * 0.34, r * 0.34, r * 0.17)
+    const hill: ShapePath = {
+      v: [[area.cx - r * 0.62, area.cy + r * 0.52], [area.cx - r * 0.12, area.cy - r * 0.02], [area.cx + r * 0.18, area.cy + r * 0.3], [area.cx + r * 0.42, area.cy + r * 0.08], [area.cx + r * 0.62, area.cy + r * 0.52]],
+      i: [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0]], o: [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0]], c: true,
+    }
+    return [
+      { paths: [ring], fill: colour, fillOpacity: 0.16, stroke: colour, strokeWidth: 7, strokeOpacity: 0.85 },
+      { paths: [sun, hill], fill: colour, fillOpacity: 0.9 },
+    ]
+  }
   if (preset.id === 'verified-badge') {
     // Clean default like other presets: neutral logo placeholder in the
     // seal centre (ring + image mark), original check hidden. Preview
@@ -2444,7 +2504,7 @@ const DEV_KEY_HASH = '0e2129614134a7c23f12f22d488445ed8dbcb1e1dfb21a315c3bb15b0a
 /** Empty words keep the exact supplied original (no default text). */
 const EMPTY_EXACT = new Set(['verified-badge', 'pepe-banner', 'flag', 'hello-duck', 'after-dark',
   'announcement-duck', 'press-duck', 'store-duck', 'developer-saying',
-  'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck'])
+  'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'peach-slap'])
 /** Card/preview show the artwork as-is, no placeholder slot. */
 const AS_IS_PREVIEW = new Set(['face-card', 'flag', 'after-dark', 'hello-duck',
   'announcement-duck', 'press-duck', 'store-duck', 'developer-saying',

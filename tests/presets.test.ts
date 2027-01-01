@@ -7,14 +7,14 @@ import handler from '../api/preset.js'
 import { validateGeneralTelegramTgs, validateTelegramTgs, validateTelegramTgsBuffer } from '../api/lib/sticker.js'
 
 describe('v5.9 preset TGS templates (server-side)', () => {
-  it('ships 22 presets in 4 clear categories, originals removed (v8.8.0), duck sets (v8.9.0/v8.11.0), developer saying (v8.10.0), nokia phone (v8.11.0)', () => {
-    expect(PRESETS.length).toBe(22)
+  it('ships 23 presets in 4 clear categories, originals removed (v8.8.0), duck sets (v8.9.0/v8.11.0), developer saying (v8.10.0), nokia phone (v8.11.0)', () => {
+    expect(PRESETS.length).toBe(23)
     expect(PRESETS.map(p => p.id)).toEqual([
       'duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck',
       'announcement-duck', 'press-duck', 'store-duck', 'developer-saying',
       'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck',
       'verified-badge', 'gift-notebook', 'flex-button', 'face-card', 'flag',
-      'cube-text', 'after-dark',
+      'cube-text', 'after-dark', 'peach-slap',
     ])
     // Our original generated presets are gone, client and server.
     for (const gone of ['jelly', 'neon', 'ribbon', 'button', 'tag', 'stamp', 'balloon', 'bubble']) {
@@ -30,14 +30,14 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     expect(PRESETS.filter(p => p.category === 'characters').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck'])
     expect(PRESETS.filter(p => p.category === 'badges-gifts').map(p => p.id)).toEqual(['verified-badge', 'gift-notebook', 'flex-button', 'face-card', 'flag'])
     expect(PRESETS.filter(p => p.category === 'text-lettering').map(p => p.id)).toEqual(['cube-text'])
-    expect(PRESETS.filter(p => p.category === 'adult').map(p => p.id)).toEqual(['after-dark'])
+    expect(PRESETS.filter(p => p.category === 'adult').map(p => p.id)).toEqual(['after-dark', 'peach-slap'])
     for (const p of PRESETS) expect(['characters', 'badges-gifts', 'text-lettering', 'adult']).toContain(p.category)
     expect(CLIENT_PRESETS.map(p => p.category)).toEqual(PRESETS.map(p => p.category))
     expect(PRESETS.find(p => p.id === 'pepe-banner')!.defaultFontId).toBe('luckiest-guy')
     for (const preset of PRESETS) {
       expect(preset.slot.w).toBeGreaterThanOrEqual(50)
       expect(preset.slot.h).toBeGreaterThanOrEqual(30)
-      if (!['verified-badge', 'pepe-banner', 'face-card', 'flag', 'after-dark', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying','bday-duck','flying-duck','mobile-duck','newspaper-duck','operator-duck','nokia-phone'].includes(preset.id)) expect(preset.defaultText.length).toBeGreaterThan(0)
+      if (!['verified-badge', 'pepe-banner', 'face-card', 'flag', 'after-dark', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying','bday-duck','flying-duck','mobile-duck','newspaper-duck','operator-duck','nokia-phone','peach-slap'].includes(preset.id)) expect(preset.defaultText.length).toBeGreaterThan(0)
     }
   })
 
@@ -490,7 +490,7 @@ describe('v5.4 template presets + transparent stills', () => {
     // Both-slot templates share placement; text-only fixed stay
     // locked (New Year placement is for its tummy text only).
     expect(PRESETS.filter(p => p.placement).map(p => p.id))
-      .toEqual(['pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'verified-badge', 'flex-button', 'flag', 'cube-text', 'after-dark'])
+      .toEqual(['pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'verified-badge', 'flex-button', 'flag', 'cube-text', 'after-dark', 'peach-slap'])
     const bounds = (doc: any) => {
       const content = doc.layers.find((l: any) => l.nm === 'Flag content')
       const pts = content.shapes.flatMap((g: any) =>
@@ -826,6 +826,65 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(moved.cy - flat.cy).toBeCloseTo(-20, 0)
   }, 30000)
 
+  it('peach slap (18+): logo + words both, clone sync, placeholder preview, exact untouched', async () => {
+    const preset = PRESETS.find(p => p.id === 'peach-slap')!
+    const client = CLIENT_PRESETS.find(p => p.id === 'peach-slap')!
+    const template = JSON.parse(readFileSync(new URL('../api/_assets/peach-slap.json', import.meta.url), 'utf8'))
+    expect([preset.category, preset.slotType, preset.blurred, preset.paid]).toEqual(['adult', 'both', true, undefined])
+    expect(client.blurred).toBe(true)
+    expect([preset.maxLines, preset.maxCharsPerLine, preset.defaultContent]).toEqual([2, 12, 'logo'])
+    expect([template.w, template.h, template.fr, template.op - template.ip]).toEqual([512, 512, 60, 180])
+    // Untouched / empty words = exact template (original + tgs marker).
+    expect(buildPreset(preset, [], { accent: preset.defaultAccent })).toEqual(template)
+    const empty = await buildPresetFromParams({
+      presetId: 'peach-slap', content: 'text', text: '',
+      accent: preset.defaultAccent, style: { colour: '#ffffff', size: 100 },
+    })
+    expect(empty).toEqual(template)
+    // Preview placeholder sits in the logo area on the peach.
+    const preview = await buildPresetFromParams({
+      presetId: 'peach-slap', content: 'logo', preview: true,
+      accent: preset.defaultAccent, style: { colour: '#ffffff', size: 100 },
+    }) as any
+    const ph = preview.layers.find((l: any) => l.nm === 'Peach Slap content')
+    expect(ph).toBeTruthy()
+    // Both together: logo upper, words below, one clone layer synced
+    // to the peach layer (parent/ks/ip/op/st identical), inserted in
+    // front of the peach, behind the slap hand (ind 1).
+    const logoSvg = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#ff0000"/></svg>'
+    const both = await buildPresetFromParams({
+      presetId: 'peach-slap', content: 'both', includeText: true, includeLogo: true,
+      text: 'PEACH', fontId: 'fredoka', logoSvg,
+      accent: preset.defaultAccent,
+      textStyle: { colour: '#ffffff', size: 100 },
+      logoStyle: { colour: '#ffffff', size: 100 },
+    }) as any
+    const content = both.layers.find((l: any) => l.nm === 'Peach Slap content')
+    const peach = template.layers.find((l: any) => l.ind === 4)
+    expect(content.parent).toBe(peach.parent)
+    expect(content.ks).toEqual(peach.ks)
+    expect([content.ip, content.op, content.st]).toEqual([peach.ip, peach.op, peach.st])
+    expect(both.layers.indexOf(content)).toBe(both.layers.findIndex((l: any) => l.ind === 4) - 1)
+    expect(both.layers.indexOf(content)).toBeGreaterThan(both.layers.findIndex((l: any) => l.ind === 1))
+    const pts = content.shapes.flatMap((g: any) =>
+      g.it.filter((i: any) => i.ty === 'sh').flatMap((i: any) => i.ks.k.v))
+    const ys = pts.map((q: any) => q[1])
+    // Logo area (cy 275) and words area (cy 385) both populated.
+    expect(Math.min(...ys)).toBeLessThan(275)
+    expect(Math.max(...ys)).toBeGreaterThan(385)
+    expect(() => validateGeneralTelegramTgs(both)).not.toThrow()
+    expect(gzipSync(Buffer.from(JSON.stringify(both))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    // Caps: long words sliced to 2x12, still inside the words slot.
+    const capped = await buildPresetFromParams({
+      presetId: 'peach-slap', content: 'text', text: 'ABCDEFGHIJKLMNOP\nQRSTUVWXYZ0123\nEXTRA',
+      fontId: 'fredoka', accent: preset.defaultAccent, style: { colour: '#ffffff', size: 100 },
+    }) as any
+    const cpts = capped.layers.find((l: any) => l.nm === 'Peach Slap content').shapes
+      .flatMap((g: any) => g.it.filter((i: any) => i.ty === 'sh').flatMap((i: any) => i.ks.k.v))
+    const xs = cpts.map((q: any) => q[0])
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(preset.slot.w + 1)
+  }, 30000)
+
   it('duck set (v8.9.0): announcement/press/store both-slot, as-is default, clone sync', async () => {
     const cases = [
       { id: 'announcement-duck', name: 'Announcement Duck', frames: 150, origInd: 1, caps: [2, 8] },
@@ -1136,6 +1195,8 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(meta).not.toContain('flag.json')
     expect(existsSync(new URL('../api/_assets/after-dark.json', import.meta.url))).toBe(true)
     expect(meta).not.toContain('after-dark.json')
+    expect(existsSync(new URL('../api/_assets/peach-slap.json', import.meta.url))).toBe(true)
+    expect(meta).not.toContain('peach-slap.json')
     expect(existsSync(new URL('../api/_assets/hello-duck.json', import.meta.url))).toBe(true)
     expect(meta).not.toContain('hello-duck.json')
     for (const id of ['announcement-duck', 'press-duck', 'store-duck', 'developer-saying']) {
@@ -1362,13 +1423,14 @@ describe('v8.11.0 duck set 2 + Nokia Phone, v8.11.1 fixes', () => {
         case 'mobile-duck': return comp().find((l: any) => l.ind === 2).shapes
         case 'flag': return doc.layers.find((l: any) => l.nm === 'Flag content').shapes
         case 'after-dark': return doc.layers.find((l: any) => l.nm === 'Club Dancer content').shapes
+        case 'peach-slap': return doc.layers.find((l: any) => l.nm === 'Peach Slap content').shapes
         case 'nokia-phone': return comp('comp_2')[0].shapes // solid morph stage
         default: throw new Error(id)
       }
     }
     const ids = ['cube-text', 'flex-button', 'verified-badge', 'pepe-banner',
       'announcement-duck', 'press-duck', 'store-duck', 'flying-duck',
-      'mobile-duck', 'flag', 'after-dark', 'nokia-phone']
+      'mobile-duck', 'flag', 'after-dark', 'nokia-phone', 'peach-slap']
     // Sanity: the audit list is exactly the both-slot presets minus Operator.
     expect(PRESETS.filter(p => p.slotType === 'both').map(p => p.id).sort())
       .toEqual([...ids, 'operator-duck'].sort())

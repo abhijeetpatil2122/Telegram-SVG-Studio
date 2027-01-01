@@ -405,7 +405,26 @@ const newYearDuck: PresetDef = {
   slot: { cx: 60, cy: 45, w: 480, h: 170 },
 }
 
-export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, newYearDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark]
+const peachSlap: PresetDef = {
+  // 18+ supplied animation: pink peach slapped by a hand. No
+  // original logo/credit in the artwork — the peach body is the
+  // branding spot: logo upper-centre, words below it, both can
+  // apply together. Coordinates are in the peach layer (ind 4)
+  // local space (parent null scale ~75%): body world x94..418,
+  // y193..446, so logo world ~187x142 at (256,292) and words
+  // world ~270x79 at (256,382).
+  id: 'peach-slap', category: 'adult', slotType: 'both', name: 'Peach Slap', sub: 'Your logo and words on the peach',
+  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ff2e88', multiline: true,
+  defaultFontId: 'fredoka', maxCharsPerLine: 12, maxLines: 2,
+  fixedFit: true, placement: true, hideAccent: true, blurred: true,
+  textLabel: 'Words on the peach', defaultContent: 'logo',
+  textHint: 'Words sit under your logo — both can be used together.',
+  textSwatches: ['#ffffff', '#000000', '#ffd60a', '#7d0026', '#2aabee', '#34c759'],
+  slot: { cx: 319, cy: 385, w: 280, h: 85 },
+  logoSlot: { cx: 319, cy: 275, w: 230, h: 170 },
+}
+
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, newYearDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark, peachSlap]
 
 /** Owner-set pricing override (admin panel, stored server-side in
     Vercel Blob). Merged over the code defaults at app load so the
