@@ -24,7 +24,7 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     expect(CLIENT_PRESETS.map(p => p.id)).toEqual(PRESETS.map(p => p.id))
     expect(CLIENT_PRESETS.map(p => p.slotType)).toEqual(PRESETS.map(p => p.slotType))
     for (const p of PRESETS) expect(['logo', 'text', 'both']).toContain(p.slotType)
-    expect(PRESETS.filter(p => p.slotType === 'text').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'hello-duck', 'developer-saying', 'bday-duck', 'new-year-duck', 'gift-notebook', 'peach-waistband'])
+    expect(PRESETS.filter(p => p.slotType === 'text').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'hello-duck', 'developer-saying', 'bday-duck', 'new-year-duck', 'gift-notebook'])
     expect(PRESETS.map(p => p.id)).toContain('cube-text')
     expect(PRESETS.map(p => p.id)).not.toContain('megaphone')
     expect(PRESETS.filter(p => p.category === 'characters').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck'])
@@ -948,12 +948,15 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(() => validateGeneralTelegramTgs(bottyBoth)).not.toThrow()
     expect(gzipSync(Buffer.from(JSON.stringify(bottyBoth))).byteLength).toBeLessThanOrEqual(64 * 1024)
 
-    // Peach Waistband: text only, blurred, free; 30fps supplied
-    // normalised to 60fps/80f in the template asset.
+    // Peach Waistband: both (band name + slap logo), blurred,
+    // free; 30fps supplied normalised to 60fps/80f in the asset.
     const waist = PRESETS.find(p => p.id === 'peach-waistband')!
     const waistClient = CLIENT_PRESETS.find(p => p.id === 'peach-waistband')!
     const waistTemplate = JSON.parse(readFileSync(new URL('../api/_assets/peach-waistband.json', import.meta.url), 'utf8'))
-    expect([waist.category, waist.slotType, waist.blurred, waist.paid, waistClient.blurred]).toEqual(['adult', 'text', true, undefined, true])
+    expect([waist.category, waist.slotType, waist.blurred, waist.paid, waistClient.slotType, waistClient.blurred])
+      .toEqual(['adult', 'both', true, undefined, 'both', true])
+    expect([waist.monoSlot, waist.logoDefaultColour, waistClient.monoSlot, waistClient.logoDefaultColour])
+      .toEqual([true, '#e83d2c', true, '#e83d2c'])
     expect([waistTemplate.w, waistTemplate.h, waistTemplate.fr, waistTemplate.op - waistTemplate.ip]).toEqual([512, 512, 60, 80])
     expect(buildPreset(waist, [], { accent: waist.defaultAccent })).toEqual(waistTemplate)
     const waistPreview = await buildPresetFromParams({
@@ -961,10 +964,8 @@ describe('v5.5 server-side preset endpoint', () => {
       accent: waist.defaultAccent, style: { colour: '#ffffff', size: 100 },
     })
     expect(waistPreview).toEqual(waistTemplate) // as-is, no placeholder
-    await expect(buildPresetFromParams({
-      presetId: 'peach-waistband', content: 'logo', logoSvg,
-      accent: waist.defaultAccent, style: { colour: '#ffffff', size: 100 },
-    })).rejects.toThrow(/words only/)
+    // Band name follows the original arc: per-glyph groups,
+    // original cap height, rising baseline, white at 75%.
     const named = await buildPresetFromParams({
       presetId: 'peach-waistband', content: 'text', text: 'PARADOX', fontId: 'fredoka',
       accent: waist.defaultAccent, style: { colour: '#ffffff', size: 100 },
@@ -972,21 +973,41 @@ describe('v5.5 server-side preset endpoint', () => {
     const credit = waistTemplate.layers.find((l: any) => l.ind === 2)
     const waistContent = named.layers.find((l: any) => l.nm === 'Peach Waistband content')
     expect(named.layers.find((l: any) => l.nm === 'PornRocket Outlines')).toBeUndefined()
+    expect(named.layers.find((l: any) => l.nm === 'shadow')).toBeDefined() // mark stays, no logo
     expect(waistContent.ks.r).toEqual(credit.ks.r)
     expect(waistContent.ks.p).toEqual(credit.ks.p)
-    expect(waistContent.ks.o).toEqual({ a: 0, k: 100 })
     expect([waistContent.ip, waistContent.op, waistContent.st]).toEqual([credit.ip, credit.op, credit.st])
     expect(named.layers.indexOf(waistContent)).toBe(waistTemplate.layers.findIndex((l: any) => l.ind === 2))
-    // Squash group transform cloned from the credit's first group.
+    // Squash keyframes cloned from the credit's first group,
+    // re-anchored to the arc centre.
     const creditTr = credit.shapes[0].it.find((i: any) => i.ty === 'tr')
     const contentTr = waistContent.shapes[0].it.find((i: any) => i.ty === 'tr')
-    expect(contentTr).toEqual(creditTr)
-    const wpts = waistContent.shapes[0].it.filter((g: any) => g.ty === 'gr')
-      .flatMap((g: any) => g.it.filter((i: any) => i.ty === 'sh').flatMap((i: any) => i.ks.k.v))
-    expect(Math.max(...wpts.map((q: any) => q[0])) - Math.min(...wpts.map((q: any) => q[0]))).toBeLessThanOrEqual(waist.slot.w + 1)
+    expect(contentTr.s).toEqual(creditTr.s)
+    expect(contentTr.r).toEqual(creditTr.r)
+    expect(contentTr.a).toEqual({ a: 0, k: [117, -12] })
+    const glyphGroups = waistContent.shapes[0].it.filter((g: any) => g.ty === 'gr')
+    expect(glyphGroups.length).toBe(7) // one group per letter
+    const glyphBounds = glyphGroups.map((g: any) => {
+      const pts = g.it.filter((i: any) => i.ty === 'sh').flatMap((i: any) => i.ks.k.v)
+      return {
+        cx: (Math.min(...pts.map((q: any) => q[0])) + Math.max(...pts.map((q: any) => q[0]))) / 2,
+        top: Math.min(...pts.map((q: any) => q[1])),
+        bottom: Math.max(...pts.map((q: any) => q[1])),
+      }
+    })
+    // Arc: centres rise to the right like the original lettering
+    // (first letter low-left, last letter high-right), cap height
+    // stays the original ~25 instead of filling a straight slot.
+    expect(glyphBounds[0].cx).toBeLessThan(glyphBounds[6].cx)
+    expect(glyphBounds[6].bottom).toBeLessThan(glyphBounds[0].bottom - 10)
+    for (const b of glyphBounds) expect(b.bottom - b.top).toBeLessThan(32)
+    expect(glyphBounds[0].bottom - glyphBounds[0].top).toBeGreaterThan(18)
+    const waistJson = JSON.stringify(waistContent.shapes)
+    expect(waistJson).toContain('"o":{"a":0,"k":75}') // white at 75%, near original 57%
+    expect(waistJson).toContain('[1,1,1,1]')
     expect(() => validateGeneralTelegramTgs(named)).not.toThrow()
     expect(gzipSync(Buffer.from(JSON.stringify(named))).byteLength).toBeLessThanOrEqual(64 * 1024)
-    // Cap 12 chars, still inside the band.
+    // Cap 12 chars, shrunk onto the arc, still inside the band span.
     const cappedWaist = await buildPresetFromParams({
       presetId: 'peach-waistband', content: 'text', text: 'ABCDEFGHIJKLMNOPQR', fontId: 'fredoka',
       accent: waist.defaultAccent, style: { colour: '#ffffff', size: 100 },
@@ -994,7 +1015,46 @@ describe('v5.5 server-side preset endpoint', () => {
     const cwpts = cappedWaist.layers.find((l: any) => l.nm === 'Peach Waistband content')
       .shapes[0].it.filter((g: any) => g.ty === 'gr')
       .flatMap((g: any) => g.it.filter((i: any) => i.ty === 'sh').flatMap((i: any) => i.ks.k.v))
-    expect(Math.max(...cwpts.map((q: any) => q[0])) - Math.min(...cwpts.map((q: any) => q[0]))).toBeLessThanOrEqual(waist.slot.w + 1)
+    expect(Math.max(...cwpts.map((q: any) => q[0])) - Math.min(...cwpts.map((q: any) => q[0]))).toBeLessThanOrEqual(200)
+    // Slap logo: clones the hand-print shadow layer (parent,
+    // timing, z-order), replaces it, mono mark-red by default.
+    const logoOnly = await buildPresetFromParams({
+      presetId: 'peach-waistband', content: 'logo', logoSvg,
+      accent: waist.defaultAccent, style: { colour: '#ffffff', size: 100 },
+      logoStyle: { colour: '#e83d2c', size: 100 },
+    }) as any
+    const shadow = waistTemplate.layers.find((l: any) => l.ind === 3)
+    const stamp = logoOnly.layers.find((l: any) => l.nm === 'Peach Waistband slap logo')
+    expect(logoOnly.layers.find((l: any) => l.nm === 'shadow')).toBeUndefined()
+    expect(logoOnly.layers.find((l: any) => l.nm === 'PornRocket Outlines')).toBeDefined() // credit stays
+    expect(stamp.parent).toBe(shadow.parent)
+    expect(stamp.ks.p).toEqual(shadow.ks.p)
+    expect(stamp.ks.r).toEqual(shadow.ks.r)
+    expect(stamp.ks.s).toEqual(shadow.ks.s)
+    expect([stamp.ip, stamp.op, stamp.st]).toEqual([shadow.ip, shadow.op, shadow.st])
+    expect(logoOnly.layers.indexOf(stamp)).toBe(waistTemplate.layers.findIndex((l: any) => l.ind === 3))
+    // Opacity timing is the shadow's exact (0 before slap, peak
+    // at frame 32, hold), peak raised 56 -> 80.
+    expect(stamp.ks.o.k.map((kf: any) => [kf.t, kf.s[0]]))
+      .toEqual(shadow.ks.o.k.map((kf: any) => [kf.t, kf.s[0] > 0 ? 80 : 0]))
+    const stampJson = JSON.stringify(stamp.shapes)
+    expect(stampJson).toContain('[0.91,0.24,0.17,1]') // mark red #e83d2c
+    expect(stampJson).not.toContain('[0,1,0,1]') // not the logo's own green
+    expect(() => validateGeneralTelegramTgs(logoOnly)).not.toThrow()
+    // Both together: band name + slap logo, own colours each.
+    const waistBoth = await buildPresetFromParams({
+      presetId: 'peach-waistband', content: 'both', includeText: true, includeLogo: true,
+      text: 'PARADOX', fontId: 'fredoka', logoSvg, accent: waist.defaultAccent,
+      textStyle: { colour: '#ffffff', size: 100 },
+      logoStyle: { colour: '#123abc', size: 100 },
+    }) as any
+    expect(waistBoth.layers.find((l: any) => l.nm === 'Peach Waistband content')).toBeDefined()
+    const bothStamp = waistBoth.layers.find((l: any) => l.nm === 'Peach Waistband slap logo')
+    expect(bothStamp).toBeDefined()
+    expect(JSON.stringify(bothStamp.shapes)).toContain('[0.07,0.23,0.74,1]') // picker colour wins
+    expect(JSON.stringify(waistBoth.layers.find((l: any) => l.nm === 'Peach Waistband content').shapes))
+      .toContain('[1,1,1,1]') // band stays white
+    expect(gzipSync(Buffer.from(JSON.stringify(waistBoth))).byteLength).toBeLessThanOrEqual(64 * 1024)
 
     // Peach Slap logo colour: mono — uploaded logo takes the
     // mark red by default (like the name), picker colour wins.
@@ -1567,9 +1627,11 @@ describe('v8.11.0 duck set 2 + Nokia Phone, v8.11.1 fixes', () => {
     const ids = ['cube-text', 'flex-button', 'verified-badge', 'pepe-banner',
       'announcement-duck', 'press-duck', 'store-duck', 'flying-duck',
       'mobile-duck', 'flag', 'after-dark', 'nokia-phone', 'peach-slap', 'botty']
-    // Sanity: the audit list is exactly the both-slot presets minus Operator.
+    // Sanity: the audit list is exactly the both-slot presets minus
+    // Operator and Peach Waistband (separate artwork layers for
+    // words/logo, covered in their own tests).
     expect(PRESETS.filter(p => p.slotType === 'both').map(p => p.id).sort())
-      .toEqual([...ids, 'operator-duck'].sort())
+      .toEqual([...ids, 'operator-duck', 'peach-waistband'].sort())
     for (const id of ids) {
       const preset = PRESETS.find(p => p.id === id)!
       const base = {

@@ -57,6 +57,10 @@ export type PresetDef = {
   hideAccent?: boolean
   /** Slot content recoloured to the chosen/default colour (logo loses own colours). */
   monoSlot?: boolean
+  /** Mono logo colour when it differs from the word colour
+      (Peach Waistband: white band name, red slap-mark logo). */
+  logoDefaultColour?: string
+  logoSwatches?: string[]
   pushOption?: boolean
   /** Face Card: optional gentle float/pulse motion toggle. */
   motionOption?: boolean
@@ -441,18 +445,28 @@ const botty: PresetDef = {
 }
 
 const peachWaistband: PresetDef = {
-  // 18+ supplied (30fps normalised to 60fps server-side): white
-  // credit lettering on the waistband (ind 2, bounds x2..194
-  // y-28..1 local) is a text-only slot — the user's name
-  // replaces it and squashes with the slap like the original.
-  id: 'peach-waistband', category: 'adult', slotType: 'text', name: 'Peach Waistband', sub: 'Your name on the waistband',
+  // 18+ supplied (30fps normalised to 60fps server-side). Two
+  // slots, both together: (1) the white credit lettering on the
+  // waistband (ind 2) — per-letter groups following the band
+  // arc (local centres x36..197, rising to the right, rotations
+  // +8deg -> -25deg, cap height ~25, opacity 57) — the user's
+  // name replaces it along the same arc in the same style;
+  // (2) the red hand-print shadow on the cheek (ind 3, parent
+  // cheek ind 5) — the user's logo stamps in its place with
+  // the slap timing. Slot coords are credit-layer local (arc
+  // bounding box); logoSlot coords are shadow-layer local
+  // (hand-print bounds x-191..51 y-80..155, centre -70,38).
+  id: 'peach-waistband', category: 'adult', slotType: 'both', name: 'Peach Waistband', sub: 'Name on the waistband, logo in the slap mark',
   defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: false,
   defaultFontId: 'fredoka', maxCharsPerLine: 12, maxLines: 1,
-  fixedFit: true, placement: true, hideAccent: true, blurred: true,
-  textLabel: 'Name on the waistband',
-  textHint: 'Replaces the waistband lettering — short names read best.',
+  fixedFit: true, placement: true, hideAccent: true, blurred: true, monoSlot: true,
+  logoDefaultColour: '#e83d2c',
+  logoSwatches: ['#e83d2c', '#ffffff', '#000000', '#7d0026', '#ffd60a', '#2aabee'],
+  textLabel: 'Name on the waistband', defaultContent: 'text',
+  textHint: 'Follows the waistband curve like the original lettering. Add a logo too — it stamps on the cheek when the slap lands.',
   textSwatches: ['#ffffff', '#ffd60a', '#000000', '#ff5c9d', '#2aabee', '#ff3c40'],
-  slot: { cx: 98, cy: -14, w: 200, h: 36 },
+  slot: { cx: 117, cy: -18, w: 182, h: 56 },
+  logoSlot: { cx: -70, cy: 38, w: 140, h: 160 },
 }
 
 export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, newYearDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark, peachSlap, botty, peachWaistband]

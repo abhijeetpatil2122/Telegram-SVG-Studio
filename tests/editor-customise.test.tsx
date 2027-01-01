@@ -26,6 +26,7 @@ function defaultDesign(preset: PresetDef): EditorDesignState {
     fontId: preset.defaultFontId ?? 'baloo-2',
     hasCustomFont: false,
     colour: preset.defaultColour,
+    logoColour: preset.logoDefaultColour ?? preset.defaultColour,
     accent: preset.defaultAccent,
     gradient: false,
     gradientTo: '#38bdf8',
@@ -187,8 +188,8 @@ describe('both text+logo presets customise both at once', () => {
     expect(editor).toContain("content: bothIncluded ? 'both' : includeLogo ? 'logo' : 'text'")
     expect(editor).toContain("logoSvg: preset.slotType !== 'text' && logoSvg ? logoSvg : undefined")
     expect(editor).toContain('{ includeText: true, includeLogo: true, textStyle, logoStyle }')
-    expect(editor).toContain('const textStyle = styleFor(placements.text)')
-    expect(editor).toContain('const logoStyle = styleFor(placements.logo)')
+    expect(editor).toContain('const textStyle = styleFor(placements.text, colour)')
+    expect(editor).toContain('const logoStyle = styleFor(placements.logo, preset.logoDefaultColour ? logoColour : colour)')
     // Single-content params keep the legacy shape (paid signatures).
     expect(editor).toContain('...(bothIncluded')
     // Switching focus only sets focus — no text/logo/font reset.

@@ -127,6 +127,10 @@ export type PresetDef = {
   hideAccent?: boolean
   /** Slot content recoloured to chosen/default colour (logo mono). */
   monoSlot?: boolean
+  /** Mono logo colour when it differs from the word colour
+      (Peach Waistband: white band name, red slap-mark logo). */
+  logoDefaultColour?: string
+  logoSwatches?: string[]
   pushOption?: boolean
   /** Face Card: optional gentle float/pulse motion toggle. */
   motionOption?: boolean
@@ -1974,48 +1978,95 @@ const botty: PresetDef = {
 /* ---------- Peach Waistband (user-provided TGS, 18+) ----------
    Rendered/inspected 2027-01-01: supplied 512x512, 30fps,
    40f/1.33s, 9 layers, no assets. A hand slaps the left cheek
-   (arm ind 1 in by frame 15-16 at 30fps, shadow ind 3 hand
-   print on the cheek), cheeks squash ind 5/6. The waistband
-   carries white credit lettering "PornRocket" (ind 2, opacity
-   57, rotation -2, lettering bounds x2..194 y-28..1 in layer
-   local space; its first group squashes/rotates at the slap).
-   That band is a text slot only — too narrow/curved for a logo
-   to read — so customisation is TEXT ONLY: the user's name
-   replaces the credit in white Fredoka (closest chunky match).
-   Content clones ind 2 (identical ks/ip/op/st, opacity raised
-   57 -> 100 so the name reads) and wraps the slot groups in a
-   group carrying the original first group's animated transform,
-   so the name squashes with the slap exactly like the credit.
+   (arm ind 1 in by frame 30-32 at 60fps, red hand-print
+   "shadow" ind 3 on the cheek, parent cheek ind 5 which
+   squashes/rotates 28-74; shadow opacity 56 -> 0 by frame 20,
+   back to 56 at the slap frame 32, holds to the end), cheeks
+   squash ind 5/6. The waistband carries white credit
+   lettering "PornRocket" (ind 2, layer opacity 57, rotation
+   -2): per-letter groups following the band arc — local letter
+   centres x36..197 rising to the right (baseline quadratic
+   y=-0.002644x^2+0.4669x-10.925), letter rotations +8deg at
+   the left falling to -25deg at the right, cap height ~25,
+   x-height ~19.5, rounded bold lettering. Its first group
+   (Porn) squashes/rotates at the slap (28-60).
+   Customisation is BOTH, together or separately:
+   (1) Name on the waistband — replaces the credit along the
+   same arc (textToArcSlotGroups: original cap height, baseline
+   curve and per-letter rotation, white at 75% opacity — the
+   original 57% raised so the name reads), wrapped in the
+   credit's animated squash group re-anchored to the arc
+   centre, in a clone of the credit layer (identical
+   ks/ip/op/st and z-order).
+   (2) Logo in the slap mark — replaces the hand-print shadow
+   in a clone of the shadow layer itself (identical parent,
+   ks, ip/op/st and z-order, behind the arm, in front of the
+   cheek), so it appears at the slap, squashes with the cheek
+   and holds like the mark; opacity keyframe timing/easing is
+   the shadow's exact, peak raised 56 -> 80 so the logo stamp
+   reads. Mono: logo takes the mark red #e83d2c by default
+   (logoDefaultColour), band name stays white; each has its
+   own colour picker and placement.
    Template asset is the supplied document time-scaled x2 to
    60fps/80f (TGS requires 60fps; same duration/animation,
    gradient types untouched); untouched export is that exact
    normalised original. Preview as-is, no placeholder. */
 const peachWaistband: PresetDef = {
-  id: 'peach-waistband', category: 'adult', slotType: 'text', name: 'Peach Waistband', sub: 'Your name on the waistband',
+  id: 'peach-waistband', category: 'adult', slotType: 'both', name: 'Peach Waistband', sub: 'Name on the waistband, logo in the slap mark',
   defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: false,
   defaultFontId: 'fredoka', maxCharsPerLine: 12, maxLines: 1,
-  fixedFit: true, placement: true, hideAccent: true, blurred: true,
-  textLabel: 'Name on the waistband',
-  textHint: 'Replaces the waistband lettering — short names read best.',
+  fixedFit: true, placement: true, hideAccent: true, blurred: true, monoSlot: true,
+  logoDefaultColour: '#e83d2c',
+  logoSwatches: ['#e83d2c', '#ffffff', '#000000', '#7d0026', '#ffd60a', '#2aabee'],
+  textLabel: 'Name on the waistband', defaultContent: 'text',
+  textHint: 'Follows the waistband curve like the original lettering. Add a logo too — it stamps on the cheek when the slap lands.',
   textSwatches: ['#ffffff', '#ffd60a', '#000000', '#ff5c9d', '#2aabee', '#ff3c40'],
-  slot: { cx: 98, cy: -14, w: 200, h: 36 },
-  build(slot) {
+  slot: { cx: 117, cy: -18, w: 182, h: 56 },
+  logoSlot: { cx: -70, cy: 38, w: 140, h: 160 },
+  build(slot, { logoSlot }) {
     const doc = cloneDoc(peachWaistbandTemplate)
-    if (!slot.length) return doc
+    const logoGroups = logoSlot ?? []
+    if (!slot.length && !logoGroups.length) return doc
     const layers = doc.layers as LottieDoc[]
-    const credit = layers.find(l => l.ind === 2)
-    if (!credit) throw new Error('Peach Waistband credit layer not found')
-    const content = cloneDoc(credit)
-    content.ind = Math.max(...layers.map(l => l.ind as number)) + 1
-    content.nm = 'Peach Waistband content'
-    delete content.hd
-    content.ks = { ...content.ks, o: { a: 0, k: 100 } }
-    const squashTr = (credit.shapes as LottieDoc[])[0].it.find((i: LottieDoc) => i.ty === 'tr')
-    content.shapes = [{
-      ty: 'gr', nm: 'Waistband name', np: slot.length + 1, cix: 2, bm: 0, hd: false,
-      it: [...slot.map(g => grp(g.paths, { ...g })), cloneDoc(squashTr)],
-    }]
-    layers.splice(layers.indexOf(credit), 1, content)
+    if (slot.length) {
+      const credit = layers.find(l => l.ind === 2)
+      if (!credit) throw new Error('Peach Waistband credit layer not found')
+      const content = cloneDoc(credit)
+      content.ind = Math.max(...layers.map(l => l.ind as number)) + 1
+      content.nm = 'Peach Waistband content'
+      delete content.hd
+      // Glyph groups carry the band opacity (75%); the layer
+      // itself is full so a picked colour is not double-faded.
+      content.ks = { ...content.ks, o: { a: 0, k: 100 } }
+      // Original first-group squash/rotation keyframes, re-anchored
+      // from the "Porn" centre (63,-6) to the whole arc centre
+      // (117,-12) so the full name squashes with the slap.
+      const squashTr = cloneDoc((credit.shapes as LottieDoc[])[0].it.find((i: LottieDoc) => i.ty === 'tr'))
+      squashTr.a = { a: 0, k: [117, -12] }
+      for (const kf of squashTr.p.k) kf.s = [117, -12 + (kf.s[1] + 6.16)]
+      content.shapes = [{
+        ty: 'gr', nm: 'Waistband name', np: slot.length + 1, cix: 2, bm: 0, hd: false,
+        it: [...slot.map(g => grp(g.paths, { ...g })), squashTr],
+      }]
+      layers.splice(layers.indexOf(credit), 1, content)
+    }
+    if (logoGroups.length) {
+      const shadow = layers.find(l => l.ind === 3 && l.nm === 'shadow')
+      if (!shadow) throw new Error('Peach Waistband shadow layer not found')
+      const stamp = cloneDoc(shadow)
+      stamp.ind = Math.max(...layers.map(l => l.ind as number)) + 1
+      stamp.ty = 4
+      stamp.nm = 'Peach Waistband slap logo'
+      delete stamp.hd
+      // Same appear/hold timing as the hand-print (gone before
+      // the slap, back at frame 32, holds), peak raised so the
+      // logo stamp reads instead of a faint shadow.
+      const markOpacity = cloneDoc(stamp.ks.o)
+      for (const kf of markOpacity.k) if (kf.s?.[0] > 0) kf.s = [80]
+      stamp.ks = { ...stamp.ks, o: markOpacity }
+      stamp.shapes = logoGroups.map(g => grp(g.paths, { ...g }))
+      layers.splice(layers.indexOf(shadow), 1, stamp)
+    }
     return doc
   },
 }
@@ -2289,6 +2340,90 @@ export function textToGlyphSlotGroups(
     x += (glyph.advanceWidth ?? font.unitsPerEm / 2) * SZ / font.unitsPerEm
   }
   return fitShapesToSlot(groups, slot, style, true)
+}
+
+/** Waistband arc text (Peach Waistband): per-glyph groups laid
+    along the original credit lettering's arc in credit-layer
+    local space. Measured from the supplied artwork: letter
+    centres x36..197, baseline quadratic
+    y=-0.002644x^2+0.4669x-10.925 (residual <1px on all ten
+    letters), per-letter rotation +8deg (left) falling to
+    -25deg (right), cap height ~25, white at 57% layer opacity.
+    Custom names keep that cap height (shrinking only when the
+    name is wider than the arc), sit centred on the arc, rotate
+    letter by letter like the original, and render white at
+    75% so the name reads on the band. Placement size/offset/
+    tilt apply around the arc centre (117,-12). */
+export function textToArcSlotGroups(
+  text: string, font: Font, style: SlotStyle,
+): SlotGroup[] {
+  const line = text.replace(/\s+/g, ' ').trim()
+  if (!line) return []
+  const capBounds = boundsOf(commandsToShapes(
+    font.charToGlyph('P').getPath(0, 0, 100).commands))
+  const capAt100 = Math.max(1, capBounds.maxY - capBounds.minY)
+  let fontSize = 24.5 * 100 / capAt100
+  const advance = (ch: string, size: number) =>
+    (font.charToGlyph(ch).advanceWidth ?? font.unitsPerEm / 2) * size / font.unitsPerEm
+  let width = [...line].reduce((sum, ch) => sum + advance(ch, fontSize), 0)
+  const ARC_WIDTH = 190
+  if (width > ARC_WIDTH) {
+    fontSize *= ARC_WIDTH / width
+    width = ARC_WIDTH
+  }
+  fontSize *= style.size / 100
+  width *= style.size / 100
+  const baselineY = (x: number) => -0.002644 * x * x + 0.4669 * x - 10.925
+  const ROT: Array<[number, number]> = [
+    [35, 8], [55, 6.6], [74, 6], [92, -2], [114, -11.2],
+    [133, -11.2], [152, -15.4], [167, -16.9], [184, -23.1], [197, -25.5],
+  ]
+  const rotationAt = (x: number) => {
+    if (x <= ROT[0][0]) return ROT[0][1]
+    for (let i = 1; i < ROT.length; i++) {
+      if (x <= ROT[i][0]) {
+        const [x0, r0] = ROT[i - 1], [x1, r1] = ROT[i]
+        return r0 + (r1 - r0) * (x - x0) / (x1 - x0)
+      }
+    }
+    return ROT[ROT.length - 1][1]
+  }
+  const centre: Pt = [117, -12]
+  const tilt = style.rotation * Math.PI / 180
+  const groups: SlotGroup[] = []
+  let cursor = centre[0] - width / 2
+  for (const ch of line) {
+    const adv = advance(ch, fontSize)
+    const cx = cursor + adv / 2
+    cursor += adv
+    if (ch === ' ') continue
+    const shapes = commandsToShapes(font.charToGlyph(ch).getPath(0, 0, fontSize).commands)
+    if (!shapes.length) continue
+    const theta = (rotationAt(cx) + style.rotation) * Math.PI / 180
+    const cos = Math.cos(theta), sin = Math.sin(theta)
+    const baseY = baselineY(cx)
+    const map = ([x, y]: Pt): Pt => {
+      // Glyph local (baseline origin) -> rotate about the glyph's
+      // baseline centre -> place on the arc -> user offset, with
+      // the user's tilt also swinging the position on the arc.
+      const lx = x - adv / 2, ly = y
+      let px = cx + lx * cos - ly * sin
+      let py = baseY + lx * sin + ly * cos
+      if (style.rotation) {
+        const ox = px - centre[0], oy = py - centre[1]
+        px = centre[0] + ox * Math.cos(tilt) - oy * Math.sin(tilt)
+        py = centre[1] + ox * Math.sin(tilt) + oy * Math.cos(tilt)
+      }
+      return [r2(px + style.dx), r2(py + style.dy)]
+    }
+    const mapTangent = ([x, y]: Pt): Pt =>
+      [r2(x * cos - y * sin), r2(x * sin + y * cos)]
+    groups.push({
+      paths: shapes.map(s => ({ v: s.v.map(map), i: s.i.map(mapTangent), o: s.o.map(mapTangent), c: s.c })),
+      fill: style.colour, fillOpacity: 0.75, fillRule: 2,
+    })
+  }
+  return groups
 }
 
 /** Per-word slot groups (Developer Saying): same collective fit and
@@ -2766,6 +2901,8 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
             ...textSlotStyle, colour: '#00c3ff', gradient: false, outline: false,
             size: 100, dx: 0, dy: 0, rotation: 0,
           })
+        : preset.id === 'peach-waistband'
+        ? textToArcSlotGroups(limited, font, textSlotStyle)
         : preset.id === 'developer-saying'
         ? textToWordSlotGroups(limited, font, preset.slot, textSlotStyle, preset.maxLines)
         : preset.id === 'hello-duck'
@@ -2783,15 +2920,20 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
     // colour (#fdb563, the original plane) like Press takes its
     // backdrop colour — a logo's own colours must not recolour the
     // emblem. User can still pick another swatch deliberately.
-    // Applies to the words and the logo alike when both are present.
-    const mono = (groups: SlotGroup[]) => groups.map(g => ({
+    // Words take the word colour and the logo its own logo colour
+    // (Peach Waistband: white band name, mark-red slap logo;
+    // presets with one colour send the same colour in both).
+    const mono = (groups: SlotGroup[], colour: string) => groups.map(g => ({
       ...g,
-      fill: g.fill ? style.colour : g.fill,
-      stroke: g.stroke ? style.colour : g.stroke,
+      fill: g.fill ? colour : g.fill,
+      stroke: g.stroke ? colour : g.stroke,
       gradient: undefined,
     }))
-    textSlot = mono(textSlot)
-    logoGroups = mono(logoGroups)
+    textSlot = mono(textSlot, textStyle.colour)
+    const logoColour = params.logoStyle?.colour || params.style?.colour
+      ? logoStyle.colour
+      : preset.logoDefaultColour ?? logoStyle.colour
+    logoGroups = mono(logoGroups, logoColour)
   }
   let secondarySlot: SlotGroup[] | undefined
   // Secondary words apply whenever the text side is included,
@@ -2850,7 +2992,11 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
   // one slot area and its build maps over every slot group, so the
   // words and logo are combined into that slot — words first, i.e.
   // in front (Lottie groups render front-to-back), logo behind.
-  let slot = preset.id === 'operator-duck' ? textSlot : [...textSlot, ...logoGroups]
+  // Peach Waistband likewise: band name (slot, credit layer) and
+  // slap logo (logoSlot option, shadow layer) are different
+  // artwork layers, so they stay separate like Operator's steps.
+  let slot = preset.id === 'operator-duck' || preset.id === 'peach-waistband'
+    ? textSlot : [...textSlot, ...logoGroups]
   // Clean default preview (like duck/other presets): empty slot shows
   // the placeholder so the user sees where content goes. Export with
   // no customisation keeps the exact original (badge) / default text.
@@ -2863,7 +3009,8 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
     content,
     // Explicit (possibly empty) for Operator so its build knows the
     // slot is step-1 words, not the legacy logo-in-slot meaning.
-    logoSlot: preset.id === 'operator-duck' ? logoGroups : undefined,
+    logoSlot: preset.id === 'operator-duck' || preset.id === 'peach-waistband'
+      ? logoGroups : undefined,
     mode: params.mode === 'push' ? 'push' : 'normal',
     gentleMotion: Boolean(params.gentleMotion),
     secondaryGlyphs,

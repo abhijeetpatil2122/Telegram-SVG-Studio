@@ -45,6 +45,9 @@ export type EditorDesignState = {
   fontId: string
   hasCustomFont: boolean
   colour: string
+  /** Mono logo colour when it differs from the word colour
+      (Peach Waistband slap logo); defaults to the word colour. */
+  logoColour: string
   accent: string
   gradient: boolean
   gradientTo: string
@@ -124,6 +127,8 @@ export function isPresetCustomised(preset: PresetDef, design: EditorDesignState)
   if (preset.slotType !== 'logo'
     && (design.hasCustomFont || design.fontId !== (preset.defaultFontId ?? 'baloo-2'))) return true
   if (!sameColour(design.colour, preset.defaultColour)) return true
+  if (preset.logoDefaultColour
+    && !sameColour(design.logoColour, preset.logoDefaultColour)) return true
   if (!sameColour(design.accent, preset.defaultAccent)) return true
   // Gradient/outline toggles count; their sub-settings only count
   // while the effect is on (changing them while off changes nothing).
@@ -159,6 +164,9 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     typeof restoredDesign.uploadedFontBase64 === 'string' && restoredDesign.uploadedFontBase64
       ? { name: 'Restored font', base64: restoredDesign.uploadedFontBase64 } : null)
   const [colour, setColour] = useState(typeof restoredStyle.colour === 'string' ? restoredStyle.colour : preset.defaultColour)
+  const [logoColour, setLogoColour] = useState(
+    typeof restoredDesign.logoStyle?.colour === 'string' ? restoredDesign.logoStyle.colour
+      : preset.logoDefaultColour ?? preset.defaultColour)
   const [accent, setAccent] = useState(typeof restoredDesign.accent === 'string' ? restoredDesign.accent : preset.defaultAccent)
   const [gradient, setGradient] = useState(Boolean(restoredStyle.gradient))
   const [gradientTo, setGradientTo] = useState(typeof restoredStyle.gradientTo === 'string' ? restoredStyle.gradientTo : '#38bdf8')
@@ -222,7 +230,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   const [previewState, setPreviewState] = useState<'loading' | 'updating' | 'ready'>('loading')
   const [logoBusy, setLogoBusy] = useState(false)
   const [target, setTarget] = useState<ArtworkTarget>('sticker')
-  const [picker, setPicker] = useState<'colour' | 'accent' | 'gradientTo' | 'outlineColour' | null>(null)
+  const [picker, setPicker] = useState<'colour' | 'logoColour' | 'accent' | 'gradientTo' | 'outlineColour' | null>(null)
   const [doc, setDoc] = useState<Record<string, unknown> | null>(null)
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<EditorResult | null>(null)
@@ -237,19 +245,19 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
 
   const designState: EditorDesignState = {
     text, secondaryText, logoSvg, fontId, hasCustomFont: Boolean(customFont),
-    colour, accent, gradient, gradientTo, outline, outlineWidth, outlineColour,
+    colour, logoColour, accent, gradient, gradientTo, outline, outlineWidth, outlineColour,
     placements, mode, gentleMotion,
     shirtContent, shirtText, shirtLogoSvg, shirtColour, shirtPlacement,
   }
   const { includeLogo, both: bothIncluded } =
     presetContentInclusion(preset, designState)
   const customised = isPresetCustomised(preset, designState)
-  const styleFor = (placement: Placement): SlotStyle => ({
-    colour, gradient, gradientTo, outline, outlineWidth, outlineColour,
+  const styleFor = (placement: Placement, partColour: string): SlotStyle => ({
+    colour: partColour, gradient, gradientTo, outline, outlineWidth, outlineColour,
     size: placement.size, dx: placement.dx, dy: placement.dy, rotation: placement.rotation,
   })
-  const textStyle = styleFor(placements.text)
-  const logoStyle = styleFor(placements.logo)
+  const textStyle = styleFor(placements.text, colour)
+  const logoStyle = styleFor(placements.logo, preset.logoDefaultColour ? logoColour : colour)
   // Legacy single-content `style`: the included content's style.
   // Deliberately independent of the Words/Logo editing focus, so
   // switching focus changes neither the preview params nor a paid
@@ -275,7 +283,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     shirtStyle: { colour: shirtColour, ...shirtPlacement },
   }), [preset.id, text, secondaryText, preset.slotType, bothIncluded, includeLogo, logoSvg, fontId, customFont, accent, mode, gentleMotion,
     shirtContent, shirtText, shirtLogoSvg, shirtColour, shirtPlacement,
-    colour, gradient, gradientTo, outline, outlineWidth, outlineColour, placements]) // eslint-disable-line react-hooks/exhaustive-deps
+    colour, logoColour, gradient, gradientTo, outline, outlineWidth, outlineColour, placements]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const locked = Boolean(preset.paid) && !(ctx.isAdmin && ctx.ownerFreeCreation)
   const priceStars = preset.priceStars ?? 50
@@ -608,10 +616,12 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
     </button>
   )
   const pickerValue = picker === 'colour' ? colour
+    : picker === 'logoColour' ? logoColour
     : picker === 'accent' ? accent
     : picker === 'gradientTo' ? gradientTo : outlineColour
   const pickerSet = (value: string) => {
     if (picker === 'colour') setColour(value)
+    else if (picker === 'logoColour') setLogoColour(value)
     else if (picker === 'accent') setAccent(value)
     else if (picker === 'gradientTo') setGradientTo(value)
     else if (picker === 'outlineColour') setOutlineColour(value)
@@ -1024,16 +1034,23 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
       )}
 
       {(!((preset.hideAccent && !preset.monoSlot) && content === 'logo') || bothIncluded) && (
-      <Accordion key={`colours-${content}`} title="Colours" summarySwatches={[colour, ...(preset.hideAccent ? [] : [accent])]}
+      <Accordion key={`colours-${content}`} title="Colours" summarySwatches={[colour, ...(preset.logoDefaultColour ? [logoColour] : []), ...(preset.hideAccent ? [] : [accent])]}
         open={openSection === 'colours'} onToggle={() => toggleSection('colours')}>
         {fixed ? (<>
           {(content === 'text' || bothIncluded) && preset.slotType !== 'logo'
-            ? <>{swatchRow(preset.lockedStyle ? 'Tummy text colour' : bothIncluded && preset.monoSlot ? 'Word & logo colour' : 'Word colour', preset.textSwatches, colour, setColour, 'colour')}
+            ? <>{swatchRow(preset.lockedStyle ? 'Tummy text colour' : bothIncluded && preset.monoSlot && !preset.logoDefaultColour ? 'Word & logo colour' : 'Word colour', preset.textSwatches, colour, setColour, 'colour')}
                 {preset.lockedStyle && <p className="hint">Normal text colour for the tummy — the year keeps its original blue.</p>}
+                {bothIncluded && preset.logoDefaultColour && swatchRow('Logo colour', preset.logoSwatches ?? preset.textSwatches, logoColour, setLogoColour, 'logoColour')}
+                {bothIncluded && preset.logoDefaultColour && <p className="hint">Your logo takes the slap-mark colour by default, like the original hand print.</p>}
                 {bothIncluded && !preset.monoSlot && <p className="hint">Your logo keeps its own colours here.</p>}</>
             : preset.monoSlot
-              ? <>{swatchRow('Logo colour', preset.textSwatches, colour, setColour, 'colour')}
-                  <p className="hint">Your logo takes this colour, like the name and the original artwork.</p></>
+              ? <>{swatchRow('Logo colour', preset.logoSwatches ?? preset.textSwatches,
+                    preset.logoDefaultColour ? logoColour : colour,
+                    preset.logoDefaultColour ? setLogoColour : setColour,
+                    preset.logoDefaultColour ? 'logoColour' : 'colour')}
+                  <p className="hint">{preset.logoDefaultColour
+                    ? 'Your logo takes the slap-mark colour by default, like the original hand print.'
+                    : 'Your logo takes this colour, like the name and the original artwork.'}</p></>
               : <p className="hint">Your logo keeps its own colours here.</p>}
           {!preset.hideAccent && swatchRow(preset.accentLabel ?? 'Artwork colour', preset.accentSwatches, accent, setAccent, 'accent')}
           {preset.id === 'cube-text' && (<>
@@ -1063,7 +1080,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
           display={`${outlineWidth}px`} min={1} max={20} disabled={!outline} onChange={setOutlineWidth} />
         </>)}
         {picker && (
-          <Suspense fallback={null}><ColourPicker label={picker === 'colour' ? 'Words' : picker === 'accent' ? 'Artwork' : picker === 'gradientTo' ? 'Gradient' : 'Outline'}
+          <Suspense fallback={null}><ColourPicker label={picker === 'colour' ? 'Words' : picker === 'logoColour' ? 'Logo' : picker === 'accent' ? 'Artwork' : picker === 'gradientTo' ? 'Gradient' : 'Outline'}
             value={pickerValue} recent={recent} onChange={pickerSet}
             onClose={finalHex => {
               setPicker(null)
