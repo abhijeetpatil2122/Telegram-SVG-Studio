@@ -381,11 +381,21 @@ const nokiaPhone: PresetDef = {
 const newYearDuck: PresetDef = {
   // Year numbers only, in the original digit style (blue fill,
   // dark outline + extrude). No logo/words/colour/font/placement.
-  id: 'new-year-duck', category: 'characters', slotType: 'text', name: 'New Year Duck', sub: 'Change the year numbers over the duck',
+  id: 'new-year-duck', category: 'characters', slotType: 'text', name: 'New Year Duck', sub: 'Change the year, add tummy text',
   defaultText: '2025', defaultColour: '#00c3ff', defaultAccent: '#008fca', multiline: false,
   defaultFontId: 'fredoka', maxCharsPerLine: 4, maxLines: 1, fixedFit: true, hideAccent: true, numeric: true, lockedStyle: true,
   textLabel: 'Year',
   textHint: 'Up to 4 digits, in the same style as the original 2025.',
+  // Optional tummy text, in body layer (ind 22) local space: the
+  // clean yellow tummy centre, clear of the wing pocket (right)
+  // and highlight (left). Parented to the body server-side so it
+  // sways/squashes with the duck.
+  secondary: {
+    label: 'Tummy text', hint: 'Optional words on the duck’s tummy — leave empty to skip it',
+    defaultText: '', maxChars: 24, multiline: true, maxLines: 2, maxCharsPerLine: 12,
+    placeholder: 'Your name',
+    slot: { cx: -25, cy: 28, w: 168, h: 72 },
+  },
   textSwatches: ['#00c3ff'],
   // Year lettering across the top (digit centres x79..437 world,
   // ~165 tall); slot is that whole area.

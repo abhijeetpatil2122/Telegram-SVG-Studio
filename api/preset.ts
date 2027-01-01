@@ -1678,88 +1678,153 @@ const nokiaPhone: PresetDef = {
    2:.78 0:.74 5:.66 vs original .78/.78/.66; not the exact font)
    at the same height/centre/style. Each digit keeps its own
    layer transform exactly, so bounce/tilt stagger is untouched.
-   Untouched/2025/empty exports the exact original. */
+   Untouched/2025/empty exports the exact original.
+   v8.14.9 fit: the original extrude already touches the canvas
+   (sampled x max 511.1, y min 0.0 across frames 60-239), so a
+   wider Fredoka digit (7) at the last position cut off. Any
+   custom year is therefore fitted uniformly — every digit shape
+   scaled 0.91 about its centre and shifted (-4,+10), Fredoka
+   width capped at 116 — so all digits/years stay inside 512
+   through bounce+tilt, while untouched 2025 stays exact.
+   Tummy text (secondary): body layer ind 22 is the clean yellow
+   tummy (world x157..453 y309..510); wing pocket right
+   (x380..438), highlight left (x175..205). Optional words are
+   parented to ind 22 in its local space (centre -25,28,
+   168x72 => world ~201..369 x 401..473), inserted in front of
+   the body and behind wing/head, so they sway/squash with it.
+   Empty tummy + 2025/empty year = exact original. */
 const newYearDuck: PresetDef = {
-  id: 'new-year-duck', category: 'characters', slotType: 'text', name: 'New Year Duck', sub: 'Change the year numbers over the duck',
+  id: 'new-year-duck', category: 'characters', slotType: 'text', name: 'New Year Duck', sub: 'Change the year, add tummy text',
   defaultText: '2025', defaultColour: '#00c3ff', defaultAccent: '#008fca', multiline: false,
   defaultFontId: 'fredoka', maxCharsPerLine: 4, maxLines: 1, fixedFit: true, hideAccent: true, numeric: true, lockedStyle: true,
   textLabel: 'Year',
   textHint: 'Up to 4 digits, in the same style as the original 2025.',
+  secondary: {
+    label: 'Tummy text', hint: 'Optional words on the duck’s tummy — leave empty to skip it',
+    defaultText: '', maxChars: 24, multiline: true, maxLines: 2, maxCharsPerLine: 12,
+    placeholder: 'Your name',
+    slot: { cx: -25, cy: 28, w: 168, h: 72 },
+  },
   textSwatches: ['#00c3ff'],
   slot: { cx: 60, cy: 45, w: 480, h: 170 },
   build(slot, opts) {
     const doc = cloneDoc(newYearDuckTemplate)
     const digits = (opts.digitText ?? '').replace(/\D/g, '').slice(0, 4)
-    if (!slot.length || !digits || digits === '2025') return doc
+    const customYear = Boolean(slot.length && digits && digits !== '2025')
+    const tummy = opts.secondarySlot?.length ? opts.secondarySlot : undefined
+    if (!customYear && !tummy) return doc
     const layers = doc.layers as LottieDoc[]
-    const frontInds = [12, 14, 16, 18]
-    const extrudeInds = [13, 15, 17, 19]
-    const original = '2025'
-    // Shape centres in each digit layer's local space (measured).
-    const centres: Pt[] = [[0, 7], [-58, -166], [0, 11], [10, -8]]
-    const sourceCentre: Record<string, Pt> = { '2': centres[0], '0': centres[1], '5': centres[3] }
-    const sourceInd: Record<string, number> = { '2': 12, '0': 14, '5': 18 }
-    const layerByInd = (ind: number) => {
-      const layer = layers.find(l => l.ind === ind)
-      if (!layer) throw new Error('New Year Duck digit layer not found')
-      return layer
-    }
-    const originalPaths = (ch: string): ShapePath[] => {
-      const layer = layerByInd(sourceInd[ch])
-      const paths: ShapePath[] = []
-      for (const group of layer.shapes as LottieDoc[]) {
-        for (const item of group.it as LottieDoc[]) {
-          if (item.ty === 'sh') paths.push(cloneDoc(item.ks.k) as ShapePath)
+    if (customYear) {
+      const frontInds = [12, 14, 16, 18]
+      const extrudeInds = [13, 15, 17, 19]
+      const original = '2025'
+      // Shape centres in each digit layer's local space (measured).
+      const centres: Pt[] = [[0, 7], [-58, -166], [0, 11], [10, -8]]
+      const sourceCentre: Record<string, Pt> = { '2': centres[0], '0': centres[1], '5': centres[3] }
+      const sourceInd: Record<string, number> = { '2': 12, '0': 14, '5': 18 }
+      const layerByInd = (ind: number) => {
+        const layer = layers.find(l => l.ind === ind)
+        if (!layer) throw new Error('New Year Duck digit layer not found')
+        return layer
+      }
+      const originalPaths = (ch: string): ShapePath[] => {
+        const layer = layerByInd(sourceInd[ch])
+        const paths: ShapePath[] = []
+        for (const group of layer.shapes as LottieDoc[]) {
+          for (const item of group.it as LottieDoc[]) {
+            if (item.ty === 'sh') paths.push(cloneDoc(item.ks.k) as ShapePath)
+          }
         }
+        return paths
       }
-      return paths
-    }
-    const offset = Math.floor((4 - digits.length) / 2)
-    for (let pos = 0; pos < 4; pos++) {
-      const front = layerByInd(frontInds[pos])
-      const extrude = layerByInd(extrudeInds[pos])
-      const digitIndex = pos - offset
-      if (digitIndex < 0 || digitIndex >= digits.length) {
-        front.hd = true
-        extrude.hd = true
-        continue
-      }
-      const ch = digits[digitIndex]
-      if (digits.length === 4 && ch === original[pos]) continue // exact original digit
-      let paths: ShapePath[]
-      if (sourceInd[ch] !== undefined) {
-        const [sx, sy] = sourceCentre[ch]
-        const [tx, ty] = centres[pos]
-        paths = originalPaths(ch).map(path => ({
-          ...path,
-          v: path.v.map(([x, y]) => [r2(x + tx - sx), r2(y + ty - sy)] as Pt),
-        }))
-      } else {
-        const group = slot[digitIndex] ?? slot[slot.length - 1]
-        if (!group) continue
-        // Normalise the Fredoka glyph to the original digit height
-        // (~162) and centre, width-capped like the originals.
-        const b = boundsOf(group.paths)
-        const bw = Math.max(1, b.maxX - b.minX), bh = Math.max(1, b.maxY - b.minY)
-        const scale = Math.min(162 / bh, 128 / bw)
-        const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2
-        const [tx, ty] = centres[pos]
-        paths = group.paths.map(path => ({
-          v: path.v.map(([x, y]) => [r2(tx + (x - cx) * scale), r2(ty + (y - cy) * scale)] as Pt),
-          i: path.i.map(([x, y]) => [r2(x * scale), r2(y * scale)] as Pt),
-          o: path.o.map(([x, y]) => [r2(x * scale), r2(y * scale)] as Pt),
+      // Uniform fit for every custom year (see header): the
+      // original already touches x=511/y=0, so digits shrink a
+      // touch about their own centres and shift in/down. Layer
+      // transforms (bounce/tilt/stagger) stay exactly original.
+      const FIT_SCALE = 0.91, FIT_DX = -4, FIT_DY = 10
+      const fitPaths = (paths: ShapePath[], centre: Pt): ShapePath[] =>
+        paths.map(path => ({
+          v: path.v.map(([x, y]) => [
+            r2(centre[0] + FIT_DX + (x - centre[0]) * FIT_SCALE),
+            r2(centre[1] + FIT_DY + (y - centre[1]) * FIT_SCALE)] as Pt),
+          i: path.i.map(([x, y]) => [r2(x * FIT_SCALE), r2(y * FIT_SCALE)] as Pt),
+          o: path.o.map(([x, y]) => [r2(x * FIT_SCALE), r2(y * FIT_SCALE)] as Pt),
           c: path.c,
         }))
+      const offset = Math.floor((4 - digits.length) / 2)
+      for (let pos = 0; pos < 4; pos++) {
+        const front = layerByInd(frontInds[pos])
+        const extrude = layerByInd(extrudeInds[pos])
+        const digitIndex = pos - offset
+        if (digitIndex < 0 || digitIndex >= digits.length) {
+          front.hd = true
+          extrude.hd = true
+          continue
+        }
+        const ch = digits[digitIndex]
+        let paths: ShapePath[]
+        if (digits.length === 4 && ch === original[pos]) {
+          // Same digit as original: original glyph, fitted like
+          // the rest so the year stays one consistent size.
+          paths = originalPaths(ch)
+        } else if (sourceInd[ch] !== undefined) {
+          const [sx, sy] = sourceCentre[ch]
+          const [tx, ty] = centres[pos]
+          paths = originalPaths(ch).map(path => ({
+            ...path,
+            v: path.v.map(([x, y]) => [r2(x + tx - sx), r2(y + ty - sy)] as Pt),
+          }))
+        } else {
+          const group = slot[digitIndex] ?? slot[slot.length - 1]
+          if (!group) continue
+          // Normalise the Fredoka glyph to the original digit
+          // height (~162) and centre. Width cap 116 (was 128):
+          // at the last centre (world x~447) a 128-wide digit
+          // plus extrude stroke crossed the 512 edge (the 7 cut).
+          const b = boundsOf(group.paths)
+          const bw = Math.max(1, b.maxX - b.minX), bh = Math.max(1, b.maxY - b.minY)
+          const scale = Math.min(162 / bh, 116 / bw)
+          const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2
+          const [tx, ty] = centres[pos]
+          paths = group.paths.map(path => ({
+            v: path.v.map(([x, y]) => [r2(tx + (x - cx) * scale), r2(ty + (y - cy) * scale)] as Pt),
+            i: path.i.map(([x, y]) => [r2(x * scale), r2(y * scale)] as Pt),
+            o: path.o.map(([x, y]) => [r2(x * scale), r2(y * scale)] as Pt),
+            c: path.c,
+          }))
+        }
+        paths = fitPaths(paths, centres[pos])
+        front.shapes = [grp(paths, {
+          fill: '#00c3ff', stroke: '#008fca', strokeWidth: 4, fillRule: 2,
+        })]
+        extrude.shapes = [grp(paths, {
+          fill: '#008fca', stroke: '#008fca', strokeWidth: 16, fillRule: 2,
+        })]
+        front.nm = 'New Year Duck digit'
+        extrude.nm = 'New Year Duck digit extrude'
       }
-      const frontFill = slot[digitIndex]?.fill ?? '#00c3ff'
-      front.shapes = [grp(paths, {
-        fill: frontFill, stroke: '#008fca', strokeWidth: 4, fillRule: 2,
-      })]
-      extrude.shapes = [grp(paths, {
-        fill: '#008fca', stroke: '#008fca', strokeWidth: 16, fillRule: 2,
-      })]
-      front.nm = 'New Year Duck digit'
-      extrude.nm = 'New Year Duck digit extrude'
+    }
+    if (tummy) {
+      // Parented to the body (ind 22) so the words sway/squash
+      // with the tummy; inserted just in front of the body layer
+      // (behind wing pocket/highlight/head in render order).
+      const bodyIndex = layers.findIndex(l => l.ind === 22)
+      if (bodyIndex < 0) throw new Error('New Year Duck body layer not found')
+      const maxInd = Math.max(...layers.map(l => Number(l.ind) || 0))
+      layers.splice(bodyIndex, 0, {
+        ddd: 0, ind: maxInd + 1, ty: 4, nm: 'New Year Duck tummy text',
+        parent: 22, sr: 1,
+        ks: {
+          o: { a: 0, k: 100 }, r: { a: 0, k: 0 },
+          p: { a: 0, k: [0, 0, 0] }, a: { a: 0, k: [0, 0, 0] },
+          s: { a: 0, k: [100, 100, 100] },
+        },
+        ao: 0,
+        shapes: tummy.map(g => grp(g.paths, {
+          fill: '#ffffff', stroke: '#008fca', strokeWidth: 4, fillRule: 2,
+        })),
+        ip: 0, op: 300, st: 0, bm: 0,
+      })
     }
     doc.nm = 'New Year Duck'
     return doc
@@ -2543,7 +2608,10 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
   // logo or not (Operator step 2 must survive a supplied logo;
   // Notebook/Developer have no logo mode).
   if (preset.secondary && includeText && secondaryText.trim()) {
-    const font = await loadFont()
+    // Locked-style (New Year tummy): Fredoka only, like the year.
+    const font = preset.lockedStyle
+      ? await loadSlotFont(preset.defaultFontId ?? 'fredoka')
+      : await loadFont()
     if (preset.secondary.multiline) {
       // Developer Saying part 2: whole-block line stack, same
       // font/colour/placement as part 1; empty keeps "FEATURE".

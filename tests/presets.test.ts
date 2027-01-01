@@ -1487,7 +1487,7 @@ describe('v8.11.0 duck set 2 + Nokia Phone, v8.11.1 fixes', () => {
   })
 })
 
-describe('v8.14.8 New Year Duck year-only preset', () => {
+describe('v8.14.9 New Year Duck year fit + tummy text', () => {
   const preset = PRESETS.find(p => p.id === 'new-year-duck')!
   const template = JSON.parse(readFileSync(
     new URL('../api/_assets/new-year-duck.json', import.meta.url), 'utf8'))
@@ -1503,7 +1503,7 @@ describe('v8.14.8 New Year Duck year-only preset', () => {
     expect([preset.maxLines, preset.maxCharsPerLine, preset.defaultText]).toEqual([1, 4, '2025'])
     const client = CLIENT_PRESETS.find(p => p.id === 'new-year-duck')!
     for (const key of ['category', 'slotType', 'name', 'sub', 'defaultText', 'defaultColour',
-      'defaultAccent', 'defaultFontId', 'maxCharsPerLine', 'maxLines', 'numeric', 'lockedStyle'] as const) {
+      'defaultAccent', 'defaultFontId', 'maxCharsPerLine', 'maxLines', 'numeric', 'lockedStyle', 'secondary'] as const) {
       expect(client[key], key).toEqual(preset[key])
     }
     expect(client.slot).toEqual(preset.slot)
@@ -1525,16 +1525,25 @@ describe('v8.14.8 New Year Duck year-only preset', () => {
     }
   })
 
-  it('2026: first three digits exact original, only last digit rebuilt in style', async () => {
+  it('2026: original glyphs fitted uniformly, transforms exact, style locked', async () => {
     const doc = await buildPresetFromParams({
       presetId: 'new-year-duck', text: '2026',
       accent: '#ff0000', fontId: 'anton',
       style: { colour: '#ff0000', size: 160, dx: 40, dy: 40, rotation: 30 },
     }) as any
-    // Unchanged positions keep their exact original layers.
-    for (const ind of [12, 13, 14, 15, 16, 17]) {
-      expect(layer(doc, ind), `ind ${ind}`).toEqual(layer(template, ind))
+    // Every digit layer keeps its exact original transform/
+    // parent/timing; shapes are the original glyphs fitted
+    // uniformly (0.91) so the year is one consistent size.
+    for (const ind of [12, 13, 14, 15, 16, 17, 18, 19]) {
+      expect(layer(doc, ind).ks, `ks ind ${ind}`).toEqual(layer(template, ind).ks)
+      expect(layer(doc, ind).parent, `parent ind ${ind}`).toBe(layer(template, ind).parent)
     }
+    const shapeWidth = (l: any) => {
+      const xs = l.shapes.flatMap((g: any) => g.it.filter((i: any) => i.ty === 'sh')
+        .flatMap((i: any) => i.ks.k.v.map((v: number[]) => v[0])))
+      return Math.max(...xs) - Math.min(...xs)
+    }
+    expect(shapeWidth(layer(doc, 12)) / shapeWidth(layer(template, 12))).toBeCloseTo(0.91, 2)
     // Changed digit: same layer transform/parent/timing (sync),
     // original blue fill + dark outline, dark extrude behind.
     const front = layer(doc, 18), extrude = layer(doc, 19)
@@ -1547,7 +1556,7 @@ describe('v8.14.8 New Year Duck year-only preset', () => {
     // Locked style: red colour request ignored everywhere in digits.
     expect(JSON.stringify([front.shapes, extrude.shapes])).not.toContain('"k":[1,0,0,1]')
     // Everything except digit layers + name is untouched.
-    const strip = (d: any) => d.layers.filter((l: any) => ![18, 19].includes(l.ind))
+    const strip = (d: any) => d.layers.filter((l: any) => ![12, 13, 14, 15, 16, 17, 18, 19].includes(l.ind))
     expect(strip(doc)).toEqual(strip(template))
     expect(() => validateGeneralTelegramTgs(doc)).not.toThrow()
     expect(gzipSync(Buffer.from(JSON.stringify(doc))).byteLength).toBeLessThanOrEqual(64 * 1024)
@@ -1563,14 +1572,169 @@ describe('v8.14.8 New Year Duck year-only preset', () => {
       presetId: 'new-year-duck', text: 'a2b0c5d2e9!',
       accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
     }) as any
-    // '2052': positions 1-2 are original 2/0 exact; 5 and 2 are
-    // transplants of the original glyph shapes (same vertex count).
-    expect(layer(doc, 12)).toEqual(layer(template, 12))
-    expect(layer(doc, 14)).toEqual(layer(template, 14))
+    // '2052': 2/0/5/2 all reuse original glyph shapes (same
+    // vertex count), fitted uniformly.
+    expect(layer(doc, 12).ks).toEqual(layer(template, 12).ks)
+    expect(layer(doc, 14).ks).toEqual(layer(template, 14).ks)
     const verts = (l: any) => l.shapes[0].it
       .filter((i: any) => i.ty === 'sh').map((i: any) => i.ks.k.v.length)
     expect(verts(layer(doc, 16))).toEqual(verts(layer(template, 18)))
     expect(verts(layer(doc, 18))).toEqual(verts(layer(template, 12)))
     expect(gzipSync(Buffer.from(JSON.stringify(doc))).byteLength).toBeLessThanOrEqual(64 * 1024)
+  })
+
+  // Sampled world bounds of the digit+extrude layers across the
+  // whole loop (frames 60-239, bounce + tilt), bezier curves
+  // sampled, stroke padded. Parent chain 21 -> 20 ->
+  // digit -> extrude; only digit p/r are keyframed.
+  const digitBounds = (doc: any) => {
+    const byInd = new Map<number, any>(doc.layers.map((l: any) => [l.ind, l]))
+    const val = (prop: any, t: number, fallback: number[]) => {
+      if (!prop) return fallback
+      if (!prop.a) return prop.k
+      const k = prop.k
+      if (t <= k[0].t) return k[0].s
+      if (t >= k[k.length - 1].t) return k[k.length - 1].s
+      for (let i = 0; i < k.length - 1; i++) {
+        if (k[i].t <= t && t < k[i + 1].t) {
+          const e = k[i].h ? 0 : (t - k[i].t) / (k[i + 1].t - k[i].t)
+          return k[i].s.map((v: number, j: number) => v + (k[i + 1].s[j] - v) * e)
+        }
+      }
+      return k[k.length - 1].s
+    }
+    const mat = (l: any, t: number): number[][] => {
+      const p = val(l.ks.p, t, [0, 0]), a = val(l.ks.a, t, [0, 0])
+      const sc = val(l.ks.s, t, [100, 100]), r = val(l.ks.r, t, [0])
+      const rad = (Array.isArray(r) ? r[0] : r) * Math.PI / 180
+      const cos = Math.cos(rad), sin = Math.sin(rad)
+      // T(p) R S T(-a)
+      const m = [
+        [cos * sc[0] / 100, -sin * sc[1] / 100, 0],
+        [sin * sc[0] / 100, cos * sc[1] / 100, 0],
+        [0, 0, 1],
+      ]
+      m[0][2] = p[0] - (m[0][0] * a[0] + m[0][1] * a[1])
+      m[1][2] = p[1] - (m[1][0] * a[0] + m[1][1] * a[1])
+      if (l.parent === undefined) return m
+      const pm = mat(byInd.get(l.parent), t)
+      return pm.map((row, i) => row.map((_, j) =>
+        pm[i][0] * m[0][j] + pm[i][1] * m[1][j] + pm[i][2] * m[2][j]))
+    }
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+    for (let t = 60; t < 240; t++) {
+      for (const ind of [12, 13, 14, 15, 16, 17, 18, 19]) {
+        const l = byInd.get(ind)
+        if (l.hd) continue
+        const m = mat(l, t)
+        for (const g of l.shapes) {
+          let strokeW = 0
+          for (const it of g.it) if (it.ty === 'st') strokeW = it.w.k
+          for (const it of g.it) {
+            if (it.ty !== 'sh') continue
+            const path = it.ks.k
+            // Sample the actual bezier curves (control points
+            // overstate bounds, e.g. the 0 is two stroke curves).
+            const sampled: number[][] = []
+            path.v.forEach((v: number[], idx: number) => {
+              sampled.push(v)
+              const j = (idx + 1) % path.v.length
+              if (!path.c && idx === path.v.length - 1) return
+              const p1 = [v[0] + path.o[idx][0], v[1] + path.o[idx][1]]
+              const p2 = [path.v[j][0] + path.i[j][0], path.v[j][1] + path.i[j][1]]
+              const p3 = path.v[j]
+              for (let seg = 1; seg < 16; seg++) {
+                const tt = seg / 16, u = 1 - tt
+                sampled.push([0, 1].map(q =>
+                  u ** 3 * v[q] + 3 * u * u * tt * p1[q]
+                  + 3 * u * tt * tt * p2[q] + tt ** 3 * p3[q]))
+              }
+            })
+            for (const q of sampled) {
+              const x = m[0][0] * q[0] + m[0][1] * q[1] + m[0][2]
+              const y = m[1][0] * q[0] + m[1][1] * q[1] + m[1][2]
+              minX = Math.min(minX, x - strokeW / 2); maxX = Math.max(maxX, x + strokeW / 2)
+              minY = Math.min(minY, y - strokeW / 2); maxY = Math.max(maxY, y + strokeW / 2)
+            }
+          }
+        }
+      }
+    }
+    return { minX, minY, maxX, maxY }
+  }
+
+  it('all digits/years fit inside 512 through bounce+tilt (2027 regression)', async () => {
+    // Original itself touches the edge (extrude x~511, y~0).
+    const orig = digitBounds(template)
+    expect(orig.maxX).toBeGreaterThan(508)
+    for (const year of ['2027', '1111', '2222', '3333', '4444', '5555',
+      '6666', '7777', '8888', '9999', '0000', '7', '27', '202']) {
+      const doc = await buildPresetFromParams({
+        presetId: 'new-year-duck', text: year,
+        accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
+      }) as any
+      const b = digitBounds(doc)
+      expect(b.minX, `${year} minX`).toBeGreaterThanOrEqual(2)
+      expect(b.maxX, `${year} maxX`).toBeLessThanOrEqual(510)
+      expect(b.minY, `${year} minY`).toBeGreaterThanOrEqual(2)
+      expect(b.maxY, `${year} maxY`).toBeLessThanOrEqual(510)
+      expect(gzipSync(Buffer.from(JSON.stringify(doc))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    }
+  })
+
+  it('tummy text: optional, body-parented, caps, both with year, empty exact', async () => {
+    expect(preset.secondary?.label).toBe('Tummy text')
+    expect([preset.secondary?.maxLines, preset.secondary?.maxCharsPerLine]).toEqual([2, 12])
+    // 2025 + tummy: digits stay exact original, tummy layer added
+    // in front of body (ind 22), parented to it.
+    const doc = await buildPresetFromParams({
+      presetId: 'new-year-duck', text: '2025', secondaryText: 'Happy\nNew Year!',
+      accent: '#ff0000', fontId: 'anton',
+      style: { colour: '#ff0000', size: 160 },
+    }) as any
+    for (const ind of [12, 13, 14, 15, 16, 17, 18, 19]) {
+      expect(layer(doc, ind), `digit ind ${ind}`).toEqual(layer(template, ind))
+    }
+    const tummy = doc.layers.find((l: any) => l.nm === 'New Year Duck tummy text')
+    expect(tummy).toBeTruthy()
+    expect(tummy.parent).toBe(22)
+    expect(doc.layers.indexOf(tummy)).toBe(doc.layers.findIndex((l: any) => l.ind === 22) - 1)
+    expect(tummy.shapes.length).toBeGreaterThan(0)
+    // Locked style: white fill + original blue outline, no red.
+    expect(JSON.stringify(tummy.shapes)).toContain('"k":[1,1,1,1]')
+    expect(JSON.stringify(tummy.shapes)).not.toContain('"k":[1,0,0,1]')
+    // Tummy glyphs sit inside the body-local tummy box.
+    const pts = tummy.shapes.flatMap((g: any) => g.it.filter((i: any) => i.ty === 'sh')
+      .flatMap((i: any) => i.ks.k.v))
+    const xs = pts.map((v: number[]) => v[0]), ys = pts.map((v: number[]) => v[1])
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(-25 - 84 - 1)
+    expect(Math.max(...xs)).toBeLessThanOrEqual(-25 + 84 + 1)
+    expect(Math.min(...ys)).toBeGreaterThanOrEqual(28 - 36 - 1)
+    expect(Math.max(...ys)).toBeLessThanOrEqual(28 + 36 + 1)
+    expect(() => validateGeneralTelegramTgs(doc)).not.toThrow()
+    expect(gzipSync(Buffer.from(JSON.stringify(doc))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    // Both together: custom year + tummy.
+    const both = await buildPresetFromParams({
+      presetId: 'new-year-duck', text: '2027', secondaryText: 'Paradox',
+      accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
+    }) as any
+    expect(both.layers.some((l: any) => l.nm === 'New Year Duck tummy text')).toBe(true)
+    expect(digitBounds(both).maxX).toBeLessThanOrEqual(510)
+    // Caps: 3rd line and >12 chars/line are trimmed server-side.
+    const capped = await buildPresetFromParams({
+      presetId: 'new-year-duck', text: '2025',
+      secondaryText: '123456789012345\nsecond line here\nthird',
+      accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
+    }) as any
+    const cappedTummy = capped.layers.find((l: any) => l.nm === 'New Year Duck tummy text')
+    const cpts = cappedTummy.shapes.flatMap((g: any) => g.it.filter((i: any) => i.ty === 'sh')
+      .flatMap((i: any) => i.ks.k.v))
+    expect(Math.max(...cpts.map((v: number[]) => v[0]))).toBeLessThanOrEqual(-25 + 84 + 1)
+    // Empty tummy + default year stays exact original.
+    const exact = await buildPresetFromParams({
+      presetId: 'new-year-duck', text: '2025', secondaryText: '',
+      accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
+    })
+    expect(JSON.stringify(exact)).toBe(JSON.stringify(template))
   })
 })

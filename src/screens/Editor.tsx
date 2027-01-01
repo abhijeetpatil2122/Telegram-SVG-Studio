@@ -110,10 +110,12 @@ export function presetContentInclusion(
     Words/Logo editing focus, opening a section, or changing the
     output target does not count; animation mode does. */
 export function isPresetCustomised(preset: PresetDef, design: EditorDesignState): boolean {
-  // Locked-style year slot: only a changed year counts — colour/
-  // font/placement have no controls and are ignored server-side,
-  // so they must never pop Buy/Create for the untouched original.
+  // Locked-style year slot: only a changed year (or tummy text)
+  // counts — colour/font/placement have no controls and are
+  // ignored server-side, so they must never pop Buy/Create for
+  // the untouched original.
   if (preset.lockedStyle) return wordsSet(design.text, preset.defaultText)
+    || wordsSet(design.secondaryText, preset.secondary?.defaultText ?? '')
   if (preset.slotType !== 'logo' && wordsSet(design.text, preset.defaultText)) return true
   if (preset.secondary
     && wordsSet(design.secondaryText, preset.secondary.defaultText)) return true
