@@ -53,6 +53,8 @@ import operatorDuckTemplate from './_assets/operator-duck.json' with { type: 'js
 import nokiaPhoneTemplate from './_assets/nokia-phone.json' with { type: 'json' }
 import newYearDuckTemplate from './_assets/new-year-duck.json' with { type: 'json' }
 import peachSlapTemplate from './_assets/peach-slap.json' with { type: 'json' }
+import bottyTemplate from './_assets/botty.json' with { type: 'json' }
+import peachWaistbandTemplate from './_assets/peach-waistband.json' with { type: 'json' }
 
 export type Pt = [number, number]
 export type ShapePath = { v: Pt[]; i: Pt[]; o: Pt[]; c: boolean }
@@ -1896,7 +1898,7 @@ const peachSlap: PresetDef = {
   id: 'peach-slap', category: 'adult', slotType: 'both', name: 'Peach Slap', sub: 'Logo and name stamped by the slap',
   defaultText: '', defaultColour: '#e10000', defaultAccent: '#e10000', multiline: true,
   defaultFontId: 'fredoka', maxCharsPerLine: 10, maxLines: 2,
-  fixedFit: true, placement: true, hideAccent: true, blurred: true,
+  fixedFit: true, placement: true, hideAccent: true, blurred: true, monoSlot: true,
   textLabel: 'Name in the slap mark', defaultContent: 'logo',
   textHint: 'Shows with the slap like the hand mark, then fades — logo and name can be used together.',
   textSwatches: ['#e10000', '#ffffff', '#000000', '#7d0026', '#ffd60a', '#2aabee'],
@@ -1926,7 +1928,99 @@ const peachSlap: PresetDef = {
   },
 }
 
-export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, newYearDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark, peachSlap]
+/* ---------- Botty (user-provided TGS, 18+ category) ----------
+   Rendered/inspected 2027-01-01: 512x512, 60fps, 180f/3s,
+   one precomp layer (scale 114%) over comp_0 with 9 layers:
+   tail ind 1 (wag), panties ind 2, heart-and-arrow tattoo
+   ind 3 (parent left cheek ind 6, whose rotation wiggles
+   0/-3/-5deg through the loop), waist ind 4, cheeks ind 5/6/8,
+   legs ind 7/9. No rendered credit. The tattoo is the natural
+   branding spot on the clean left cheek, so customisation is
+   BOTH: logo upper cheek + name below it, together, replacing
+   the tattoo. Content clones the tattoo layer itself (identical
+   parent/ks/ip/op/st, opacity 95) in its exact z-order (behind
+   panties, in front of cheek), so it wiggles with the cheek.
+   Slot coords are comp space: heart centre ~(160,306), cheek
+   clean area x70..250 y230..410. Preview as-is (heart tattoo
+   shows), untouched export exact supplied original. */
+const botty: PresetDef = {
+  id: 'botty', category: 'adult', slotType: 'both', name: 'Botty Tattoo', sub: 'Logo and name as the cheek tattoo',
+  defaultText: '', defaultColour: '#ff3c40', defaultAccent: '#ff3c40', multiline: true,
+  defaultFontId: 'fredoka', maxCharsPerLine: 10, maxLines: 2,
+  fixedFit: true, placement: true, hideAccent: true, blurred: true,
+  textLabel: 'Name under the logo', defaultContent: 'logo',
+  textHint: 'Replaces the heart tattoo — logo and name can be used together.',
+  textSwatches: ['#ff3c40', '#ffffff', '#000000', '#2362aa', '#ffd60a', '#ff5c9d'],
+  slot: { cx: 170, cy: 345, w: 130, h: 48 },
+  logoSlot: { cx: 160, cy: 270, w: 115, h: 90 },
+  build(slot) {
+    const doc = cloneDoc(bottyTemplate)
+    if (!slot.length) return doc
+    const comp = (doc.assets as LottieDoc[]).find(a => a.id === 'comp_0')
+    if (!comp) throw new Error('Botty comp not found')
+    const layers = comp.layers as LottieDoc[]
+    const tattoo = layers.find(l => l.ind === 3)
+    if (!tattoo) throw new Error('Botty tattoo layer not found')
+    const content = cloneDoc(tattoo)
+    content.ind = Math.max(...layers.map(l => l.ind as number)) + 1
+    content.nm = 'Botty content'
+    delete content.hd
+    content.shapes = slot.map(g => grp(g.paths, { ...g }))
+    layers.splice(layers.indexOf(tattoo), 1, content)
+    return doc
+  },
+}
+
+/* ---------- Peach Waistband (user-provided TGS, 18+) ----------
+   Rendered/inspected 2027-01-01: supplied 512x512, 30fps,
+   40f/1.33s, 9 layers, no assets. A hand slaps the left cheek
+   (arm ind 1 in by frame 15-16 at 30fps, shadow ind 3 hand
+   print on the cheek), cheeks squash ind 5/6. The waistband
+   carries white credit lettering "PornRocket" (ind 2, opacity
+   57, rotation -2, lettering bounds x2..194 y-28..1 in layer
+   local space; its first group squashes/rotates at the slap).
+   That band is a text slot only — too narrow/curved for a logo
+   to read — so customisation is TEXT ONLY: the user's name
+   replaces the credit in white Fredoka (closest chunky match).
+   Content clones ind 2 (identical ks/ip/op/st, opacity raised
+   57 -> 100 so the name reads) and wraps the slot groups in a
+   group carrying the original first group's animated transform,
+   so the name squashes with the slap exactly like the credit.
+   Template asset is the supplied document time-scaled x2 to
+   60fps/80f (TGS requires 60fps; same duration/animation,
+   gradient types untouched); untouched export is that exact
+   normalised original. Preview as-is, no placeholder. */
+const peachWaistband: PresetDef = {
+  id: 'peach-waistband', category: 'adult', slotType: 'text', name: 'Peach Waistband', sub: 'Your name on the waistband',
+  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: false,
+  defaultFontId: 'fredoka', maxCharsPerLine: 12, maxLines: 1,
+  fixedFit: true, placement: true, hideAccent: true, blurred: true,
+  textLabel: 'Name on the waistband',
+  textHint: 'Replaces the waistband lettering — short names read best.',
+  textSwatches: ['#ffffff', '#ffd60a', '#000000', '#ff5c9d', '#2aabee', '#ff3c40'],
+  slot: { cx: 98, cy: -14, w: 200, h: 36 },
+  build(slot) {
+    const doc = cloneDoc(peachWaistbandTemplate)
+    if (!slot.length) return doc
+    const layers = doc.layers as LottieDoc[]
+    const credit = layers.find(l => l.ind === 2)
+    if (!credit) throw new Error('Peach Waistband credit layer not found')
+    const content = cloneDoc(credit)
+    content.ind = Math.max(...layers.map(l => l.ind as number)) + 1
+    content.nm = 'Peach Waistband content'
+    delete content.hd
+    content.ks = { ...content.ks, o: { a: 0, k: 100 } }
+    const squashTr = (credit.shapes as LottieDoc[])[0].it.find((i: LottieDoc) => i.ty === 'tr')
+    content.shapes = [{
+      ty: 'gr', nm: 'Waistband name', np: slot.length + 1, cix: 2, bm: 0, hd: false,
+      it: [...slot.map(g => grp(g.paths, { ...g })), cloneDoc(squashTr)],
+    }]
+    layers.splice(layers.indexOf(credit), 1, content)
+    return doc
+  },
+}
+
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, newYearDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark, peachSlap, botty, peachWaistband]
 
 export function buildPreset(preset: PresetDef, slot: SlotGroup[], opts: PresetOptions): Record<string, unknown> {
   return preset.build(slot, opts)
@@ -2503,11 +2597,11 @@ const DEV_KEY_HASH = '0e2129614134a7c23f12f22d488445ed8dbcb1e1dfb21a315c3bb15b0a
 /** Empty words keep the exact supplied original (no default text). */
 const EMPTY_EXACT = new Set(['verified-badge', 'pepe-banner', 'flag', 'hello-duck', 'after-dark',
   'announcement-duck', 'press-duck', 'store-duck', 'developer-saying',
-  'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'peach-slap'])
+  'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'peach-slap', 'botty', 'peach-waistband'])
 /** Card/preview show the artwork as-is, no placeholder slot. */
 const AS_IS_PREVIEW = new Set(['face-card', 'flag', 'after-dark', 'hello-duck',
   'announcement-duck', 'press-duck', 'store-duck', 'developer-saying',
-  'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'peach-slap'])
+  'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'peach-slap', 'botty', 'peach-waistband'])
 
 export type PresetParams = {
   presetId: string

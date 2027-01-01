@@ -1033,7 +1033,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
                 {bothIncluded && !preset.monoSlot && <p className="hint">Your logo keeps its own colours here.</p>}</>
             : preset.monoSlot
               ? <>{swatchRow('Logo colour', preset.textSwatches, colour, setColour, 'colour')}
-                  <p className="hint">Your logo takes the emblem colour, like the original artwork.</p></>
+                  <p className="hint">Your logo takes this colour, like the name and the original artwork.</p></>
               : <p className="hint">Your logo keeps its own colours here.</p>}
           {!preset.hideAccent && swatchRow(preset.accentLabel ?? 'Artwork colour', preset.accentSwatches, accent, setAccent, 'accent')}
           {preset.id === 'cube-text' && (<>

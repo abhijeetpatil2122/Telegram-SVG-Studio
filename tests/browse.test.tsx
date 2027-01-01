@@ -66,7 +66,7 @@ describe('v8.12.0 tab + category filtering', () => {
     expect(filterPresets(PRESETS, 'paid', 'characters', []).map(p => p.id).sort())
       .toEqual(['nokia-phone', 'operator-duck'])
     expect(filterPresets(PRESETS, 'paid', 'adult', []).map(p => p.id)).toEqual(['after-dark'])
-    expect(filterPresets(PRESETS, 'free', 'adult', []).map(p => p.id)).toEqual(['peach-slap'])
+    expect(filterPresets(PRESETS, 'free', 'adult', []).map(p => p.id)).toEqual(['peach-slap', 'botty', 'peach-waistband'])
     expect(filterPresets(PRESETS, 'paid', 'favourites', ['flag', 'duck-tag']).map(p => p.id))
       .toEqual(['flag'])
   })

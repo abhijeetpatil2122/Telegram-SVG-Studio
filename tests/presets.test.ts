@@ -7,14 +7,14 @@ import handler from '../api/preset.js'
 import { validateGeneralTelegramTgs, validateTelegramTgs, validateTelegramTgsBuffer } from '../api/lib/sticker.js'
 
 describe('v5.9 preset TGS templates (server-side)', () => {
-  it('ships 23 presets in 4 clear categories, originals removed (v8.8.0), duck sets (v8.9.0/v8.11.0), developer saying (v8.10.0), nokia phone (v8.11.0)', () => {
-    expect(PRESETS.length).toBe(23)
+  it('ships 25 presets in 4 clear categories, originals removed (v8.8.0), duck sets (v8.9.0/v8.11.0), developer saying (v8.10.0), nokia phone (v8.11.0)', () => {
+    expect(PRESETS.length).toBe(25)
     expect(PRESETS.map(p => p.id)).toEqual([
       'duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck',
       'announcement-duck', 'press-duck', 'store-duck', 'developer-saying',
       'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck',
       'verified-badge', 'gift-notebook', 'flex-button', 'face-card', 'flag',
-      'cube-text', 'after-dark', 'peach-slap',
+      'cube-text', 'after-dark', 'peach-slap', 'botty', 'peach-waistband',
     ])
     // Our original generated presets are gone, client and server.
     for (const gone of ['jelly', 'neon', 'ribbon', 'button', 'tag', 'stamp', 'balloon', 'bubble']) {
@@ -24,20 +24,20 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     expect(CLIENT_PRESETS.map(p => p.id)).toEqual(PRESETS.map(p => p.id))
     expect(CLIENT_PRESETS.map(p => p.slotType)).toEqual(PRESETS.map(p => p.slotType))
     for (const p of PRESETS) expect(['logo', 'text', 'both']).toContain(p.slotType)
-    expect(PRESETS.filter(p => p.slotType === 'text').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'hello-duck', 'developer-saying', 'bday-duck', 'new-year-duck', 'gift-notebook'])
+    expect(PRESETS.filter(p => p.slotType === 'text').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'hello-duck', 'developer-saying', 'bday-duck', 'new-year-duck', 'gift-notebook', 'peach-waistband'])
     expect(PRESETS.map(p => p.id)).toContain('cube-text')
     expect(PRESETS.map(p => p.id)).not.toContain('megaphone')
     expect(PRESETS.filter(p => p.category === 'characters').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck'])
     expect(PRESETS.filter(p => p.category === 'badges-gifts').map(p => p.id)).toEqual(['verified-badge', 'gift-notebook', 'flex-button', 'face-card', 'flag'])
     expect(PRESETS.filter(p => p.category === 'text-lettering').map(p => p.id)).toEqual(['cube-text'])
-    expect(PRESETS.filter(p => p.category === 'adult').map(p => p.id)).toEqual(['after-dark', 'peach-slap'])
+    expect(PRESETS.filter(p => p.category === 'adult').map(p => p.id)).toEqual(['after-dark', 'peach-slap', 'botty', 'peach-waistband'])
     for (const p of PRESETS) expect(['characters', 'badges-gifts', 'text-lettering', 'adult']).toContain(p.category)
     expect(CLIENT_PRESETS.map(p => p.category)).toEqual(PRESETS.map(p => p.category))
     expect(PRESETS.find(p => p.id === 'pepe-banner')!.defaultFontId).toBe('luckiest-guy')
     for (const preset of PRESETS) {
       expect(preset.slot.w).toBeGreaterThanOrEqual(50)
       expect(preset.slot.h).toBeGreaterThanOrEqual(30)
-      if (!['verified-badge', 'pepe-banner', 'face-card', 'flag', 'after-dark', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying','bday-duck','flying-duck','mobile-duck','newspaper-duck','operator-duck','nokia-phone','peach-slap'].includes(preset.id)) expect(preset.defaultText.length).toBeGreaterThan(0)
+      if (!['verified-badge', 'pepe-banner', 'face-card', 'flag', 'after-dark', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying','bday-duck','flying-duck','mobile-duck','newspaper-duck','operator-duck','nokia-phone','peach-slap','botty','peach-waistband'].includes(preset.id)) expect(preset.defaultText.length).toBeGreaterThan(0)
     }
   })
 
@@ -490,7 +490,7 @@ describe('v5.4 template presets + transparent stills', () => {
     // Both-slot templates share placement; text-only fixed stay
     // locked (New Year placement is for its tummy text only).
     expect(PRESETS.filter(p => p.placement).map(p => p.id))
-      .toEqual(['pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'verified-badge', 'flex-button', 'flag', 'cube-text', 'after-dark', 'peach-slap'])
+      .toEqual(['pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'verified-badge', 'flex-button', 'flag', 'cube-text', 'after-dark', 'peach-slap', 'botty', 'peach-waistband'])
     const bounds = (doc: any) => {
       const content = doc.layers.find((l: any) => l.nm === 'Flag content')
       const pts = content.shapes.flatMap((g: any) =>
@@ -913,6 +913,109 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(Math.max(...cxs) - Math.min(...cxs)).toBeLessThanOrEqual(preset.slot.w + 1)
   }, 30000)
 
+
+  it('botty + peach waistband (18+): rendered slots, exact untouched, clone sync; peach slap mono logo', async () => {
+    const logoSvg = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#00ff00"/></svg>'
+    // Botty: both, blurred, free; tattoo clone in comp.
+    const botty = PRESETS.find(p => p.id === 'botty')!
+    const bottyClient = CLIENT_PRESETS.find(p => p.id === 'botty')!
+    const bottyTemplate = JSON.parse(readFileSync(new URL('../api/_assets/botty.json', import.meta.url), 'utf8'))
+    expect([botty.category, botty.slotType, botty.blurred, botty.paid, bottyClient.blurred]).toEqual(['adult', 'both', true, undefined, true])
+    expect([bottyTemplate.w, bottyTemplate.h, bottyTemplate.fr, bottyTemplate.op - bottyTemplate.ip]).toEqual([512, 512, 60, 180])
+    expect(buildPreset(botty, [], { accent: botty.defaultAccent })).toEqual(bottyTemplate)
+    const bottyPreview = await buildPresetFromParams({
+      presetId: 'botty', content: 'logo', preview: true,
+      accent: botty.defaultAccent, style: { colour: '#ff3c40', size: 100 },
+    })
+    expect(bottyPreview).toEqual(bottyTemplate) // as-is, heart tattoo, no placeholder
+    const bottyBoth = await buildPresetFromParams({
+      presetId: 'botty', content: 'both', includeText: true, includeLogo: true,
+      text: 'BOTTY', fontId: 'fredoka', logoSvg, accent: botty.defaultAccent,
+      textStyle: { colour: '#ff3c40', size: 100 }, logoStyle: { colour: '#ff3c40', size: 100 },
+    }) as any
+    const bottyComp = bottyBoth.assets.find((a: any) => a.id === 'comp_0').layers
+    const tattoo = bottyTemplate.assets[0].layers.find((l: any) => l.ind === 3)
+    const bottyContent = bottyComp.find((l: any) => l.nm === 'Botty content')
+    expect(bottyComp.find((l: any) => l.ind === 3)).toBeUndefined() // tattoo replaced
+    expect(bottyContent.parent).toBe(tattoo.parent)
+    expect(bottyContent.ks).toEqual(tattoo.ks)
+    expect([bottyContent.ip, bottyContent.op, bottyContent.st]).toEqual([tattoo.ip, tattoo.op, tattoo.st])
+    expect(bottyComp.indexOf(bottyContent)).toBe(bottyTemplate.assets[0].layers.findIndex((l: any) => l.ind === 3))
+    const bpts = bottyContent.shapes.flatMap((g: any) =>
+      g.it.filter((i: any) => i.ty === 'sh').flatMap((i: any) => i.ks.k.v))
+    expect(Math.min(...bpts.map((q: any) => q[1]))).toBeLessThan(270) // logo upper
+    expect(Math.max(...bpts.map((q: any) => q[1]))).toBeGreaterThan(345) // name below
+    expect(() => validateGeneralTelegramTgs(bottyBoth)).not.toThrow()
+    expect(gzipSync(Buffer.from(JSON.stringify(bottyBoth))).byteLength).toBeLessThanOrEqual(64 * 1024)
+
+    // Peach Waistband: text only, blurred, free; 30fps supplied
+    // normalised to 60fps/80f in the template asset.
+    const waist = PRESETS.find(p => p.id === 'peach-waistband')!
+    const waistClient = CLIENT_PRESETS.find(p => p.id === 'peach-waistband')!
+    const waistTemplate = JSON.parse(readFileSync(new URL('../api/_assets/peach-waistband.json', import.meta.url), 'utf8'))
+    expect([waist.category, waist.slotType, waist.blurred, waist.paid, waistClient.blurred]).toEqual(['adult', 'text', true, undefined, true])
+    expect([waistTemplate.w, waistTemplate.h, waistTemplate.fr, waistTemplate.op - waistTemplate.ip]).toEqual([512, 512, 60, 80])
+    expect(buildPreset(waist, [], { accent: waist.defaultAccent })).toEqual(waistTemplate)
+    const waistPreview = await buildPresetFromParams({
+      presetId: 'peach-waistband', content: 'text', text: '', preview: true,
+      accent: waist.defaultAccent, style: { colour: '#ffffff', size: 100 },
+    })
+    expect(waistPreview).toEqual(waistTemplate) // as-is, no placeholder
+    await expect(buildPresetFromParams({
+      presetId: 'peach-waistband', content: 'logo', logoSvg,
+      accent: waist.defaultAccent, style: { colour: '#ffffff', size: 100 },
+    })).rejects.toThrow(/words only/)
+    const named = await buildPresetFromParams({
+      presetId: 'peach-waistband', content: 'text', text: 'PARADOX', fontId: 'fredoka',
+      accent: waist.defaultAccent, style: { colour: '#ffffff', size: 100 },
+    }) as any
+    const credit = waistTemplate.layers.find((l: any) => l.ind === 2)
+    const waistContent = named.layers.find((l: any) => l.nm === 'Peach Waistband content')
+    expect(named.layers.find((l: any) => l.nm === 'PornRocket Outlines')).toBeUndefined()
+    expect(waistContent.ks.r).toEqual(credit.ks.r)
+    expect(waistContent.ks.p).toEqual(credit.ks.p)
+    expect(waistContent.ks.o).toEqual({ a: 0, k: 100 })
+    expect([waistContent.ip, waistContent.op, waistContent.st]).toEqual([credit.ip, credit.op, credit.st])
+    expect(named.layers.indexOf(waistContent)).toBe(waistTemplate.layers.findIndex((l: any) => l.ind === 2))
+    // Squash group transform cloned from the credit's first group.
+    const creditTr = credit.shapes[0].it.find((i: any) => i.ty === 'tr')
+    const contentTr = waistContent.shapes[0].it.find((i: any) => i.ty === 'tr')
+    expect(contentTr).toEqual(creditTr)
+    const wpts = waistContent.shapes[0].it.filter((g: any) => g.ty === 'gr')
+      .flatMap((g: any) => g.it.filter((i: any) => i.ty === 'sh').flatMap((i: any) => i.ks.k.v))
+    expect(Math.max(...wpts.map((q: any) => q[0])) - Math.min(...wpts.map((q: any) => q[0]))).toBeLessThanOrEqual(waist.slot.w + 1)
+    expect(() => validateGeneralTelegramTgs(named)).not.toThrow()
+    expect(gzipSync(Buffer.from(JSON.stringify(named))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    // Cap 12 chars, still inside the band.
+    const cappedWaist = await buildPresetFromParams({
+      presetId: 'peach-waistband', content: 'text', text: 'ABCDEFGHIJKLMNOPQR', fontId: 'fredoka',
+      accent: waist.defaultAccent, style: { colour: '#ffffff', size: 100 },
+    }) as any
+    const cwpts = cappedWaist.layers.find((l: any) => l.nm === 'Peach Waistband content')
+      .shapes[0].it.filter((g: any) => g.ty === 'gr')
+      .flatMap((g: any) => g.it.filter((i: any) => i.ty === 'sh').flatMap((i: any) => i.ks.k.v))
+    expect(Math.max(...cwpts.map((q: any) => q[0])) - Math.min(...cwpts.map((q: any) => q[0]))).toBeLessThanOrEqual(waist.slot.w + 1)
+
+    // Peach Slap logo colour: mono — uploaded logo takes the
+    // mark red by default (like the name), picker colour wins.
+    const peach = PRESETS.find(p => p.id === 'peach-slap')!
+    expect(peach.monoSlot).toBe(true)
+    expect(CLIENT_PRESETS.find(p => p.id === 'peach-slap')!.monoSlot).toBe(true)
+    const monoLogo = await buildPresetFromParams({
+      presetId: 'peach-slap', content: 'logo', logoSvg,
+      accent: peach.defaultAccent, style: { colour: '#e10000', size: 100 },
+    }) as any
+    const monoJson = JSON.stringify(monoLogo.layers.find((l: any) => l.nm === 'Peach Slap content').shapes)
+    expect(monoJson).toContain('[0.88,0,0,1]') // #e10000
+    expect(monoJson).not.toContain('[0,1,0,1]') // not the logo's own green
+    const pickedLogo = await buildPresetFromParams({
+      presetId: 'peach-slap', content: 'logo', logoSvg,
+      accent: peach.defaultAccent, style: { colour: '#123abc', size: 100 },
+    }) as any
+    expect(JSON.stringify(pickedLogo.layers.find((l: any) => l.nm === 'Peach Slap content').shapes))
+      .toContain('[0.07,0.23,0.74,1]')
+  }, 30000)
+
   it('duck set (v8.9.0): announcement/press/store both-slot, as-is default, clone sync', async () => {
     const cases = [
       { id: 'announcement-duck', name: 'Announcement Duck', frames: 150, origInd: 1, caps: [2, 8] },
@@ -1225,6 +1328,10 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(meta).not.toContain('after-dark.json')
     expect(existsSync(new URL('../api/_assets/peach-slap.json', import.meta.url))).toBe(true)
     expect(meta).not.toContain('peach-slap.json')
+    expect(existsSync(new URL('../api/_assets/botty.json', import.meta.url))).toBe(true)
+    expect(meta).not.toContain('botty.json')
+    expect(existsSync(new URL('../api/_assets/peach-waistband.json', import.meta.url))).toBe(true)
+    expect(meta).not.toContain('peach-waistband.json')
     expect(existsSync(new URL('../api/_assets/hello-duck.json', import.meta.url))).toBe(true)
     expect(meta).not.toContain('hello-duck.json')
     for (const id of ['announcement-duck', 'press-duck', 'store-duck', 'developer-saying']) {
@@ -1452,13 +1559,14 @@ describe('v8.11.0 duck set 2 + Nokia Phone, v8.11.1 fixes', () => {
         case 'flag': return doc.layers.find((l: any) => l.nm === 'Flag content').shapes
         case 'after-dark': return doc.layers.find((l: any) => l.nm === 'Club Dancer content').shapes
         case 'peach-slap': return doc.layers.find((l: any) => l.nm === 'Peach Slap content').shapes
+        case 'botty': return comp().find((l: any) => l.nm === 'Botty content').shapes
         case 'nokia-phone': return comp('comp_2')[0].shapes // solid morph stage
         default: throw new Error(id)
       }
     }
     const ids = ['cube-text', 'flex-button', 'verified-badge', 'pepe-banner',
       'announcement-duck', 'press-duck', 'store-duck', 'flying-duck',
-      'mobile-duck', 'flag', 'after-dark', 'nokia-phone', 'peach-slap']
+      'mobile-duck', 'flag', 'after-dark', 'nokia-phone', 'peach-slap', 'botty']
     // Sanity: the audit list is exactly the both-slot presets minus Operator.
     expect(PRESETS.filter(p => p.slotType === 'both').map(p => p.id).sort())
       .toEqual([...ids, 'operator-duck'].sort())

@@ -87,8 +87,8 @@ describe('app inside Telegram (mocked WebApp)', () => {
     expect(html).toContain('StickerForge')
     // v8.12.0: All | Free | Paid pill + pagination, no search bar,
     // only page 1 (8 cards) mounts.
-    expect(html).toContain('All 23')
-    expect(html).toContain('Free 19')
+    expect(html).toContain('All 25')
+    expect(html).toContain('Free 21')
     expect(html).toContain('Paid 4')
     expect(html).toContain('preset-grid')
     expect(html).toContain('Duck Tag')

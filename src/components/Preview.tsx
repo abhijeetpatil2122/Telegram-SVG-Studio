@@ -62,6 +62,8 @@ const STATIC_FRACTIONS: Record<string, number> = {
   'nokia-phone': 0.5, // dither plane mid-morph
   'new-year-duck': 0.5, // year digits mid-bounce, duck settled
   'peach-slap': 0.45, // frame 54: hand gone, slap mark still showing
+  botty: 0.5, // wiggle loop, tattoo/branding settled mid-sway
+  'peach-waistband': 0.55, // frame 44/80: slap done, waistband name clear
 }
 const DEFAULT_STATIC_FRACTION = 0.7
 /** Frame index for a static preview: never past the last frame. */

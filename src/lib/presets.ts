@@ -416,7 +416,7 @@ const peachSlap: PresetDef = {
   id: 'peach-slap', category: 'adult', slotType: 'both', name: 'Peach Slap', sub: 'Logo and name stamped by the slap',
   defaultText: '', defaultColour: '#e10000', defaultAccent: '#e10000', multiline: true,
   defaultFontId: 'fredoka', maxCharsPerLine: 10, maxLines: 2,
-  fixedFit: true, placement: true, hideAccent: true, blurred: true,
+  fixedFit: true, placement: true, hideAccent: true, blurred: true, monoSlot: true,
   textLabel: 'Name in the slap mark', defaultContent: 'logo',
   textHint: 'Shows with the slap like the hand mark, then fades — logo and name can be used together.',
   textSwatches: ['#e10000', '#ffffff', '#000000', '#7d0026', '#ffd60a', '#2aabee'],
@@ -424,7 +424,38 @@ const peachSlap: PresetDef = {
   logoSlot: { cx: -47, cy: -38, w: 170, h: 120 },
 }
 
-export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, newYearDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark, peachSlap]
+const botty: PresetDef = {
+  // 18+ supplied: heart tattoo on the left cheek (comp ind 3,
+  // parent cheek wiggle) is the branding spot — logo upper +
+  // name below, both together, replacing the tattoo. Comp-space
+  // coords (precomp scaled 114%): heart centre ~(160,306).
+  id: 'botty', category: 'adult', slotType: 'both', name: 'Botty Tattoo', sub: 'Logo and name as the cheek tattoo',
+  defaultText: '', defaultColour: '#ff3c40', defaultAccent: '#ff3c40', multiline: true,
+  defaultFontId: 'fredoka', maxCharsPerLine: 10, maxLines: 2,
+  fixedFit: true, placement: true, hideAccent: true, blurred: true,
+  textLabel: 'Name under the logo', defaultContent: 'logo',
+  textHint: 'Replaces the heart tattoo — logo and name can be used together.',
+  textSwatches: ['#ff3c40', '#ffffff', '#000000', '#2362aa', '#ffd60a', '#ff5c9d'],
+  slot: { cx: 170, cy: 345, w: 130, h: 48 },
+  logoSlot: { cx: 160, cy: 270, w: 115, h: 90 },
+}
+
+const peachWaistband: PresetDef = {
+  // 18+ supplied (30fps normalised to 60fps server-side): white
+  // credit lettering on the waistband (ind 2, bounds x2..194
+  // y-28..1 local) is a text-only slot — the user's name
+  // replaces it and squashes with the slap like the original.
+  id: 'peach-waistband', category: 'adult', slotType: 'text', name: 'Peach Waistband', sub: 'Your name on the waistband',
+  defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: false,
+  defaultFontId: 'fredoka', maxCharsPerLine: 12, maxLines: 1,
+  fixedFit: true, placement: true, hideAccent: true, blurred: true,
+  textLabel: 'Name on the waistband',
+  textHint: 'Replaces the waistband lettering — short names read best.',
+  textSwatches: ['#ffffff', '#ffd60a', '#000000', '#ff5c9d', '#2aabee', '#ff3c40'],
+  slot: { cx: 98, cy: -14, w: 200, h: 36 },
+}
+
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, newYearDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark, peachSlap, botty, peachWaistband]
 
 /** Owner-set pricing override (admin panel, stored server-side in
     Vercel Blob). Merged over the code defaults at app load so the
