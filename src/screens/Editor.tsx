@@ -110,6 +110,10 @@ export function presetContentInclusion(
     Words/Logo editing focus, opening a section, or changing the
     output target does not count; animation mode does. */
 export function isPresetCustomised(preset: PresetDef, design: EditorDesignState): boolean {
+  // Locked-style year slot: only a changed year counts — colour/
+  // font/placement have no controls and are ignored server-side,
+  // so they must never pop Buy/Create for the untouched original.
+  if (preset.lockedStyle) return wordsSet(design.text, preset.defaultText)
   if (preset.slotType !== 'logo' && wordsSet(design.text, preset.defaultText)) return true
   if (preset.secondary
     && wordsSet(design.secondaryText, preset.secondary.defaultText)) return true
@@ -816,8 +820,8 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
               <input className="text-input" value={text} maxLength={maxPerLine}
                 inputMode={preset.numeric ? 'numeric' : undefined}
                 pattern={preset.numeric ? '[0-9]*' : undefined}
-                placeholder={preset.numeric ? 'e.g. 40' : preset.id === 'verified-badge' ? 'Your initials, e.g. AB' : 'Type something short and punchy'}
-                aria-label={preset.numeric ? 'Candle number' : 'Preset text'}
+                placeholder={preset.numeric ? `e.g. ${preset.defaultText || '40'}` : preset.id === 'verified-badge' ? 'Your initials, e.g. AB' : 'Type something short and punchy'}
+                aria-label={preset.numeric ? (preset.textLabel ?? 'Number') : 'Preset text'}
                 onChange={e => setText(preset.numeric
                   ? e.target.value.replace(/\D/g, '').slice(0, maxPerLine)
                   : cleanText(e.target.value))} />
@@ -1013,7 +1017,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
       </Accordion>
       )}
 
-      {(!((preset.hideAccent && !preset.monoSlot) && content === 'logo') || bothIncluded) && (
+      {!preset.lockedStyle && (!((preset.hideAccent && !preset.monoSlot) && content === 'logo') || bothIncluded) && (
       <Accordion key={`colours-${content}`} title="Colours" summarySwatches={[colour, ...(preset.hideAccent ? [] : [accent])]}
         open={openSection === 'colours'} onToggle={() => toggleSection('colours')}>
         {fixed ? (<>
@@ -1063,6 +1067,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
       </Accordion>
       )}
 
+      {!preset.lockedStyle && (
       <Accordion title="Fit & placement"
         summary={[...(preset.slotType === 'both' ? [content === 'logo' ? 'Logo' : 'Words'] : []),
           `${size}%`, ...((dx || dy || rotation) ? [`${dx},${dy} · ${rotation}°`] : [])]}
@@ -1084,6 +1089,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
         <p className="hint">Placement is locked to the artwork so words never drift off it — size is yours to play with.</p>
         )}
       </Accordion>
+      )}
 
       <Accordion title="Output" summary={[target === 'sticker' ? 'Sticker 512' : 'Emoji 100']}
         open={openSection === 'output'} onToggle={() => toggleSection('output')}>

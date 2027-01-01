@@ -51,6 +51,7 @@ import mobileDuckTemplate from './_assets/mobile-duck.json' with { type: 'json' 
 import newspaperDuckTemplate from './_assets/newspaper-duck.json' with { type: 'json' }
 import operatorDuckTemplate from './_assets/operator-duck.json' with { type: 'json' }
 import nokiaPhoneTemplate from './_assets/nokia-phone.json' with { type: 'json' }
+import newYearDuckTemplate from './_assets/new-year-duck.json' with { type: 'json' }
 
 export type Pt = [number, number]
 export type ShapePath = { v: Pt[]; i: Pt[]; o: Pt[]; c: boolean }
@@ -91,6 +92,8 @@ export type PresetOptions = {
       direct-build meaning where content:'logo' puts the logo in `slot`.
       Other both-slot presets receive text+logo combined in `slot`. */
   logoSlot?: SlotGroup[]
+  /** New Year Duck: the exact year digits, one slot group per digit. */
+  digitText?: string
 }
 export type PresetCategory = 'characters' | 'badges-gifts' | 'text-lettering' | 'adult'
 export const PRESET_CATEGORIES: Array<{ id: PresetCategory; name: string; sub: string }> = [
@@ -142,6 +145,8 @@ export type PresetDef = {
   slotRotation?: number
   /** Number-only slot (Bday candle): digits, locked typeface. */
   numeric?: boolean
+  /** Year-only slot (New Year Duck): original digit style locked. */
+  lockedStyle?: boolean
   /** Logo mode fits this area instead of slot (Operator logo step). */
   logoSlot?: { cx: number; cy: number; w: number; h: number }
   /** Second editable text (notebook pen line; Developer Saying part 2). */
@@ -1657,7 +1662,111 @@ const nokiaPhone: PresetDef = {
   },
 }
 
-export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark]
+
+/* ---------- New Year Duck (user-provided TGS, v8.14.8) ----------
+   Inspected: 512x512, 60fps, ip60 op240 (180f/3s), 50 layers,
+   no assets. Year "2025" is four separate digit layers ind
+   12/14/16/18 under null ind 20 (parent ind 21), each bouncing
+   (p y +44) and tilting (-3..3deg) staggered 5f apart, each with
+   a dark extrude child ind 13/15/17/19 (fill+stroke #008fca w16)
+   behind the front digit (fill #00c3ff, stroke #008fca w4).
+   Duck/fireworks below. Only credit is the document name
+   "2025 - @DMJ_Stickers" (no rendered credit layer found).
+   Year-only customisation: digits 2/0/5 reuse the ORIGINAL glyph
+   shapes transplanted between positions, other digits are set in
+   Fredoka Bold (closest bundled match — digit width/height ratios
+   2:.78 0:.74 5:.66 vs original .78/.78/.66; not the exact font)
+   at the same height/centre/style. Each digit keeps its own
+   layer transform exactly, so bounce/tilt stagger is untouched.
+   Untouched/2025/empty exports the exact original. */
+const newYearDuck: PresetDef = {
+  id: 'new-year-duck', category: 'characters', slotType: 'text', name: 'New Year Duck', sub: 'Change the year numbers over the duck',
+  defaultText: '2025', defaultColour: '#00c3ff', defaultAccent: '#008fca', multiline: false,
+  defaultFontId: 'fredoka', maxCharsPerLine: 4, maxLines: 1, fixedFit: true, hideAccent: true, numeric: true, lockedStyle: true,
+  textLabel: 'Year',
+  textHint: 'Up to 4 digits, in the same style as the original 2025.',
+  textSwatches: ['#00c3ff'],
+  slot: { cx: 60, cy: 45, w: 480, h: 170 },
+  build(slot, opts) {
+    const doc = cloneDoc(newYearDuckTemplate)
+    const digits = (opts.digitText ?? '').replace(/\D/g, '').slice(0, 4)
+    if (!slot.length || !digits || digits === '2025') return doc
+    const layers = doc.layers as LottieDoc[]
+    const frontInds = [12, 14, 16, 18]
+    const extrudeInds = [13, 15, 17, 19]
+    const original = '2025'
+    // Shape centres in each digit layer's local space (measured).
+    const centres: Pt[] = [[0, 7], [-58, -166], [0, 11], [10, -8]]
+    const sourceCentre: Record<string, Pt> = { '2': centres[0], '0': centres[1], '5': centres[3] }
+    const sourceInd: Record<string, number> = { '2': 12, '0': 14, '5': 18 }
+    const layerByInd = (ind: number) => {
+      const layer = layers.find(l => l.ind === ind)
+      if (!layer) throw new Error('New Year Duck digit layer not found')
+      return layer
+    }
+    const originalPaths = (ch: string): ShapePath[] => {
+      const layer = layerByInd(sourceInd[ch])
+      const paths: ShapePath[] = []
+      for (const group of layer.shapes as LottieDoc[]) {
+        for (const item of group.it as LottieDoc[]) {
+          if (item.ty === 'sh') paths.push(cloneDoc(item.ks.k) as ShapePath)
+        }
+      }
+      return paths
+    }
+    const offset = Math.floor((4 - digits.length) / 2)
+    for (let pos = 0; pos < 4; pos++) {
+      const front = layerByInd(frontInds[pos])
+      const extrude = layerByInd(extrudeInds[pos])
+      const digitIndex = pos - offset
+      if (digitIndex < 0 || digitIndex >= digits.length) {
+        front.hd = true
+        extrude.hd = true
+        continue
+      }
+      const ch = digits[digitIndex]
+      if (digits.length === 4 && ch === original[pos]) continue // exact original digit
+      let paths: ShapePath[]
+      if (sourceInd[ch] !== undefined) {
+        const [sx, sy] = sourceCentre[ch]
+        const [tx, ty] = centres[pos]
+        paths = originalPaths(ch).map(path => ({
+          ...path,
+          v: path.v.map(([x, y]) => [r2(x + tx - sx), r2(y + ty - sy)] as Pt),
+        }))
+      } else {
+        const group = slot[digitIndex] ?? slot[slot.length - 1]
+        if (!group) continue
+        // Normalise the Fredoka glyph to the original digit height
+        // (~162) and centre, width-capped like the originals.
+        const b = boundsOf(group.paths)
+        const bw = Math.max(1, b.maxX - b.minX), bh = Math.max(1, b.maxY - b.minY)
+        const scale = Math.min(162 / bh, 128 / bw)
+        const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2
+        const [tx, ty] = centres[pos]
+        paths = group.paths.map(path => ({
+          v: path.v.map(([x, y]) => [r2(tx + (x - cx) * scale), r2(ty + (y - cy) * scale)] as Pt),
+          i: path.i.map(([x, y]) => [r2(x * scale), r2(y * scale)] as Pt),
+          o: path.o.map(([x, y]) => [r2(x * scale), r2(y * scale)] as Pt),
+          c: path.c,
+        }))
+      }
+      const frontFill = slot[digitIndex]?.fill ?? '#00c3ff'
+      front.shapes = [grp(paths, {
+        fill: frontFill, stroke: '#008fca', strokeWidth: 4, fillRule: 2,
+      })]
+      extrude.shapes = [grp(paths, {
+        fill: '#008fca', stroke: '#008fca', strokeWidth: 16, fillRule: 2,
+      })]
+      front.nm = 'New Year Duck digit'
+      extrude.nm = 'New Year Duck digit extrude'
+    }
+    doc.nm = 'New Year Duck'
+    return doc
+  },
+}
+
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, newYearDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark]
 
 export function buildPreset(preset: PresetDef, slot: SlotGroup[], opts: PresetOptions): Record<string, unknown> {
   return preset.build(slot, opts)
@@ -2234,11 +2343,11 @@ const DEV_KEY_HASH = '0e2129614134a7c23f12f22d488445ed8dbcb1e1dfb21a315c3bb15b0a
 /** Empty words keep the exact supplied original (no default text). */
 const EMPTY_EXACT = new Set(['verified-badge', 'pepe-banner', 'flag', 'hello-duck', 'after-dark',
   'announcement-duck', 'press-duck', 'store-duck', 'developer-saying',
-  'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone'])
+  'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck'])
 /** Card/preview show the artwork as-is, no placeholder slot. */
 const AS_IS_PREVIEW = new Set(['face-card', 'flag', 'after-dark', 'hello-duck',
   'announcement-duck', 'press-duck', 'store-duck', 'developer-saying',
-  'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone'])
+  'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck'])
 
 export type PresetParams = {
   presetId: string
@@ -2298,10 +2407,17 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
     }
   }
   const style = parseStyle(params.style)
+  // Locked-style year slot: colour/size/placement from the client
+  // are ignored — only the digits may change, in original style.
+  if (preset.lockedStyle) {
+    style.colour = preset.defaultColour
+    style.gradient = false; style.outline = false
+    style.size = 100; style.dx = 0; style.dy = 0; style.rotation = 0
+  }
   // Both-content designs carry a style per part so words and logo
   // keep their own size/offset/tilt; single-content uses `style`.
-  const textStyle = parseStyle(params.textStyle ?? params.style)
-  const logoStyle = parseStyle(params.logoStyle ?? params.style)
+  const textStyle = preset.lockedStyle ? { ...style } : parseStyle(params.textStyle ?? params.style)
+  const logoStyle = preset.lockedStyle ? { ...style } : parseStyle(params.logoStyle ?? params.style)
   const fixed = Boolean(preset.fixedFit)
   // Placement (size is always live; offset/tilt too on both-slot
   // templates that opt in — flag/cube/flex/badge/pepe) so logos of
@@ -2381,7 +2497,8 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
     const text = preset.numeric
       ? String(explicitText ?? '').replace(/\D/g, '').slice(0, preset.maxCharsPerLine ?? 3)
       : String(explicitText ?? preset.defaultText).slice(0, 200)
-    if (!(EMPTY_EXACT.has(preset.id) && !text.trim())) {
+    if (!(EMPTY_EXACT.has(preset.id) && !text.trim())
+      && !(preset.id === 'new-year-duck' && text === preset.defaultText)) {
       const font = preset.numeric
         ? await loadSlotFont(preset.defaultFontId ?? 'fredoka')
         : await loadFont()
@@ -2392,7 +2509,9 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
         : shown
       // Developer Saying pops word-by-word, Hello Duck erases
       // line-by-line — both like their originals.
-      textSlot = preset.id === 'developer-saying'
+      textSlot = preset.id === 'new-year-duck'
+        ? textToGlyphSlotGroups(limited, font, preset.slot, textSlotStyle)
+        : preset.id === 'developer-saying'
         ? textToWordSlotGroups(limited, font, preset.slot, textSlotStyle, preset.maxLines)
         : preset.id === 'hello-duck'
           ? textToLineSlotGroups(limited, font, preset.slot, textSlotStyle, preset.maxLines)
@@ -2493,6 +2612,8 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
     secondaryGlyphs,
     secondarySlot,
     shirtSlot,
+    digitText: preset.id === 'new-year-duck'
+      ? String(explicitText ?? '').replace(/\D/g, '').slice(0, 4) : undefined,
     gradient: preset.id === 'cube-text' ? style.gradient : undefined,
     gradientTo: style.gradientTo,
   })

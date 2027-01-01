@@ -60,6 +60,7 @@ const STATIC_FRACTIONS: Record<string, number> = {
   'newspaper-duck': 0.5,
   'operator-duck': 0.5, // Coming Soon board shown
   'nokia-phone': 0.5, // dither plane mid-morph
+  'new-year-duck': 0.5, // year digits mid-bounce, duck settled
 }
 const DEFAULT_STATIC_FRACTION = 0.7
 /** Frame index for a static preview: never past the last frame. */

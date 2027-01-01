@@ -208,3 +208,18 @@ describe('both text+logo presets customise both at once', () => {
     expect(editor).toContain('restoredDesign.logoStyle')
   })
 })
+
+describe('v8.14.8 New Year Duck locked year gate', () => {
+  it('unchanged year hides CTA; changed year pops it; style tweaks do not', () => {
+    const preset = byId('new-year-duck')
+    expect(preset.lockedStyle).toBe(true)
+    expect(isPresetCustomised(preset, defaultDesign(preset))).toBe(false)
+    expect(isPresetCustomised(preset, { ...defaultDesign(preset), text: '2026' })).toBe(true)
+    expect(isPresetCustomised(preset, { ...defaultDesign(preset), text: '' })).toBe(false)
+    const tweaked = { ...defaultDesign(preset), colour: '#ff0000', fontId: 'anton' }
+    tweaked.placements.text = { size: 150, dx: 20, dy: 20, rotation: 20 }
+    expect(isPresetCustomised(preset, tweaked)).toBe(false)
+    const editor = readFileSync(new URL('../src/screens/Editor.tsx', import.meta.url), 'utf8')
+    expect(editor).toContain('!preset.lockedStyle &&')
+  })
+})

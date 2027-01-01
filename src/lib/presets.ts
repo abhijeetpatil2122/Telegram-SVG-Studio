@@ -86,6 +86,9 @@ export type PresetDef = {
   slotRotation?: number
   /** Number-only slot (Bday candle): digits input, locked typeface. */
   numeric?: boolean
+  /** Year-only slot (New Year Duck): digits in the original style;
+      no typeface/colour/placement controls at all. */
+  lockedStyle?: boolean
   /** Logo mode fits this area instead of slot (Operator board logo
       sits lower/larger than the step lettering). */
   logoSlot?: { cx: number; cy: number; w: number; h: number }
@@ -375,7 +378,21 @@ const nokiaPhone: PresetDef = {
   slot: { cx: 240, cy: 270, w: 300, h: 258 },
 }
 
-export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark]
+const newYearDuck: PresetDef = {
+  // Year numbers only, in the original digit style (blue fill,
+  // dark outline + extrude). No logo/words/colour/font/placement.
+  id: 'new-year-duck', category: 'characters', slotType: 'text', name: 'New Year Duck', sub: 'Change the year numbers over the duck',
+  defaultText: '2025', defaultColour: '#00c3ff', defaultAccent: '#008fca', multiline: false,
+  defaultFontId: 'fredoka', maxCharsPerLine: 4, maxLines: 1, fixedFit: true, hideAccent: true, numeric: true, lockedStyle: true,
+  textLabel: 'Year',
+  textHint: 'Up to 4 digits, in the same style as the original 2025.',
+  textSwatches: ['#00c3ff'],
+  // Year lettering across the top (digit centres x79..437 world,
+  // ~165 tall); slot is that whole area.
+  slot: { cx: 60, cy: 45, w: 480, h: 170 },
+}
+
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, newYearDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark]
 
 /** Owner-set pricing override (admin panel, stored server-side in
     Vercel Blob). Merged over the code defaults at app load so the

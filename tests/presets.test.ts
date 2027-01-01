@@ -7,12 +7,12 @@ import handler from '../api/preset.js'
 import { validateGeneralTelegramTgs, validateTelegramTgs, validateTelegramTgsBuffer } from '../api/lib/sticker.js'
 
 describe('v5.9 preset TGS templates (server-side)', () => {
-  it('ships 21 presets in 4 clear categories, originals removed (v8.8.0), duck sets (v8.9.0/v8.11.0), developer saying (v8.10.0), nokia phone (v8.11.0)', () => {
-    expect(PRESETS.length).toBe(21)
+  it('ships 22 presets in 4 clear categories, originals removed (v8.8.0), duck sets (v8.9.0/v8.11.0), developer saying (v8.10.0), nokia phone (v8.11.0)', () => {
+    expect(PRESETS.length).toBe(22)
     expect(PRESETS.map(p => p.id)).toEqual([
       'duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck',
       'announcement-duck', 'press-duck', 'store-duck', 'developer-saying',
-      'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone',
+      'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck',
       'verified-badge', 'gift-notebook', 'flex-button', 'face-card', 'flag',
       'cube-text', 'after-dark',
     ])
@@ -24,10 +24,10 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     expect(CLIENT_PRESETS.map(p => p.id)).toEqual(PRESETS.map(p => p.id))
     expect(CLIENT_PRESETS.map(p => p.slotType)).toEqual(PRESETS.map(p => p.slotType))
     for (const p of PRESETS) expect(['logo', 'text', 'both']).toContain(p.slotType)
-    expect(PRESETS.filter(p => p.slotType === 'text').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'hello-duck', 'developer-saying', 'bday-duck', 'gift-notebook'])
+    expect(PRESETS.filter(p => p.slotType === 'text').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'hello-duck', 'developer-saying', 'bday-duck', 'new-year-duck', 'gift-notebook'])
     expect(PRESETS.map(p => p.id)).toContain('cube-text')
     expect(PRESETS.map(p => p.id)).not.toContain('megaphone')
-    expect(PRESETS.filter(p => p.category === 'characters').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone'])
+    expect(PRESETS.filter(p => p.category === 'characters').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck'])
     expect(PRESETS.filter(p => p.category === 'badges-gifts').map(p => p.id)).toEqual(['verified-badge', 'gift-notebook', 'flex-button', 'face-card', 'flag'])
     expect(PRESETS.filter(p => p.category === 'text-lettering').map(p => p.id)).toEqual(['cube-text'])
     expect(PRESETS.filter(p => p.category === 'adult').map(p => p.id)).toEqual(['after-dark'])
@@ -1484,5 +1484,93 @@ describe('v8.11.0 duck set 2 + Nokia Phone, v8.11.1 fixes', () => {
       expect(poop.some((l: any) => l.nm === 'Nokia Phone content')).toBe(false)
       expect(poop).toHaveLength(14)
     }
+  })
+})
+
+describe('v8.14.8 New Year Duck year-only preset', () => {
+  const preset = PRESETS.find(p => p.id === 'new-year-duck')!
+  const template = JSON.parse(readFileSync(
+    new URL('../api/_assets/new-year-duck.json', import.meta.url), 'utf8'))
+  const layer = (doc: any, ind: number) => doc.layers.find((l: any) => l.ind === ind)
+
+  it('metadata: characters, text-only numeric locked style, free, parity', () => {
+    expect(preset.category).toBe('characters')
+    expect(preset.slotType).toBe('text')
+    expect(preset.numeric).toBe(true)
+    expect(preset.lockedStyle).toBe(true)
+    expect(preset.placement).toBeUndefined()
+    expect(preset.paid).toBeFalsy()
+    expect([preset.maxLines, preset.maxCharsPerLine, preset.defaultText]).toEqual([1, 4, '2025'])
+    const client = CLIENT_PRESETS.find(p => p.id === 'new-year-duck')!
+    for (const key of ['category', 'slotType', 'name', 'sub', 'defaultText', 'defaultColour',
+      'defaultAccent', 'defaultFontId', 'maxCharsPerLine', 'maxLines', 'numeric', 'lockedStyle'] as const) {
+      expect(client[key], key).toEqual(preset[key])
+    }
+    expect(client.slot).toEqual(preset.slot)
+    // Inspected original: 512x512 60fps ip60 op240, 50 layers.
+    expect([template.w, template.h, template.fr, template.ip, template.op])
+      .toEqual([512, 512, 60, 60, 240])
+    expect(template.layers).toHaveLength(50)
+  })
+
+  it('untouched, empty and 2025 export the exact original', async () => {
+    expect(buildPreset(preset, [], { accent: preset.defaultAccent })).toEqual(template)
+    for (const text of ['', '2025']) {
+      const doc = await buildPresetFromParams({
+        presetId: 'new-year-duck', text, preview: text === '',
+        accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
+      })
+      expect(doc).toEqual(template)
+      expect(JSON.stringify(doc)).toBe(JSON.stringify(template))
+    }
+  })
+
+  it('2026: first three digits exact original, only last digit rebuilt in style', async () => {
+    const doc = await buildPresetFromParams({
+      presetId: 'new-year-duck', text: '2026',
+      accent: '#ff0000', fontId: 'anton',
+      style: { colour: '#ff0000', size: 160, dx: 40, dy: 40, rotation: 30 },
+    }) as any
+    // Unchanged positions keep their exact original layers.
+    for (const ind of [12, 13, 14, 15, 16, 17]) {
+      expect(layer(doc, ind), `ind ${ind}`).toEqual(layer(template, ind))
+    }
+    // Changed digit: same layer transform/parent/timing (sync),
+    // original blue fill + dark outline, dark extrude behind.
+    const front = layer(doc, 18), extrude = layer(doc, 19)
+    expect(front.ks).toEqual(layer(template, 18).ks)
+    expect(front.parent).toBe(20)
+    expect(extrude.parent).toBe(18)
+    expect(JSON.stringify(front.shapes)).toContain('"k":[0,0.76,1,1]')
+    expect(JSON.stringify(front.shapes)).toContain('"w":{"a":0,"k":4}')
+    expect(JSON.stringify(extrude.shapes)).toContain('"w":{"a":0,"k":16}')
+    // Locked style: red colour request ignored everywhere in digits.
+    expect(JSON.stringify([front.shapes, extrude.shapes])).not.toContain('"k":[1,0,0,1]')
+    // Everything except digit layers + name is untouched.
+    const strip = (d: any) => d.layers.filter((l: any) => ![18, 19].includes(l.ind))
+    expect(strip(doc)).toEqual(strip(template))
+    expect(() => validateGeneralTelegramTgs(doc)).not.toThrow()
+    expect(gzipSync(Buffer.from(JSON.stringify(doc))).byteLength).toBeLessThanOrEqual(64 * 1024)
+  })
+
+  it('digits only, cap 4, logo rejected, transplanted 2/0/5 keep original shapes', async () => {
+    await expect(buildPresetFromParams({
+      presetId: 'new-year-duck', content: 'logo',
+      logoSvg: '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/></svg>',
+      accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
+    })).rejects.toThrow(/words only/)
+    const doc = await buildPresetFromParams({
+      presetId: 'new-year-duck', text: 'a2b0c5d2e9!',
+      accent: preset.defaultAccent, style: { colour: preset.defaultColour, size: 100 },
+    }) as any
+    // '2052': positions 1-2 are original 2/0 exact; 5 and 2 are
+    // transplants of the original glyph shapes (same vertex count).
+    expect(layer(doc, 12)).toEqual(layer(template, 12))
+    expect(layer(doc, 14)).toEqual(layer(template, 14))
+    const verts = (l: any) => l.shapes[0].it
+      .filter((i: any) => i.ty === 'sh').map((i: any) => i.ks.k.v.length)
+    expect(verts(layer(doc, 16))).toEqual(verts(layer(template, 18)))
+    expect(verts(layer(doc, 18))).toEqual(verts(layer(template, 12)))
+    expect(gzipSync(Buffer.from(JSON.stringify(doc))).byteLength).toBeLessThanOrEqual(64 * 1024)
   })
 })
