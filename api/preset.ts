@@ -56,6 +56,7 @@ import peachSlapTemplate from './_assets/peach-slap.json' with { type: 'json' }
 import bottyTemplate from './_assets/botty.json' with { type: 'json' }
 import peachWaistbandTemplate from './_assets/peach-waistband.json' with { type: 'json' }
 import hahaDuckTemplate from './_assets/haha-duck.json' with { type: 'json' }
+import identityCardTemplate from './_assets/identity-card.json' with { type: 'json' }
 
 export type Pt = [number, number]
 export type ShapePath = { v: Pt[]; i: Pt[]; o: Pt[]; c: boolean }
@@ -2145,7 +2146,123 @@ const hahaDuck: PresetDef = {
 }
 
 
-export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, newYearDuck, hahaDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark, peachSlap, botty, peachWaistband]
+/* ---------- Identity Card (user-provided native emoji TGS) ----------
+   Rendered/inspected 2027-01-02: 512x512, 60fps, ip60-op240
+   (180f/3s), one precomp comp_0 (75 layers), tgs:1 present,
+   no rendered credit (doc name 25_ID_OUT). Silver ID card:
+   photo box left (ind 17 frame 148x148, head layers ind 6-16
+   parented to null ind 13 popping 0->125%->100%), bold name
+   "Jo Appleseed" + phone "408-123-4567" + address lines
+   "125 Main St." / "City Name, CA 95054" right — 49 per-letter
+   layers ind 19-67 parented to TEXT null ind 18, each popping
+   0->125%->100% staggered 1.54f in reading order (name ind
+   67->57, phone 56->45, address 44->35, 34->19), black fill.
+   Signature ind 5, globe ind 4, card flip/shrink out at
+   192-240. Customisation fits the fields: logo in the photo
+   box (clone of head null ind 13, same pop), name + details
+   (username/address lines) as per-letter clones of the
+   original letter layers in TEXT-null local space, left
+   aligned at the original x/cap heights. Sample data never
+   ships: empty fields in a customised/preview build show
+   "Your name" / "@username" placeholders and a logo mark.
+   Untouched export exact supplied original. */
+const identityCard: PresetDef = {
+  id: 'identity-card', category: 'badges-gifts', slotType: 'both', name: 'Identity Card', sub: 'Your logo, name and details on an ID card',
+  defaultText: '', defaultColour: '#000000', defaultAccent: '#000000', multiline: false,
+  defaultFontId: 'inter', maxCharsPerLine: 18, maxLines: 1,
+  fixedFit: true, placement: true, hideAccent: true,
+  textLabel: 'Name on the card', defaultContent: 'text',
+  textHint: 'Logo goes in the photo box, details below the name — logo, name and details can all be used together.',
+  textSwatches: ['#000000', '#ffffff', '#2aabee', '#ff4d4d', '#8d52c1', '#1e7a46'],
+  slot: { cx: 62, cy: 24, w: 190, h: 30 },
+  logoSlot: { cx: 0, cy: 0, w: 132, h: 132 },
+  secondary: {
+    label: 'Details — username / address',
+    hint: 'One detail a line, like the phone and address lines',
+    defaultText: '', maxChars: 66, multiline: true, maxLines: 3, maxCharsPerLine: 22,
+    placeholder: '@username',
+    slot: { cx: 62, cy: 73, w: 190, h: 56 },
+  },
+  build(slot, { logoSlot, secondarySlot }) {
+    const doc = cloneDoc(identityCardTemplate)
+    const logoGroups = logoSlot ?? []
+    const detailGroups = secondarySlot ?? []
+    if (!slot.length && !logoGroups.length && !detailGroups.length) return doc
+    const comp = (doc.assets as LottieDoc[]).find(a => a.id === 'comp_0')
+    if (!comp) throw new Error('Identity Card comp not found')
+    const layers = comp.layers as LottieDoc[]
+    let nextInd = Math.max(...layers.map(l => l.ind as number)) + 1
+    // Per-letter content: clone each original letter layer (same
+    // parent TEXT null, ip/op/st and pop scale keyframes), paths
+    // already in TEXT-null local space; anchor at the glyph
+    // centre so the pop shrinks in place like the original.
+    const charLayers = (groups: SlotGroup[], originals: LottieDoc[], nm: string) =>
+      groups.map((g, i) => {
+        const layer = cloneDoc(originals[i % originals.length])
+        const b = boundsOf(g.paths)
+        const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2
+        layer.ind = nextInd++
+        layer.nm = nm
+        delete layer.hd
+        layer.ks = {
+          ...layer.ks,
+          p: { a: 0, k: [r2(cx), r2(cy), 0] },
+          a: { a: 0, k: [r2(cx), r2(cy), 0] },
+        }
+        layer.shapes = [grp(g.paths, { ...g })]
+        return layer
+      })
+    const byInd = (ind: number) => layers.find(l => l.ind === ind)
+    const nameOriginals = Array.from({ length: 11 }, (_, i) => byInd(67 - i))
+    const detailOriginals = Array.from({ length: 38 }, (_, i) => byInd(56 - i))
+    if (nameOriginals.some(l => !l) || detailOriginals.some(l => !l)) {
+      throw new Error('Identity Card letter layers not found')
+    }
+    const letters = layers.filter(l => (l.ind as number) >= 19 && (l.ind as number) <= 67)
+    const letterIndex = Math.min(...letters.map(l => layers.indexOf(l)))
+    const content = [
+      ...charLayers(slot, nameOriginals as LottieDoc[], 'Identity Card name'),
+      ...charLayers(detailGroups, detailOriginals as LottieDoc[], 'Identity Card details'),
+    ]
+    comp.layers = layers.filter(l => !letters.includes(l))
+    ;(comp.layers as LottieDoc[]).splice(letterIndex, 0, ...content)
+    // Logo in the photo box: clone the head null (ind 13) so the
+    // logo pops with the exact head timing, in the head layers'
+    // z-order (in front of the photo frame, behind the text).
+    // No logo supplied: neutral placeholder mark, sample head
+    // removed either way so it never ships in a creation.
+    const headNull = (comp.layers as LottieDoc[]).find(l => l.ind === 13)
+    if (!headNull) throw new Error('Identity Card head null not found')
+    const headLayers = (comp.layers as LottieDoc[])
+      .filter(l => (l.ind as number) >= 6 && (l.ind as number) <= 16)
+    const headIndex = Math.min(...headLayers.map(l => (comp.layers as LottieDoc[]).indexOf(l)))
+    const logoLayer = cloneDoc(headNull)
+    logoLayer.ind = nextInd++
+    logoLayer.ty = 4
+    logoLayer.nm = 'Identity Card logo'
+    delete logoLayer.hd
+    // Head null anchor is (60,60) with head layers compensating;
+    // logo shapes are photo-box centred, so anchor at the photo
+    // centre (the null position) for the pop to scale in place.
+    logoLayer.ks = { ...logoLayer.ks, a: { a: 0, k: [0, 0, 0] }, o: { a: 0, k: 100 } }
+    logoLayer.shapes = logoGroups.length
+      ? logoGroups.map(g => grp(g.paths, { ...g }))
+      : [
+          grp([roundedRect(0, 0, 96, 96, 48)], {
+            fill: '#000000', fillOpacity: 0.08, stroke: '#000000', strokeWidth: 4, strokeOpacity: 0.55,
+          }),
+          grp([roundedRect(-18, -18, 22, 22, 11),
+            poly([[-34, 30], [-6, -2], [10, 16], [24, 4], [36, 30]])],
+            { fill: '#000000', fillOpacity: 0.55 }),
+        ]
+    comp.layers = (comp.layers as LottieDoc[]).filter(l => !headLayers.includes(l))
+    ;(comp.layers as LottieDoc[]).splice(headIndex, 0, logoLayer)
+    return doc
+  },
+}
+
+
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, newYearDuck, hahaDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, identityCard, cubeText, afterDark, peachSlap, botty, peachWaistband]
 
 export function buildPreset(preset: PresetDef, slot: SlotGroup[], opts: PresetOptions): Record<string, unknown> {
   return preset.build(slot, opts)
@@ -2557,6 +2674,65 @@ export function textToCharSlotGroups(
   return fitShapesToSlot(groups, slot, style, true)
 }
 
+/** Identity Card field text: per-character groups, left aligned
+    at the original field x, original cap height (shrinking only
+    when wider than the field), one group per character so the
+    preset can pop letters staggered like the original card.
+    Coordinates are TEXT-null local space. Placement size/offset/
+    tilt apply around the field centre. */
+export function textToCardCharGroups(
+  text: string, font: Font, style: SlotStyle,
+  field: { left: number; baseline: number; capHeight: number; maxWidth: number; linePitch: number; maxLines: number },
+): SlotGroup[] {
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
+    .slice(0, Math.max(1, field.maxLines))
+  if (!lines.length) return []
+  const capBounds = boundsOf(commandsToShapes(
+    font.charToGlyph('H').getPath(0, 0, 100).commands))
+  const capAt100 = Math.max(1, capBounds.maxY - capBounds.minY)
+  let fontSize = field.capHeight * 100 / capAt100
+  const advance = (ch: string, size: number) =>
+    (font.charToGlyph(ch).advanceWidth ?? font.unitsPerEm / 2) * size / font.unitsPerEm
+  const widest = Math.max(...lines.map(line =>
+    [...line].reduce((sum, ch) => sum + advance(ch, fontSize), 0)))
+  if (widest > field.maxWidth) fontSize *= field.maxWidth / widest
+  fontSize *= style.size / 100
+  const centre: Pt = [field.left + field.maxWidth / 2,
+    field.baseline - field.capHeight / 2 + field.linePitch * (lines.length - 1) / 2]
+  const tilt = style.rotation * Math.PI / 180
+  const groups: SlotGroup[] = []
+  lines.forEach((line, row) => {
+    let cursor = field.left
+    const baseline = field.baseline + row * field.linePitch
+    for (const ch of line) {
+      const adv = advance(ch, fontSize)
+      const x = cursor
+      cursor += adv
+      if (ch === ' ') continue
+      const shapes = commandsToShapes(font.charToGlyph(ch).getPath(x, baseline, fontSize).commands)
+      if (!shapes.length) continue
+      const map = ([px, py]: Pt): Pt => {
+        let ox = px - centre[0], oy = py - centre[1]
+        if (style.rotation) {
+          const rx = ox * Math.cos(tilt) - oy * Math.sin(tilt)
+          const ry = ox * Math.sin(tilt) + oy * Math.cos(tilt)
+          ox = rx; oy = ry
+        }
+        return [r2(centre[0] + ox + style.dx), r2(centre[1] + oy + style.dy)]
+      }
+      const mapTangent = ([px, py]: Pt): Pt => style.rotation
+        ? [r2(px * Math.cos(tilt) - py * Math.sin(tilt)),
+           r2(px * Math.sin(tilt) + py * Math.cos(tilt))]
+        : [r2(px), r2(py)]
+      groups.push({
+        paths: shapes.map(s => ({ v: s.v.map(map), i: s.i.map(mapTangent), o: s.o.map(mapTangent), c: s.c })),
+        fill: style.colour, fillRule: 2,
+      })
+    }
+  })
+  return groups
+}
+
 /* ---------- SVG logo parsing ---------- */
 function parseSvgPathData(d: string): ShapePath[] {
   const tokens = d.match(/[a-zA-Z]|[-+]?(?:\d*\.?\d+)(?:e[-+]?\d+)?/gi) || []
@@ -2835,7 +3011,7 @@ const DEV_KEY_HASH = '0e2129614134a7c23f12f22d488445ed8dbcb1e1dfb21a315c3bb15b0a
 /** Empty words keep the exact supplied original (no default text). */
 const EMPTY_EXACT = new Set(['verified-badge', 'pepe-banner', 'flag', 'hello-duck', 'after-dark',
   'announcement-duck', 'press-duck', 'store-duck', 'developer-saying',
-  'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'haha-duck', 'peach-slap', 'botty', 'peach-waistband'])
+  'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'haha-duck', 'peach-slap', 'botty', 'peach-waistband', 'identity-card'])
 /** Card/preview show the artwork as-is, no placeholder slot. */
 const AS_IS_PREVIEW = new Set(['face-card', 'flag', 'after-dark', 'hello-duck',
   'announcement-duck', 'press-duck', 'store-duck', 'developer-saying',
@@ -2955,8 +3131,19 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
   // discarded the words and text mode discarded the logo.)
   const logoSvg = preset.slotType === 'text' ? '' : String(params.logoSvg || '')
   const includeLogo = Boolean(logoSvg.trim()) && params.includeLogo !== false
-  const secondaryText = String(params.secondaryText || '').slice(0, 60)
-  const explicitText = typeof params.text === 'string' ? params.text : undefined
+  let secondaryText = String(params.secondaryText || '').slice(0, 80) // Identity Card details: 3 lines x 22 + newlines
+  let explicitText = typeof params.text === 'string' ? params.text : undefined
+  // Identity Card: sample data (Jo Appleseed / phone / address /
+  // photo head) never ships. A customised or preview build fills
+  // empty fields with neutral placeholders; a fully untouched
+  // export stays the exact original (default gate also refuses
+  // creating it).
+  const identityFilled = preset.id === 'identity-card' && (Boolean(params.preview)
+    || includeLogo || (explicitText ?? '').trim() !== '' || secondaryText.trim() !== '')
+  if (identityFilled) {
+    if (!(explicitText ?? '').trim()) explicitText = 'Your name'
+    if (!secondaryText.trim()) secondaryText = '@username\nYour address'
+  }
   // Words count as set only when they differ from the preset
   // default (mirrors the editor's inclusion rule): untouched
   // default words — which the editor still sends in logo-only
@@ -2970,7 +3157,8 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
   const fontTuned = Boolean(params.uploadedFontBase64)
     || (typeof params.fontId === 'string'
       && params.fontId !== (preset.defaultFontId ?? 'baloo-2'))
-  const includeText = preset.slotType === 'logo' ? false
+  const includeText = identityFilled ? true
+    : preset.slotType === 'logo' ? false
     : params.includeText !== undefined ? params.includeText
     : params.content === 'both' ? true
     : !includeLogo ? true
@@ -3008,6 +3196,9 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
         ? textToArcSlotGroups(limited, font, textSlotStyle)
         : preset.id === 'haha-duck'
         ? textToCharSlotGroups(limited, font, preset.slot, textSlotStyle, preset.maxLines)
+        : preset.id === 'identity-card'
+        ? textToCardCharGroups(limited, font, textSlotStyle,
+            { left: -26, baseline: 33, capHeight: 18.5, maxWidth: 192, linePitch: 0, maxLines: 1 })
         : preset.id === 'developer-saying'
         ? textToWordSlotGroups(limited, font, preset.slot, textSlotStyle, preset.maxLines)
         : preset.id === 'hello-duck'
@@ -3056,6 +3247,9 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
         .map(l => l.slice(0, preset.secondary!.maxCharsPerLine ?? 10)).join('\n')
       secondarySlot = preset.id === 'developer-saying'
         ? textToWordSlotGroups(limited, font, preset.secondary.slot, textSlotStyle, preset.secondary.maxLines)
+        : preset.id === 'identity-card'
+        ? textToCardCharGroups(limited, font, textSlotStyle,
+            { left: -25, baseline: 59, capHeight: 10.5, maxWidth: 196, linePitch: 19, maxLines: 3 })
         : textToSlotGroups(limited, font, preset.secondary.slot, textSlotStyle, true, preset.secondary.maxLines)
     } else {
       secondaryGlyphs = textToGlyphSlotGroups(
@@ -3100,7 +3294,7 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
   // Peach Waistband likewise: band name (slot, credit layer) and
   // slap logo (logoSlot option, shadow layer) are different
   // artwork layers, so they stay separate like Operator's steps.
-  let slot = preset.id === 'operator-duck' || preset.id === 'peach-waistband'
+  let slot = preset.id === 'operator-duck' || preset.id === 'peach-waistband' || preset.id === 'identity-card'
     ? textSlot : [...textSlot, ...logoGroups]
   // Clean default preview (like duck/other presets): empty slot shows
   // the placeholder so the user sees where content goes. Export with
@@ -3119,7 +3313,7 @@ export async function buildPresetFromParams(params: PresetParams): Promise<Recor
     content,
     // Explicit (possibly empty) for Operator so its build knows the
     // slot is step-1 words, not the legacy logo-in-slot meaning.
-    logoSlot: preset.id === 'operator-duck' || preset.id === 'peach-waistband'
+    logoSlot: preset.id === 'operator-duck' || preset.id === 'peach-waistband' || preset.id === 'identity-card'
       ? logoGroups : undefined,
     mode: params.mode === 'push' ? 'push' : 'normal',
     gentleMotion: Boolean(params.gentleMotion),
@@ -3834,7 +4028,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (body.action === 'card') {
-      const doc = preset.id === 'peach-waistband'
+      const doc = preset.id === 'peach-waistband' || preset.id === 'identity-card'
         ? await buildPresetFromParams({ presetId: preset.id, preview: true })
         : AS_IS_PREVIEW.has(preset.id)
         ? buildPreset(preset, [], { accent: preset.defaultAccent })

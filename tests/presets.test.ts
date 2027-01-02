@@ -7,13 +7,13 @@ import handler from '../api/preset.js'
 import { validateGeneralTelegramTgs, validateTelegramTgs, validateTelegramTgsBuffer } from '../api/lib/sticker.js'
 
 describe('v5.9 preset TGS templates (server-side)', () => {
-  it('ships 26 presets in 4 clear categories, originals removed (v8.8.0), duck sets (v8.9.0/v8.11.0), developer saying (v8.10.0), nokia phone (v8.11.0)', () => {
-    expect(PRESETS.length).toBe(26)
+  it('ships 27 presets in 4 clear categories, originals removed (v8.8.0), duck sets (v8.9.0/v8.11.0), developer saying (v8.10.0), nokia phone (v8.11.0)', () => {
+    expect(PRESETS.length).toBe(27)
     expect(PRESETS.map(p => p.id)).toEqual([
       'duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck',
       'announcement-duck', 'press-duck', 'store-duck', 'developer-saying',
       'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'haha-duck',
-      'verified-badge', 'gift-notebook', 'flex-button', 'face-card', 'flag',
+      'verified-badge', 'gift-notebook', 'flex-button', 'face-card', 'flag', 'identity-card',
       'cube-text', 'after-dark', 'peach-slap', 'botty', 'peach-waistband',
     ])
     // Our original generated presets are gone, client and server.
@@ -28,7 +28,7 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     expect(PRESETS.map(p => p.id)).toContain('cube-text')
     expect(PRESETS.map(p => p.id)).not.toContain('megaphone')
     expect(PRESETS.filter(p => p.category === 'characters').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'bday-duck', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'haha-duck'])
-    expect(PRESETS.filter(p => p.category === 'badges-gifts').map(p => p.id)).toEqual(['verified-badge', 'gift-notebook', 'flex-button', 'face-card', 'flag'])
+    expect(PRESETS.filter(p => p.category === 'badges-gifts').map(p => p.id)).toEqual(['verified-badge', 'gift-notebook', 'flex-button', 'face-card', 'flag', 'identity-card'])
     expect(PRESETS.filter(p => p.category === 'text-lettering').map(p => p.id)).toEqual(['cube-text'])
     expect(PRESETS.filter(p => p.category === 'adult').map(p => p.id)).toEqual(['after-dark', 'peach-slap', 'botty', 'peach-waistband'])
     for (const p of PRESETS) expect(['characters', 'badges-gifts', 'text-lettering', 'adult']).toContain(p.category)
@@ -37,7 +37,7 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     for (const preset of PRESETS) {
       expect(preset.slot.w).toBeGreaterThanOrEqual(50)
       expect(preset.slot.h).toBeGreaterThanOrEqual(30)
-      if (!['verified-badge', 'pepe-banner', 'face-card', 'flag', 'after-dark', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying','bday-duck','flying-duck','mobile-duck','newspaper-duck','operator-duck','nokia-phone','new-year-duck','haha-duck','peach-slap','botty','peach-waistband'].includes(preset.id)) expect(preset.defaultText.length).toBeGreaterThan(0)
+      if (!['verified-badge', 'pepe-banner', 'face-card', 'flag', 'after-dark', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying','bday-duck','flying-duck','mobile-duck','newspaper-duck','operator-duck','nokia-phone','new-year-duck','haha-duck','peach-slap','botty','peach-waistband','identity-card'].includes(preset.id)) expect(preset.defaultText.length).toBeGreaterThan(0)
     }
   })
 
@@ -490,7 +490,7 @@ describe('v5.4 template presets + transparent stills', () => {
     // Both-slot templates share placement; text-only fixed stay
     // locked (New Year placement is for its tummy text only).
     expect(PRESETS.filter(p => p.placement).map(p => p.id))
-      .toEqual(['pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'haha-duck', 'verified-badge', 'flex-button', 'flag', 'cube-text', 'after-dark', 'peach-slap', 'botty', 'peach-waistband'])
+      .toEqual(['pepe-banner', 'hello-duck', 'announcement-duck', 'press-duck', 'store-duck', 'developer-saying', 'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck', 'nokia-phone', 'new-year-duck', 'haha-duck', 'verified-badge', 'flex-button', 'flag', 'identity-card', 'cube-text', 'after-dark', 'peach-slap', 'botty', 'peach-waistband'])
     const bounds = (doc: any) => {
       const content = doc.layers.find((l: any) => l.nm === 'Flag content')
       const pts = content.shapes.flatMap((g: any) =>
@@ -933,6 +933,82 @@ describe('v5.5 server-side preset endpoint', () => {
     const ass1Orig = waistTemplate.layers.find((l: any) => l.ind === 5)
     expect(ass1.shapes[0].it.length).toBe(ass1Orig.shapes[0].it.length - 1)
   })
+
+  it('identity card: logo+name+details fields, exact untouched, placeholders, clone sync', async () => {
+    const logoSvg = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#ff0000"/></svg>'
+    const preset = PRESETS.find(p => p.id === 'identity-card')!
+    const client = CLIENT_PRESETS.find(p => p.id === 'identity-card')!
+    const template = JSON.parse(readFileSync(new URL('../api/_assets/identity-card.json', import.meta.url), 'utf8'))
+    expect([preset.category, preset.slotType, preset.paid, client.category, client.slotType, client.secondary?.maxLines])
+      .toEqual(['badges-gifts', 'both', undefined, 'badges-gifts', 'both', 3])
+    expect([template.w, template.h, template.fr, template.op - template.ip, template.tgs])
+      .toEqual([512, 512, 60, 180, 1])
+    // Untouched exact supplied original.
+    expect(buildPreset(preset, [], { accent: preset.defaultAccent })).toEqual(template)
+    expect(await buildPresetFromParams({ presetId: 'identity-card', text: '', secondaryText: '' }))
+      .toEqual(template)
+    const compOf = (doc: any) => doc.assets.find((a: any) => a.id === 'comp_0').layers
+    // Preview: placeholders, no sample name/head letter layers.
+    const preview: any = await buildPresetFromParams({ presetId: 'identity-card', preview: true })
+    const previewLayers = compOf(preview)
+    expect(previewLayers.filter((l: any) => l.nm === 'Identity Card name')).toHaveLength(8) // Your name
+    expect(previewLayers.some((l: any) => l.nm === 'HEAD')).toBe(false)
+    expect(previewLayers.some((l: any) => l.nm === 'Identity Card logo')).toBe(true)
+    // All fields together.
+    const doc: any = await buildPresetFromParams({
+      presetId: 'identity-card', content: 'both', includeText: true, includeLogo: true,
+      text: 'PARADOX', secondaryText: '@ReligiousKid\nIndia', logoSvg,
+      fontId: 'inter', accent: preset.defaultAccent,
+      textStyle: { colour: '#000000', size: 100 }, logoStyle: { colour: '#000000', size: 100 },
+    })
+    const layers = compOf(doc)
+    const name = layers.filter((l: any) => l.nm === 'Identity Card name')
+    const details = layers.filter((l: any) => l.nm === 'Identity Card details')
+    expect(name).toHaveLength(7)
+    expect(details).toHaveLength(18) // @ReligiousKid + India, no spaces
+    // Clone sync: same parent TEXT null, pop scale keyframes as the
+    // original first name / first detail letter layers.
+    const origName = template.assets[0].layers.find((l: any) => l.ind === 67)
+    const origDetail = template.assets[0].layers.find((l: any) => l.ind === 56)
+    expect(name[0].parent).toBe(18)
+    expect(name[0].ks.s).toEqual(origName.ks.s)
+    expect(name[1].ks.s).toEqual(template.assets[0].layers.find((l: any) => l.ind === 66).ks.s)
+    expect(details[0].ks.s).toEqual(origDetail.ks.s)
+    // Left aligned at the original field x, name above details.
+    const ptsOf = (ls: any[]) => ls.flatMap((l: any) => l.shapes
+      .flatMap((g: any) => g.it.filter((i: any) => i.ty === 'sh').flatMap((i: any) => i.ks.k.v)))
+    const namePts = ptsOf(name), detailPts = ptsOf(details)
+    expect(Math.min(...namePts.map((q: any) => q[0]))).toBeGreaterThan(-30)
+    expect(Math.min(...namePts.map((q: any) => q[0]))).toBeLessThan(-18)
+    expect(Math.max(...namePts.map((q: any) => q[1]))).toBeLessThan(Math.min(...detailPts.map((q: any) => q[1])))
+    // Logo replaces the head, cloned from head null ind 13 pop.
+    const logo = layers.find((l: any) => l.nm === 'Identity Card logo')
+    const headNull = template.assets[0].layers.find((l: any) => l.ind === 13)
+    expect(logo.parent).toBe(headNull.parent)
+    expect(logo.ks.s).toEqual(headNull.ks.s)
+    expect(logo.ks.a).toEqual({ a: 0, k: [0, 0, 0] })
+    expect(layers.some((l: any) => l.nm === 'HEAD' || l.nm === 'Hair')).toBe(false)
+    expect(layers.some((l: any) => l.nm === 'photo')).toBe(true) // frame kept
+    expect(JSON.stringify(logo.shapes)).toContain('[1,0,0,1]') // logo own red kept
+    expect(() => validateGeneralTelegramTgs(doc)).not.toThrow()
+    expect(gzipSync(Buffer.from(JSON.stringify(doc))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    // Logo-only: name/details placeholders, sample data never ships.
+    const logoOnly: any = await buildPresetFromParams({
+      presetId: 'identity-card', content: 'logo', logoSvg, fontId: 'inter',
+    })
+    expect(compOf(logoOnly).filter((l: any) => l.nm === 'Identity Card name')).toHaveLength(8)
+    expect(compOf(logoOnly).filter((l: any) => l.nm === 'Identity Card details').length).toBeGreaterThan(10)
+    // Caps: name 18, details 3 lines x 22.
+    const capped: any = await buildPresetFromParams({
+      presetId: 'identity-card', text: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+      secondaryText: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ\nABCDEFGHIJKLMNOPQRSTUVWXYZ\nABCDEFGHIJKLMNOPQRSTUVWXYZ\nEXTRA',
+      fontId: 'inter',
+    })
+    expect(compOf(capped).filter((l: any) => l.nm === 'Identity Card name')).toHaveLength(18)
+    expect(compOf(capped).filter((l: any) => l.nm === 'Identity Card details')).toHaveLength(66)
+    expect(() => validateGeneralTelegramTgs(capped)).not.toThrow()
+    expect(gzipSync(Buffer.from(JSON.stringify(capped))).byteLength).toBeLessThanOrEqual(64 * 1024)
+  }, 30000)
 
   it('botty + peach waistband (18+): rendered slots, exact untouched, clone sync; peach slap mono logo', async () => {
     const logoSvg = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#00ff00"/></svg>'
@@ -1652,7 +1728,7 @@ describe('v8.11.0 duck set 2 + Nokia Phone, v8.11.1 fixes', () => {
     // Operator and Peach Waistband (separate artwork layers for
     // words/logo, covered in their own tests).
     expect(PRESETS.filter(p => p.slotType === 'both').map(p => p.id).sort())
-      .toEqual([...ids, 'operator-duck', 'peach-waistband'].sort())
+      .toEqual([...ids, 'operator-duck', 'peach-waistband', 'identity-card'].sort())
     for (const id of ids) {
       const preset = PRESETS.find(p => p.id === id)!
       const base = {

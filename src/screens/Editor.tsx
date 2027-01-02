@@ -948,7 +948,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
               <input className="text-input" value={text} maxLength={maxPerLine}
                 inputMode={preset.numeric ? 'numeric' : undefined}
                 pattern={preset.numeric ? '[0-9]*' : undefined}
-                placeholder={preset.numeric ? `e.g. ${preset.defaultText || '40'}` : preset.id === 'verified-badge' ? 'Your initials, e.g. AB' : 'Type something short and punchy'}
+                placeholder={preset.numeric ? `e.g. ${preset.defaultText || '40'}` : preset.id === 'verified-badge' ? 'Your initials, e.g. AB' : preset.id === 'identity-card' ? 'Your name' : 'Type something short and punchy'}
                 aria-label={preset.numeric ? (preset.textLabel ?? 'Number') : 'Preset text'}
                 onChange={e => setText(preset.numeric
                   ? e.target.value.replace(/\D/g, '').slice(0, maxPerLine)

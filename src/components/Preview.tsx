@@ -65,6 +65,7 @@ const STATIC_FRACTIONS: Record<string, number> = {
   botty: 0.5, // wiggle loop, tattoo/branding settled mid-sway
   'haha-duck': 0.5, // lettering settled, duck smoking
   'peach-waistband': 0.55, // frame 44/80: slap done, waistband name clear
+  'identity-card': 0.55, // frame ~99/180: card settled, all fields shown, before flip-out
 }
 const DEFAULT_STATIC_FRACTION = 0.7
 /** Frame index for a static preview: never past the last frame. */

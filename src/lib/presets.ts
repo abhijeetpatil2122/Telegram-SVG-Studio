@@ -483,7 +483,33 @@ const peachWaistband: PresetDef = {
   logoSlot: { cx: -70, cy: 38, w: 140, h: 160 },
 }
 
-export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, newYearDuck, hahaDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, cubeText, afterDark, peachSlap, botty, peachWaistband]
+const identityCard: PresetDef = {
+  // Native identity-card emoji (512 canvas): photo box left,
+  // bold name + phone/address lines right, signature + globe.
+  // Logo replaces the photo head, name replaces "Jo Appleseed",
+  // details replace the phone/address lines — all together,
+  // letters pop in staggered like the original. Slot coords are
+  // TEXT-null local space (name x-26..164, details below it);
+  // logoSlot is photo-box local space (148x148 frame).
+  id: 'identity-card', category: 'badges-gifts', slotType: 'both', name: 'Identity Card', sub: 'Your logo, name and details on an ID card',
+  defaultText: '', defaultColour: '#000000', defaultAccent: '#000000', multiline: false,
+  defaultFontId: 'inter', maxCharsPerLine: 18, maxLines: 1,
+  fixedFit: true, placement: true, hideAccent: true,
+  textLabel: 'Name on the card', defaultContent: 'text',
+  textHint: 'Logo goes in the photo box, details below the name — logo, name and details can all be used together.',
+  textSwatches: ['#000000', '#ffffff', '#2aabee', '#ff4d4d', '#8d52c1', '#1e7a46'],
+  slot: { cx: 62, cy: 24, w: 190, h: 30 },
+  logoSlot: { cx: 0, cy: 0, w: 132, h: 132 },
+  secondary: {
+    label: 'Details — username / address',
+    hint: 'One detail a line, like the phone and address lines',
+    defaultText: '', maxChars: 66, multiline: true, maxLines: 3, maxCharsPerLine: 22,
+    placeholder: '@username',
+    slot: { cx: 62, cy: 73, w: 190, h: 56 },
+  },
+}
+
+export const PRESETS: PresetDef[] = [duckTag, angryDuck, pepeBanner, helloDuck, announcementDuck, pressDuck, storeDuck, developerSaying, bdayDuck, flyingDuck, mobileDuck, newspaperDuck, operatorDuck, nokiaPhone, newYearDuck, hahaDuck, verifiedBadge, giftNotebook, flexButton, faceCard, flag, identityCard, cubeText, afterDark, peachSlap, botty, peachWaistband]
 
 /** Owner-set pricing override (admin panel, stored server-side in
     Vercel Blob). Merged over the code defaults at app load so the
