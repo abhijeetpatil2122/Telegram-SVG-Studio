@@ -583,7 +583,10 @@ const flexButton: PresetDef = {
 const verifiedBadge: PresetDef = {
   id: 'verified-badge', category: 'badges-gifts', slotType: 'both', name: 'Verified Badge', sub: 'Your logo or initials inside the seal',
   defaultText: '', defaultColour: '#ffffff', defaultAccent: '#2499ff', multiline: true,
-  defaultFontId: 'inter', maxCharsPerLine: 12, maxLines: 2, fixedFit: true, placement: true, textLabel: 'Initials / short name',
+  defaultFontId: 'inter', maxCharsPerLine: 12, maxLines: 2, fixedFit: true, placement: true, monoSlot: true,
+  logoDefaultColour: '#ffffff',
+  logoSwatches: ['#ffffff', '#000000', '#ffd60a', '#ff4d4d', '#34c759', '#2aabee'],
+  textLabel: 'Initials / short name',
   textSwatches: ['#ffffff', '#000000', '#ffd60a', '#ff4d4d', '#34c759', '#2aabee'],
   accentSwatches: ['#2499ff', '#8e5cf7', '#34c759', '#f5a623', '#ff5c9d', '#16202b'],
   accentLabel: 'Badge colour',
@@ -661,7 +664,9 @@ const verifiedBadge: PresetDef = {
 const pepeBanner: PresetDef = {
   id: 'pepe-banner', category: 'characters', slotType: 'both', name: 'Pepe Banner', sub: 'Pepe holding a banner with your name or logo',
   defaultText: '', defaultColour: '#000000', defaultAccent: '#eae2a7', multiline: true,
-  defaultFontId: 'luckiest-guy', maxCharsPerLine: 16, maxLines: 3, fixedFit: true, placement: true,
+  defaultFontId: 'luckiest-guy', maxCharsPerLine: 16, maxLines: 3, fixedFit: true, placement: true, monoSlot: true,
+  logoDefaultColour: '#000000',
+  logoSwatches: ['#000000', '#ffffff', '#ff4d4d', '#2aabee', '#8d52c1', '#1e7a46'],
   textLabel: 'Name on the banner',
   textSwatches: ['#000000', '#ffffff', '#ff4d4d', '#2aabee', '#8d52c1', '#1e7a46'],
   accentSwatches: ['#eae2a7', '#ffffff', '#ffd60a', '#ffb3c7', '#a7e8bd', '#a8d8ff'],
@@ -916,7 +921,9 @@ const announcementDuck: PresetDef = {
 const pressDuck: PresetDef = {
   id: 'press-duck', category: 'characters', slotType: 'both', name: 'Press Duck', sub: 'Your logo or name on the press backdrop',
   defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
-  defaultFontId: 'anton', maxCharsPerLine: 7, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
+  defaultFontId: 'anton', maxCharsPerLine: 7, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
+  logoDefaultColour: '#ffffff',
+  logoSwatches: ['#ffffff', '#ffd60a', '#000000', '#fdb563', '#ff5c9d', '#34c759'],
   textLabel: 'Name on the backdrop',
   textHint: 'Repeated across the backdrop like a press wall — a short name reads best.',
   textSwatches: ['#ffffff', '#ffd60a', '#000000', '#fdb563', '#ff5c9d', '#34c759'],
@@ -954,7 +961,9 @@ const pressDuck: PresetDef = {
 const storeDuck: PresetDef = {
   id: 'store-duck', category: 'characters', slotType: 'both', name: 'Store Duck', sub: 'Your logo or name on the shop sign',
   defaultText: '', defaultColour: '#ffffff', defaultAccent: '#ffffff', multiline: true,
-  defaultFontId: 'fredoka', maxCharsPerLine: 10, maxLines: 2, fixedFit: true, placement: true, hideAccent: true,
+  defaultFontId: 'fredoka', maxCharsPerLine: 10, maxLines: 2, fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
+  logoDefaultColour: '#ffffff',
+  logoSwatches: ['#ffffff', '#ffd60a', '#000000', '#fdb563', '#ff5c9d', '#34c759'],
   textLabel: 'Name on the sign',
   textSwatches: ['#ffffff', '#ffd60a', '#000000', '#fdb563', '#ff5c9d', '#34c759'],
   // Settled APPS bounds incl. stroke (see client metadata).
@@ -1953,7 +1962,9 @@ const botty: PresetDef = {
   id: 'botty', category: 'adult', slotType: 'both', name: 'Botty Tattoo', sub: 'Logo and name as the cheek tattoo',
   defaultText: '', defaultColour: '#ff3c40', defaultAccent: '#ff3c40', multiline: true,
   defaultFontId: 'fredoka', maxCharsPerLine: 10, maxLines: 2,
-  fixedFit: true, placement: true, hideAccent: true, blurred: true,
+  fixedFit: true, placement: true, hideAccent: true, blurred: true, monoSlot: true,
+  logoDefaultColour: '#ff3c40',
+  logoSwatches: ['#ff3c40', '#ffffff', '#000000', '#2362aa', '#ffd60a', '#ff5c9d'],
   textLabel: 'Name under the logo', defaultContent: 'logo',
   textHint: 'Replaces the heart tattoo — logo and name can be used together.',
   textSwatches: ['#ff3c40', '#ffffff', '#000000', '#2362aa', '#ffd60a', '#ff5c9d'],
@@ -2170,7 +2181,9 @@ const identityCard: PresetDef = {
   id: 'identity-card', category: 'badges-gifts', slotType: 'both', name: 'Identity Card', sub: 'Your logo, name and details on an ID card',
   defaultText: '', defaultColour: '#000000', defaultAccent: '#000000', multiline: false,
   defaultFontId: 'inter', maxCharsPerLine: 18, maxLines: 1,
-  fixedFit: true, placement: true, hideAccent: true,
+  fixedFit: true, placement: true, hideAccent: true, monoSlot: true,
+  logoDefaultColour: '#000000',
+  logoSwatches: ['#000000', '#ffffff', '#2aabee', '#ff4d4d', '#8d52c1', '#1e7a46'],
   textLabel: 'Name on the card', defaultContent: 'text',
   textHint: 'Logo goes in the photo box, details below the name — logo, name and details can all be used together.',
   textSwatches: ['#000000', '#ffffff', '#2aabee', '#ff4d4d', '#8d52c1', '#1e7a46'],
@@ -2196,22 +2209,52 @@ const identityCard: PresetDef = {
     // parent TEXT null, ip/op/st and pop scale keyframes), paths
     // already in TEXT-null local space; anchor at the glyph
     // centre so the pop shrinks in place like the original.
-    const charLayers = (groups: SlotGroup[], originals: LottieDoc[], nm: string) =>
-      groups.map((g, i) => {
-        const layer = cloneDoc(originals[i % originals.length])
+    // Reading-order stagger: name letters start at comp 60 and
+    // detail letters at 76.923 (the original phone line), each
+    // next letter +1.538f like the original. Custom fields can
+    // hold more letters than the originals (name 18 > 11, details
+    // 66 > 38) — reusing original layers modulo wrapped the
+    // timing back to the first letters, so the last line popped
+    // FIRST. Instead the stagger is extended in sequence and,
+    // past the original count, compressed so the field still
+    // finishes inside its original window (name last start
+    // 75.385, details last start 133.846, pop done by 150).
+    const charLayers = (groups: SlotGroup[], originals: LottieDoc[], nm: string) => {
+      const startOf = (l: LottieDoc) => (l.ks.s.k[0].t as number)
+      const firstStart = startOf(originals[0])
+      const lastStart = startOf(originals[originals.length - 1])
+      const step = groups.length <= originals.length
+        ? (lastStart - firstStart) / (originals.length - 1)
+        : (lastStart - firstStart) / (groups.length - 1)
+      return groups.map((g, i) => {
+        const layer = cloneDoc(originals[Math.min(i, originals.length - 1)])
         const b = boundsOf(g.paths)
         const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2
         layer.ind = nextInd++
         layer.nm = nm
         delete layer.hd
+        // Shift only the three pop keyframes (0 -> 125% -> 100%)
+        // to this letter's reading-order start, keeping their
+        // relative offsets/easing; the card flip-out keyframes
+        // (192.441 / 225.588) stay exact for every letter.
+        const pop = cloneDoc(layer.ks.s)
+        if (pop.a === 1 && Array.isArray(pop.k) && pop.k.length >= 3) {
+          const base = pop.k[0].t as number
+          const start = firstStart + i * step
+          for (let j = 0; j < 3; j++) {
+            pop.k[j].t = Math.round((start + (pop.k[j].t - base)) * 1000) / 1000
+          }
+        }
         layer.ks = {
           ...layer.ks,
+          s: pop,
           p: { a: 0, k: [r2(cx), r2(cy), 0] },
           a: { a: 0, k: [r2(cx), r2(cy), 0] },
         }
         layer.shapes = [grp(g.paths, { ...g })]
         return layer
       })
+    }
     const byInd = (ind: number) => layers.find(l => l.ind === ind)
     const nameOriginals = Array.from({ length: 11 }, (_, i) => byInd(67 - i))
     const detailOriginals = Array.from({ length: 38 }, (_, i) => byInd(56 - i))

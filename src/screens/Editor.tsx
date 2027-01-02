@@ -1164,7 +1164,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
             ? <>{swatchRow(preset.lockedStyle ? 'Tummy text colour' : bothIncluded && preset.monoSlot && !preset.logoDefaultColour ? 'Word & logo colour' : 'Word colour', preset.textSwatches, colour, setColour, 'colour')}
                 {preset.lockedStyle && <p className="hint">Normal text colour for the tummy — the year keeps its original blue.</p>}
                 {bothIncluded && preset.logoDefaultColour && swatchRow('Logo colour', preset.logoSwatches ?? preset.textSwatches, logoColour, setLogoColour, 'logoColour')}
-                {bothIncluded && preset.logoDefaultColour && <p className="hint">Your logo takes the slap-mark colour by default, like the original hand print.</p>}
+                {bothIncluded && preset.logoDefaultColour && <p className="hint">Your logo takes this colour by default, like the original artwork.</p>}
                 {bothIncluded && !preset.monoSlot && <p className="hint">Your logo keeps its own colours here.</p>}</>
             : preset.monoSlot
               ? <>{swatchRow('Logo colour', preset.logoSwatches ?? preset.textSwatches,
@@ -1172,7 +1172,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
                     preset.logoDefaultColour ? setLogoColour : setColour,
                     preset.logoDefaultColour ? 'logoColour' : 'colour')}
                   <p className="hint">{preset.logoDefaultColour
-                    ? 'Your logo takes the slap-mark colour by default, like the original hand print.'
+                    ? 'Your logo takes this colour by default, like the original artwork.'
                     : 'Your logo takes this colour, like the name and the original artwork.'}</p></>
               : <p className="hint">Your logo keeps its own colours here.</p>}
           {!preset.hideAccent && swatchRow(preset.accentLabel ?? 'Artwork colour', preset.accentSwatches, accent, setAccent, 'accent')}

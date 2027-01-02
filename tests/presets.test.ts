@@ -23,6 +23,25 @@ describe('v5.9 preset TGS templates (server-side)', () => {
     }
     expect(CLIENT_PRESETS.map(p => p.id)).toEqual(PRESETS.map(p => p.id))
     expect(CLIENT_PRESETS.map(p => p.slotType)).toEqual(PRESETS.map(p => p.slotType))
+    // Logo-colour audit (v8.14.19): mono logo colour + picker
+    // wherever the logo replaces an original single-colour mark
+    // (check, banner name, backdrop planes, APPS, emblem, cape
+    // star, device planes, newspaper plane, board logo, pixel
+    // plane, slap marks, tattoo, ID photo head) so a white logo
+    // never vanishes on a light surface. Own-colour logos stay
+    // where the logo IS the artwork/brand: Cube, Flex, Face
+    // Card, Flag, Club Dancer.
+    expect(PRESETS.filter(p => p.monoSlot).map(p => p.id)).toEqual([
+      'pepe-banner', 'announcement-duck', 'press-duck', 'store-duck',
+      'flying-duck', 'mobile-duck', 'newspaper-duck', 'operator-duck',
+      'nokia-phone', 'verified-badge', 'identity-card', 'peach-slap',
+      'botty', 'peach-waistband',
+    ])
+    expect(CLIENT_PRESETS.map(p => [p.monoSlot ?? false, p.logoDefaultColour ?? null]))
+      .toEqual(PRESETS.map(p => [p.monoSlot ?? false, p.logoDefaultColour ?? null]))
+    for (const p of PRESETS.filter(x => x.monoSlot && x.logoDefaultColour)) {
+      expect(p.logoSwatches?.[0], p.id).toBe(p.logoDefaultColour)
+    }
     for (const p of PRESETS) expect(['logo', 'text', 'both']).toContain(p.slotType)
     expect(PRESETS.filter(p => p.slotType === 'text').map(p => p.id)).toEqual(['duck-tag', 'angry-duck', 'hello-duck', 'developer-saying', 'bday-duck', 'new-year-duck', 'haha-duck', 'gift-notebook'])
     expect(PRESETS.map(p => p.id)).toContain('cube-text')
@@ -989,7 +1008,10 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(logo.ks.a).toEqual({ a: 0, k: [0, 0, 0] })
     expect(layers.some((l: any) => l.nm === 'HEAD' || l.nm === 'Hair')).toBe(false)
     expect(layers.some((l: any) => l.nm === 'photo')).toBe(true) // frame kept
-    expect(JSON.stringify(logo.shapes)).toContain('[1,0,0,1]') // logo own red kept
+    expect(JSON.stringify(logo.shapes)).toContain('[0,0,0,1]') // mono: logo takes card-ink black, not its own red
+    expect(JSON.stringify(logo.shapes)).not.toContain('[1,0,0,1]')
+    expect([preset.monoSlot, preset.logoDefaultColour, client.monoSlot, client.logoDefaultColour])
+      .toEqual([true, '#000000', true, '#000000'])
     expect(() => validateGeneralTelegramTgs(doc)).not.toThrow()
     expect(gzipSync(Buffer.from(JSON.stringify(doc))).byteLength).toBeLessThanOrEqual(64 * 1024)
     // Logo-only: name/details placeholders, sample data never ships.
@@ -1008,6 +1030,42 @@ describe('v5.5 server-side preset endpoint', () => {
     expect(compOf(capped).filter((l: any) => l.nm === 'Identity Card details')).toHaveLength(66)
     expect(() => validateGeneralTelegramTgs(capped)).not.toThrow()
     expect(gzipSync(Buffer.from(JSON.stringify(capped))).byteLength).toBeLessThanOrEqual(64 * 1024)
+    // Reading-order stagger even past the original letter counts
+    // (name 18 > 11 originals, details 66 > 38): pop starts are
+    // strictly increasing in reading order, name field finishes
+    // inside its original window, details start after it and the
+    // last detail letter starts no later than the original last
+    // letter (133.846) — the last line never pops first.
+    const starts = (ls: any[]) => ls.map((l: any) => l.ks.s.k[0].t)
+    const nameStarts = starts(compOf(capped).filter((l: any) => l.nm === 'Identity Card name'))
+    const detailStarts = starts(compOf(capped).filter((l: any) => l.nm === 'Identity Card details'))
+    const increasing = (xs: number[]) => xs.every((x, i) => i === 0 || x > xs[i - 1])
+    expect(nameStarts[0]).toBe(60)
+    expect(increasing(nameStarts)).toBe(true)
+    expect(nameStarts[nameStarts.length - 1]).toBeLessThanOrEqual(75.385)
+    expect(detailStarts[0]).toBeCloseTo(76.924, 3)
+    expect(increasing(detailStarts)).toBe(true)
+    expect(detailStarts[detailStarts.length - 1]).toBeLessThanOrEqual(133.846)
+    // Flip-out keyframes stay exact on every custom letter.
+    for (const l of compOf(capped).filter((x: any) => x.nm?.startsWith('Identity Card n') || x.nm?.startsWith('Identity Card d'))) {
+      expect(l.ks.s.k.slice(3).map((k: any) => k.t)).toEqual([192.441, 225.587890625])
+    }
+    // White logo on the silver card: recolours to card-ink black
+    // by default; the logo colour picker wins when picked.
+    const whiteLogo = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#ffffff"/></svg>'
+    const whiteDoc: any = await buildPresetFromParams({
+      presetId: 'identity-card', content: 'logo', logoSvg: whiteLogo, fontId: 'inter',
+    })
+    const whiteLayer = compOf(whiteDoc).find((l: any) => l.nm === 'Identity Card logo')
+    expect(JSON.stringify(whiteLayer.shapes)).toContain('[0,0,0,1]')
+    expect(JSON.stringify(whiteLayer.shapes)).not.toContain('[1,1,1,1]')
+    const pickedDoc: any = await buildPresetFromParams({
+      presetId: 'identity-card', content: 'both', includeText: true, includeLogo: true,
+      text: 'PARADOX', logoSvg: whiteLogo, fontId: 'inter',
+      textStyle: { colour: '#000000', size: 100 }, logoStyle: { colour: '#123abc', size: 100 },
+    })
+    const pickedLayer = compOf(pickedDoc).find((l: any) => l.nm === 'Identity Card logo')
+    expect(JSON.stringify(pickedLayer.shapes)).toContain('[0.07,0.23,0.74,1]') // #123abc picker wins
   }, 30000)
 
   it('botty + peach waistband (18+): rendered slots, exact untouched, clone sync; peach slap mono logo', async () => {
