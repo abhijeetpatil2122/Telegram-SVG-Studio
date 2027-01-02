@@ -199,7 +199,7 @@ describe('profile clear inventory', () => {
       profile.indexOf('return (', profile.indexOf('const clearInventory')))
     expect(clear).toContain("title: 'Clear Inventory?'")
     expect(clear).toContain('This cannot be undone.')
-    expect(clear).toContain('clearCreations(window.localStorage, telegramUserId(ctx.tg))')
+    expect(clear).toContain('clearCloudInventory(ctx.tg, window.localStorage, telegramUserId(ctx.tg))')
     expect(clear).toContain('ctx.setCreations([])')
     expect(clear).toContain("ctx.setNotice('Inventory cleared.')")
     expect(profile).toContain('{ctx.creations.length > 0 && (')

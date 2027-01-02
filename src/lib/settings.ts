@@ -1,6 +1,7 @@
 import type { TelegramWebApp } from './telegram.js'
 import { telegramUserId } from './inventory.js'
 import { readUserStorage, writeUserStorage } from './user-storage.js'
+import { savePrefsPatch } from './prefs.js'
 
 /* User settings, persisted in Telegram CloudStorage (WebApp API) so
    they follow the user across devices, with a localStorage mirror for
@@ -107,5 +108,8 @@ export function saveSettings(
   if (tg?.initData && tg.CloudStorage) {
     try { tg.CloudStorage.setItem(SETTINGS_KEY, raw) } catch { /* keep mirror */ }
   }
+  // v8.14.17: autoplay also lives in the compact prefs document
+  // with theme/favourites/recents/downloads.
+  savePrefsPatch(tg, { autoplay: settings.autoplay }, store)
 }
 

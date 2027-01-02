@@ -3570,6 +3570,21 @@ export async function paidUnlockValid(
   return Boolean(await paidUnlockOrder(body, user, presetId))
 }
 
+/** Inventory regeneration entitlement (v8.14.17): a stored recipe
+    may rebuild a paid creation only for the buyer of that exact
+    design — paid order, same user, same preset, same creation
+    hash, and the creation was actually exported once (a paid but
+    never-created order belongs to the editor unlock flow, and a
+    refunded order buys nothing). Recipe alone unlocks nothing. */
+export function inventoryEntitled(
+  order: PaymentOrder | null, userId: number | undefined,
+  presetId: string, hash: string,
+): boolean {
+  return Boolean(order && userId && order.status === 'paid'
+    && order.userId === userId && order.presetId === presetId
+    && order.creationHash === hash && order.exportedAt)
+}
+
 /* One payment = one creation (v8.14.2). Before this, pay-status
    re-issued an unlock token forever, so one payment re-exported
    the same design indefinitely. Now the first successful export
@@ -3825,6 +3840,38 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ? buildPreset(preset, [], { accent: preset.defaultAccent })
         : buildPreset(preset, placeholderSlot(preset, preset.defaultColour), { accent: preset.defaultAccent })
       return res.status(200).json({ doc: stripCardDoc(locked ? addPreviewWatermark(doc) : doc) })
+    }
+    if (body.action === 'inventory-export') {
+      // Regenerate a creation the user already made (recipe in
+      // CloudStorage Inventory). Free presets rebuild freely; paid
+      // ones only for the verified buyer of this exact design.
+      if (process.env.BLOB_READ_WRITE_TOKEN && !pricingReliable) {
+        return res.status(503).json({ error: 'Pricing could not be verified — try again in a moment.' })
+      }
+      let entitled = false
+      if (locked) {
+        const token = process.env.TELEGRAM_BOT_TOKEN?.trim()
+        const orderId = String((body as { orderId?: unknown }).orderId || '')
+        const order = token && orderId
+          ? await loadOrder(orderId, token).catch(() => null) : null
+        entitled = inventoryEntitled(order, user?.user.id, preset.id, creationHashFor(body))
+        if (!entitled) {
+          return res.status(402).json({
+            error: 'This paid creation can only be remade by the account that bought it.',
+            paid: true, priceStars: pricing.priceStars,
+          })
+        }
+      }
+      if (!entitled && isDefaultDesign(preset, body)) {
+        return res.status(400).json({ error: 'Customise the design first — the untouched default cannot be created.' })
+      }
+      const doc = await buildPresetFromParams({ ...body, preview: false })
+      validateGeneralTelegramTgs(doc)
+      const tgs = gzipSync(Buffer.from(JSON.stringify(doc)))
+      if (tgs.byteLength > 64 * 1024) {
+        return res.status(422).json({ error: 'This design is over Telegram\'s 64 KB TGS limit.' })
+      }
+      return res.status(200).json({ doc, tgsBase64: tgs.toString('base64'), tgsBytes: tgs.byteLength })
     }
     if (body.action === 'export') {
       if (process.env.BLOB_READ_WRITE_TOKEN && !pricingReliable) {

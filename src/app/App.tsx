@@ -10,8 +10,9 @@ import { PRESETS, applyPresetPricing, type PresetDef, type PresetPricing } from 
 import { DEFAULT_BROWSE, type BrowseState } from '../lib/browse'
 import { loadSettings, readLocalSettings, saveSettings, type AppSettings } from '../lib/settings'
 import { applyTelegramTheme, getTelegramWebApp, haptic, isInsideTelegram } from '../lib/telegram'
-import { loadCreations, migrateLegacyCreations, saveCreations, telegramUserId } from '../lib/inventory'
-import { DOWNLOADS_KEY, FAVOURITES_KEY, THEME_KEY, readUserStorage, writeUserStorage } from '../lib/user-storage'
+import { loadCloudInventory, loadCreations, mergeCreations, migrateLegacyCreations, saveCloudInventory, saveCreations, telegramUserId, type CreationRecipe } from '../lib/inventory'
+import { incrementDownloads, loadCloudPrefs, savePrefsPatch } from '../lib/prefs'
+import { FAVOURITES_KEY, THEME_KEY, readUserStorage, writeUserStorage } from '../lib/user-storage'
 
 /* StickerForge v8 shell. State, Telegram wiring and network live here;
    screens are small modules behind the Ctx seam, lazy-loaded except
@@ -101,7 +102,7 @@ export default function App() {
   const userId = telegramUserId(tg)
   const [tab, setTab] = useState<Tab>('create')
   const [screen, setScreen] = useState<Screen>('create')
-  const [theme, setTheme] = useState<ThemeName>(() => themeFromStorage(readUserStorage(window.localStorage, THEME_KEY, userId)))
+  const [theme, setThemeState] = useState<ThemeName>(() => themeFromStorage(readUserStorage(window.localStorage, THEME_KEY, userId)))
   const [favourites, setFavourites] = useState<string[]>(() => {
     // Filter to presets that still exist (v8.8.0 removed 8) so stale
     // favourite ids never inflate counts or break the favourites tab.
@@ -153,9 +154,20 @@ export default function App() {
   const [settingsReady, setSettingsReady] = useState(false)
   useEffect(() => {
     let alive = true
+    // Cloud prefs (v8.14.17): theme/favourites/recents/downloads +
+    // autoplay follow the Telegram user. Local mirrors painted the
+    // first frame; a cloud value applies over them, a first-run
+    // local snapshot migrates up instead.
+    loadCloudPrefs(tg).then(({ prefs, source }) => {
+      if (!alive || source !== 'cloud') return
+      setThemeState(themeFromStorage(prefs.theme))
+      const ids = new Set(PRESETS.map(p => p.id))
+      setFavourites(prefs.favourites.filter(id => ids.has(id)))
+      setSettings({ autoplay: prefs.autoplay })
+    }).catch(() => { /* mirrors stay */ })
     loadSettings(tg).then(loaded => {
       if (!alive) return
-      setSettings(loaded)
+      setSettings(prev => (prev.autoplay === loaded.autoplay ? prev : loaded))
       setSettingsReady(true)
     }).catch(() => { if (alive) setSettingsReady(true) })
     return () => { alive = false }
@@ -203,11 +215,39 @@ export default function App() {
   }, [tg])
   useEffect(() => { document.documentElement.dataset.sfTheme = theme; writeUserStorage(window.localStorage, THEME_KEY, userId, theme) }, [theme, userId])
   useEffect(() => { writeUserStorage(window.localStorage, FAVOURITES_KEY, userId, JSON.stringify(favourites)) }, [favourites, userId])
+  const setTheme = useCallback((next: ThemeName) => {
+    setThemeState(next)
+    savePrefsPatch(tg, { theme: next })
+  }, [tg])
   const toggleFavourite = useCallback((id: string) => {
     haptic(tg, 'selection')
-    setFavourites(prev => prev.includes(id) ? prev.filter(x => x !== id) : [id, ...prev])
+    setFavourites(prev => {
+      const next = prev.includes(id) ? prev.filter(x => x !== id) : [id, ...prev]
+      savePrefsPatch(tg, { favourites: next })
+      return next
+    })
   }, [tg])
-  useEffect(() => { saveCreations(window.localStorage, userId, creations) }, [creations, userId])
+  // Inventory: local cache (quota-trimmed) + CloudStorage index of
+  // compact recipes. Cloud sync starts only after the cloud index
+  // has loaded/merged, so a fresh device never overwrites the
+  // cloud with its empty local list.
+  const inventoryCloudReady = useRef(false)
+  useEffect(() => {
+    let alive = true
+    loadCloudInventory(tg).then(cloud => {
+      if (!alive) return
+      inventoryCloudReady.current = true
+      if (cloud) setCreations(current => mergeCreations(cloud, current))
+    }).catch(() => { inventoryCloudReady.current = true })
+    return () => { alive = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  useEffect(() => {
+    saveCreations(window.localStorage, userId, creations)
+    if (!inventoryCloudReady.current) return
+    const timer = window.setTimeout(() => { void saveCloudInventory(tg, creations) }, 600)
+    return () => window.clearTimeout(timer)
+  }, [creations, userId, tg])
 
   const go = useCallback((next: Screen) => {
     haptic(tg, 'selection'); setScreen(next)
@@ -373,18 +413,51 @@ export default function App() {
         a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove()
         window.setTimeout(() => URL.revokeObjectURL(url), 1000)
         setNotice(`${filename} download started.`)
-        writeUserStorage(window.localStorage, DOWNLOADS_KEY, userId, String(Number(readUserStorage(window.localStorage, DOWNLOADS_KEY, userId) || 0) + 1))
+        incrementDownloads(tg)
       }
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Download failed.') }
     finally { if (!handed) setDownloading('') }
   }, [downloading, insideTelegram, tg, setNotice, userId])
 
-  const saveCreation = useCallback(async (title: string, kind: string, blob: Blob | null, filename: string, thumbBlob?: Blob | null) => {
+  const saveCreation = useCallback(async (title: string, kind: string, blob: Blob | null, filename: string, thumbBlob?: Blob | null, recipe?: CreationRecipe) => {
     const thumb = thumbBlob ? await thumbFromBlob(thumbBlob) : undefined
     let dataUrl: string | undefined
     if (blob && blob.size < 300_000) { try { dataUrl = await blobToDataUrl(blob) } catch { /* optional */ } }
-    setCreations(prev => [{ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, title, kind, created: Date.now(), thumb, filename, dataUrl }, ...prev])
+    setCreations(prev => [{ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, title, kind, created: Date.now(), thumb, filename, dataUrl, recipe }, ...prev])
   }, [])
+
+  // Regenerate a recipe creation's TGS from the server (paid ones
+  // are entitlement-checked there against the buying order), then
+  // cache the file locally so repeat sends/downloads are instant.
+  const regenerateCreation = useCallback(async (creation: Creation): Promise<Blob | null> => {
+    if (!creation.recipe) return null
+    try {
+      const response = await fetch('/api/preset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({
+          ...creation.recipe.params,
+          action: 'inventory-export',
+          presetId: creation.recipe.presetId,
+          orderId: creation.recipe.orderId,
+        }),
+      })
+      const data = await response.json().catch(() => ({})) as { tgsBase64?: string; error?: string }
+      if (!response.ok || !data.tgsBase64) throw new Error(data.error || 'Could not remake this creation.')
+      const blob = new Blob(
+        [Uint8Array.from(atob(data.tgsBase64), c => c.charCodeAt(0))],
+        { type: 'application/x-tgsticker' },
+      )
+      const dataUrl = await blobToDataUrl(blob).catch(() => undefined)
+      if (dataUrl) {
+        setCreations(prev => prev.map(c => c.id === creation.id ? { ...c, dataUrl } : c))
+      }
+      return blob
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not remake this creation.')
+      return null
+    }
+  }, [authHeaders, setNotice])
 
   const convert = useCallback(async (file: File, opts: { motion: Motion; target: ArtworkTarget; quality?: string; padding?: number; removeBackground?: boolean; tolerance?: number }): Promise<ConvertResult> => {
     const { prepareArtwork, renderStaticExport } = await import('../lib/image')
@@ -418,11 +491,11 @@ export default function App() {
   // editor preview rebuild on unrelated state (notice, CTA). Notice
   // and CTA themselves are deliberately not ctx fields.
   const ctx = useMemo<Ctx>(() => ({
-    tg, go, download, downloading, setNotice, saveCreation, convert, creations, setCreations,
+    tg, go, download, downloading, setNotice, saveCreation, regenerateCreation, convert, creations, setCreations,
     theme, setTheme, inside: insideTelegram, canSend, sending, sendToChat, setCta, openPreset,
     favourites, toggleFavourite, authHeaders, settings, settingsReady, updateSettings,
     browse, setBrowse, presets, isAdmin, ownerFreeCreation, setOwnerFreeCreation, updatePresetPricing,
-  }), [tg, go, download, downloading, setNotice, saveCreation, convert, creations, setCreations,
+  }), [tg, go, download, downloading, setNotice, saveCreation, regenerateCreation, convert, creations, setCreations,
     theme, setTheme, insideTelegram, canSend, sending, sendToChat, setCta, openPreset, favourites,
     toggleFavourite, authHeaders, settings, settingsReady, updateSettings, browse, setBrowse,
     presets, isAdmin, ownerFreeCreation, setOwnerFreeCreation, updatePresetPricing])

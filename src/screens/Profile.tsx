@@ -4,7 +4,7 @@ import { THEMES } from '../app/themes'
 import type { Ctx } from '../app/types'
 import { Sheet } from '../components/Sheet'
 import { Switch } from '../components/ui'
-import { clearCreations, telegramUserId } from '../lib/inventory'
+import { clearCloudInventory, telegramUserId } from '../lib/inventory'
 import { haptic, type TelegramWebApp } from '../lib/telegram'
 import { DOWNLOADS_KEY, readUserStorage } from '../lib/user-storage'
 
@@ -88,10 +88,10 @@ export function ProfileScreen({ ctx }: { ctx: Ctx }) {
     if (!count) return
     confirmDestructive(ctx.tg, {
       title: 'Clear Inventory?',
-      message: `All ${count} creation${count === 1 ? '' : 's'} in your Inventory on this device will be deleted. This cannot be undone.`,
+      message: `All ${count} creation${count === 1 ? '' : 's'} in your Inventory will be deleted from this device and your Telegram cloud storage. This cannot be undone.`,
       confirmText: 'Clear',
     }, () => {
-      clearCreations(window.localStorage, telegramUserId(ctx.tg))
+      void clearCloudInventory(ctx.tg, window.localStorage, telegramUserId(ctx.tg))
       ctx.setCreations([])
       haptic(ctx.tg, 'warning')
       ctx.setNotice('Inventory cleared.')

@@ -5,6 +5,7 @@ import type { PresetDef } from '../lib/presets'
 import type { AppSettings } from '../lib/settings'
 import type { TelegramWebApp } from '../lib/telegram'
 import type { ThemeName } from './themes'
+import type { CreationRecipe } from '../lib/inventory'
 
 export type Screen = 'inventory' | 'create' | 'profile' | 'presets' | 'editor' | 'svgtools' | 'tosvg' | 'svgtotgs' | 'admin'
 export type Tab = 'inventory' | 'create' | 'profile'
@@ -18,6 +19,9 @@ export type Creation = {
   thumb?: string
   filename?: string
   dataUrl?: string
+  /** Preset creations carry a compact recipe (v8.14.17): the file
+      regenerates server-side instead of living in storage. */
+  recipe?: CreationRecipe
 }
 
 export type ConvertResult = {
@@ -49,7 +53,9 @@ export type Ctx = {
   sendToChat: (blob: Blob | null, filename: string, paid?: { presetId: string; unlockToken?: string; creationParams?: Record<string, unknown> }) => Promise<void>
   downloading: string
   download: (blob: Blob | null, filename: string, type: string) => Promise<void>
-  saveCreation: (title: string, kind: string, blob: Blob | null, filename: string, thumb?: Blob | null) => Promise<void>
+  saveCreation: (title: string, kind: string, blob: Blob | null, filename: string, thumb?: Blob | null, recipe?: CreationRecipe) => Promise<void>
+  /** Regenerate a recipe creation's file (paid = entitlement-checked server-side). */
+  regenerateCreation: (creation: Creation) => Promise<Blob | null>
   convert: (file: File, opts: {
     motion: Motion
     target: ArtworkTarget

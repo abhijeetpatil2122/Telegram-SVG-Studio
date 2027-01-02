@@ -12,6 +12,7 @@ import type { ArtworkTarget } from '../lib/image'
 import { haptic, type TelegramWebApp } from '../lib/telegram'
 import { telegramUserId } from '../lib/inventory'
 import { RECENT_COLOURS_KEY, readUserStorage, writeUserStorage } from '../lib/user-storage'
+import { savePrefsPatch } from '../lib/prefs'
 import {
   clearPaidRecord, designFingerprint, loadPaidPointer, readPaidRecord, savePaidRecord,
 } from '../lib/payment-state'
@@ -269,7 +270,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
   const [result, setResult] = useState<EditorResult | null>(null)
   const [paying, setPaying] = useState(false)
   const [paidInfoOpen, setPaidInfoOpen] = useState(false)
-  const [unlock, setUnlock] = useState<{ signature: string; token: string } | null>(null)
+  const [unlock, setUnlock] = useState<{ signature: string; token: string; orderId?: string } | null>(null)
   const fontInput = useRef<HTMLInputElement>(null)
   const recent = useMemo<string[]>(() => {
     try { return JSON.parse(readUserStorage(window.localStorage, RECENT_COLOURS_KEY, tgUserId) || '[]') as string[] } catch { return [] }
@@ -414,7 +415,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
         status?: string; unlockToken?: string; consumed?: boolean
       }
       if (state.status === 'paid' && state.unlockToken && !state.consumed) {
-        setUnlock({ signature, token: state.unlockToken })
+        setUnlock({ signature, token: state.unlockToken, orderId })
         if (announce) {
           ctx.setNotice(`Payment restored — ${preset.name} is unlocked for this design. Tap Create TGS sticker to make it.`)
         }
@@ -617,10 +618,12 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
         stillFrame(built, px, 'image/webp'),
       ])
       setResult({ tgs, png, webp, bytes: tgs.size, signature: resultSignature })
+      const { action: _action, unlockToken: _token, ...recipeParams } = presetParams('export')
       await ctx.saveCreation(`${preset.name}: ${bothIncluded
         ? `${text.trim() || secondaryText.trim() || 'words'} + ${logoFile?.name || 'logo'}`
         : includeLogo ? (logoFile?.name || 'logo') : text}`,
-        target === 'emoji' ? 'Preset emoji' : 'Preset sticker', tgs, `${preset.id}.tgs`, png)
+        target === 'emoji' ? 'Preset emoji' : 'Preset sticker', tgs, `${preset.id}.tgs`, png,
+        { presetId: preset.id, params: recipeParams as Record<string, unknown>, target, orderId: unlock?.orderId })
       // Creation made + in Inventory: the paid record has done
       // its job, so a later visit starts a fresh design/payment.
       clearPaidRecord(ctx.tg, preset.id, tgUserId)
@@ -698,7 +701,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
             design: presetParams('export') as unknown as Record<string, unknown>,
             savedAt: Date.now(),
           })
-          setUnlock({ signature: creationSignature, token: state.unlockToken })
+          setUnlock({ signature: creationSignature, token: state.unlockToken, orderId: data.orderId })
           setPaidInfoOpen(false)
           haptic(ctx.tg, 'success')
           ctx.setNotice(`Payment successful — ${preset.name} is unlocked for this design. Tap Create TGS sticker to make it.`)
@@ -1206,6 +1209,7 @@ export function EditorScreen({ ctx, preset }: { ctx: Ctx; preset: PresetDef }) {
               setPicker(null)
               const next = [finalHex, ...recent.filter(c => c !== finalHex)].slice(0, 12)
               writeUserStorage(window.localStorage, RECENT_COLOURS_KEY, tgUserId, JSON.stringify(next))
+              savePrefsPatch(ctx.tg, { recentColours: next })
             }} /></Suspense>
         )}
       </Accordion>

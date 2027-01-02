@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowDownToLine, Package, Sparkles, Trash2 } from 'lucide-react'
 import type { Creation, Ctx } from '../app/types'
 import { TgsPreview } from '../components/Preview'
@@ -20,12 +20,29 @@ function matches(filter: string, creation: Creation): boolean {
 export function InventoryScreen({ ctx }: { ctx: Ctx }) {
   const [filter, setFilter] = useState<string>('All')
   const items = ctx.creations.filter(c => matches(filter, c))
-  const downloadCreation = async (c: Creation) => {
-    if (!c.dataUrl) {
-      ctx.setNotice('This creation was too large to keep locally; remake it to download again.')
-      return
+  // Recipe creations synced from CloudStorage arrive without file
+  // data — regenerate the first few previews automatically (the
+  // rest on Send/Download) so the grid is not blank on a new device.
+  const regenTried = useRef(new Set<string>())
+  useEffect(() => {
+    const missing = ctx.creations
+      .filter(c => c.recipe && !c.dataUrl && !regenTried.current.has(c.id))
+      .slice(0, 8)
+    for (const c of missing) {
+      regenTried.current.add(c.id)
+      void ctx.regenerateCreation(c)
     }
-    const blob = await (await fetch(c.dataUrl)).blob()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ctx.creations])
+  const creationBlob = async (c: Creation): Promise<Blob | null> => {
+    if (c.dataUrl) return (await fetch(c.dataUrl)).blob()
+    if (c.recipe) return ctx.regenerateCreation(c)
+    ctx.setNotice('This creation was too large to keep; remake it to download again.')
+    return null
+  }
+  const downloadCreation = async (c: Creation) => {
+    const blob = await creationBlob(c)
+    if (!blob) return
     const type = c.filename?.endsWith('.webm') ? 'video/webm'
       : c.filename?.endsWith('.svg') ? 'image/svg+xml'
       : 'application/x-tgsticker'
@@ -35,7 +52,7 @@ export function InventoryScreen({ ctx }: { ctx: Ctx }) {
     <section className="page inventory-page">
       <div className="page-head page-head-main">
         <h1>Inventory</h1>
-        <p>Your stickers, emoji and exports, kept on this device.</p>
+        <p>Your stickers, emoji and exports, synced to your Telegram account.</p>
       </div>
       <GlideTabs label="Inventory filters" value={filter} onChange={setFilter}
         options={FILTERS.map(k => ({ value: k, label: k }))} />
@@ -62,9 +79,9 @@ export function InventoryScreen({ ctx }: { ctx: Ctx }) {
                 {c.kind} · {new Date(c.created).toLocaleDateString()}
               </small>
               <div className="feed-actions">
-                {ctx.canSend && c.dataUrl && (
+                {ctx.canSend && (c.dataUrl || c.recipe) && (
                   <button type="button" className="icon-btn" aria-label="Send to chat" disabled={Boolean(ctx.sending)}
-                    onClick={() => void fetch(c.dataUrl as string).then(r => r.blob()).then(b => ctx.sendToChat(b, c.filename || 'sticker.webm'))}>
+                    onClick={() => void creationBlob(c).then(b => b && ctx.sendToChat(b, c.filename || 'sticker.webm'))}>
                     {ctx.sending === (c.filename || 'sticker.webm') ? <Spinner size={17} /> : <TelegramPlane size={16} />}
                   </button>
                 )}

@@ -85,7 +85,7 @@ describe('per-user storage scoping', () => {
     const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8')
     expect(app).toContain('readUserStorage(window.localStorage, THEME_KEY, userId)')
     expect(app).toContain('readUserStorage(window.localStorage, FAVOURITES_KEY, userId)')
-    expect(app).toContain('writeUserStorage(window.localStorage, DOWNLOADS_KEY, userId')
+    expect(app).toContain('incrementDownloads(tg)')
     expect(app).not.toMatch(/localStorage\.(get|set)Item\('sf-(fav-templates|downloads|theme)'/)
     const profile = readFileSync(new URL('../src/screens/Profile.tsx', import.meta.url), 'utf8')
     expect(profile).toContain('readUserStorage(window.localStorage, DOWNLOADS_KEY, telegramUserId(ctx.tg))')

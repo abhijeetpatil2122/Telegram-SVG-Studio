@@ -64,6 +64,48 @@ describe('per-user inventory storage', () => {
     expect(telegramUserId({ initData: 'user=not-json' })).toBeNull()
   })
 
+  it('quota: newest creation always lands, oldest data trimmed first', () => {
+    // Storage that rejects payloads over a byte budget, like a
+    // full localStorage quota. A failed write keeps the old value.
+    const quotaStorage = (budget: number) => {
+      const map = new Map<string, string>()
+      return {
+        map,
+        getItem: (k: string) => map.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          if (v.length > budget) throw new Error('QuotaExceededError')
+          map.set(k, v)
+        },
+        removeItem: (k: string) => { map.delete(k) },
+      }
+    }
+    const big = (id: string, created: number) => ({
+      ...creation(id, created),
+      thumb: `data:image/webp;base64,${'t'.repeat(400)}`,
+      dataUrl: `data:application/octet-stream;base64,${'d'.repeat(4000)}`,
+    })
+    // Room for roughly one full creation plus bare metadata.
+    const storage = quotaStorage(6000)
+    const saved = saveCreations(storage, 111, [big('new', 3), big('mid', 2), big('old', 1)])
+    const loaded = loadCreations(storage, 111)
+    // The newest creation is persisted with its file data intact —
+    // it must not vanish on reopen the way the old save allowed.
+    expect(loaded[0].id).toBe('new')
+    expect(loaded[0].dataUrl).toBeTruthy()
+    expect(saved.map(c => c.id)).toEqual(loaded.map(c => c.id))
+    // Older entries lose stored file data before being dropped.
+    for (const c of loaded.slice(1)) expect(c.dataUrl).toBeUndefined()
+
+    // Extreme quota: even thumbnails go, oldest entries drop,
+    // but the newest bare entry still persists.
+    const tiny = quotaStorage(100)
+    saveCreations(tiny, 111, [big('new', 3), big('old', 1)])
+    const tinyLoaded = loadCreations(tiny, 111)
+    expect(tinyLoaded.map(c => c.id)).toEqual(['new'])
+    expect(tinyLoaded[0].dataUrl).toBeUndefined()
+    expect(tinyLoaded[0].thumb).toBeUndefined()
+  })
+
   it('app wires per-user key + owner-only migration; no Video filter', () => {
     const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8')
     expect(app).toContain('loadCreations(window.localStorage, userId)')
